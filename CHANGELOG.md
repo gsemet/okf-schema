@@ -2,6 +2,11 @@
 
 ### BREAKING CHANGE
 
+- Python 3.10 and 3.11 are no longer supported; Python
+3.12 or later is required.
+To migrate, install Python 3.12 or later, then reinstall, for example
+with `uv tool install --python 3.12 --upgrade okf-schema`.
+To stay on Python 3.10 or 3.11, pin `okf-schema==0.19.0`.
 - a link that leaves a bundle now stops validate, lint
 and the other commands with exit code 2 instead of 1; copy the content
 into the bundle or remove the link. Codes E2, E5, E6, E7 and E9 are
