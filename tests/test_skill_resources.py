@@ -14,6 +14,8 @@ from zipfile import ZipFile
 import pytest
 from parametrization import Parametrization
 
+from tests.symlink_support import symlink_or_skip
+
 _SKILL_ROOTS = (
     "okf-schema",
     "okfkb",
@@ -44,7 +46,7 @@ def _link_runtime_dependencies(destination: Path) -> None:
     for entry in source.iterdir():
         if entry.suffix == ".pth" or entry.name.startswith("okf_schema"):
             continue
-        (destination / entry.name).symlink_to(entry, target_is_directory=entry.is_dir())
+        symlink_or_skip(destination / entry.name, entry, target_is_directory=entry.is_dir())
 
 
 def test_canonical_skills_are_importable_resources() -> None:

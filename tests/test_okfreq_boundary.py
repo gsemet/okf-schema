@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 from click.testing import CliRunner
@@ -17,7 +16,8 @@ from okf_schema.okfreq.core import (
     update_coverage,
     validate_requirements,
 )
-from tests.test_okf03_boundary import REFUSAL, _make_link, _snapshot
+from tests.symlink_support import symlink_or_skip
+from tests.test_okf03_boundary import REFUSAL, _snapshot
 
 
 def _requirements(tmp_path: Path) -> Path:
@@ -45,7 +45,7 @@ def _requirements_with_link(tmp_path: Path) -> tuple[Path, Path]:
     outside.mkdir()
     (outside / "notes.md").write_text("# Notes\n", encoding="utf-8")
     link = tiers_path(root) / "swrs" / "leak"
-    _make_link(link, outside)
+    symlink_or_skip(link, outside, target_is_directory=True)
     return root, link
 
 
@@ -101,10 +101,7 @@ def test_okfreq_without_the_link_another_error_exits_1(tmp_path: Path) -> None:
     swrs.write_text(
         swrs.read_text(encoding="utf-8").replace("req_lifecycle: proposed", "req_lifecycle: nope")
     )
-    if link.is_symlink():
-        link.unlink()
-    else:
-        os.rmdir(link)  # a junction is removed without touching its target
+    link.unlink()
     result = CliRunner().invoke(okfreq, ["validate", str(root)])
     assert result.exit_code == 1
     assert REFUSAL not in result.output
@@ -193,12 +190,7 @@ def test_okfreq_a_requirement_file_that_is_a_link_to_the_outside_is_still_loaded
     moved = elsewhere / swrs.name
     moved.write_bytes(swrs.read_bytes())
     swrs.unlink()
-    try:
-        swrs.symlink_to(moved)
-    except (OSError, NotImplementedError):
-        import pytest
-
-        pytest.skip("file links cannot be created on this host")
+    symlink_or_skip(swrs, moved)
     assert "SwRS-default-001" in load_requirements(root)
     result = CliRunner().invoke(okfreq, ["trace", str(root)])
     assert result.exit_code == 0, result.output
