@@ -7,7 +7,9 @@ environment holds no source checkout.
 
 from __future__ import annotations
 
+import datetime
 import json
+import re
 import textwrap
 from pathlib import Path
 
@@ -133,6 +135,18 @@ def test_init_then_new_creates_a_valid_bundle_that_keeps_the_authored_concept(
     concept = bundle / "concepts" / "clock.md"
     assert concept.is_file()
     assert "Created concept" in created.stdout
+    assert "'generated.by' is empty" in created.stderr
+    assert "generated.by" not in created.stdout
+    generated = re.search(r"generated:\n  by: ''\n  at: '(\S+)'\n", concept.read_text("utf-8"))
+    assert generated is not None
+    written = datetime.datetime.strptime(generated.group(1), "%Y-%m-%dT%H:%M:%SZ")
+    written = written.replace(tzinfo=datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.timezone.utc)
+    assert abs(now - written) < datetime.timedelta(minutes=5)
+    base_schema = (bundle / "_schema" / "_base.schema.yaml").read_text(encoding="utf-8")
+    assert "timestamp:" not in base_schema
+    for field in ("generated", "verified", "status", "stale_after", "sources"):
+        assert f"\n  {field}:\n" in base_schema
     authored = _CLOCK
     concept.write_text(authored, encoding="utf-8")
     installed_product.run("okf-schema", "index", "--path", str(bundle), cwd=tmp_path, check=True)

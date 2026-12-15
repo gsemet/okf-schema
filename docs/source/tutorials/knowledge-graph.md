@@ -37,6 +37,23 @@ service.
 The ordinary Markdown link is the authored relationship. Its surrounding
 sentence explains why the documents are related.
 
+As for the first document, `new` printed a reminder that `generated.by` is empty
+and wrote the time in `generated.at`. In the frontmatter, set `by` to the author
+and write a one-sentence `description`:
+
+```markdown
+description: What to do when the service is unavailable.
+generated:
+  by: 'human:alice'
+  at: '2026-12-15T10:00:00Z'
+```
+
+The `Runbook` type also needs a schema, as `API Endpoint` did:
+
+```bash
+printf '$ref: _base.schema.yaml\n' > my-knowledge-base/bundle/_schema/Runbook.schema.yaml
+```
+
 Instead of editing manually, tell your coding agent:
 
 > Use the `okf-schema` skill to create a `Service Unavailable` runbook in the
@@ -104,7 +121,9 @@ okf-schema validate --path my-knowledge-base/bundle --strict
 ```
 
 You now have a two-document graph with an authored link and a generated
-backlink.
+backlink. `--strict` passes because `by` and `description` are filled and both
+types have a schema. On a document that `okf-schema new` has just written, it
+fails until you fill `by`.
 
 ## If a link is unresolved
 

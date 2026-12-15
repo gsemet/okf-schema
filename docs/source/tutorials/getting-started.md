@@ -30,7 +30,10 @@ my-knowledge-base/
 ```
 
 `index.md` lists the bundle contents. `log.md` records important changes.
-Files in `_schema/` define which frontmatter fields are valid.
+Files in `_schema/` define which frontmatter fields are valid. The starter
+`_base.schema.yaml` describes the common fields: `type`, `title`,
+`description`, `tags`, and the OKF 0.3 provenance fields `generated`,
+`verified`, `status`, `stale_after` and `sources`.
 
 ## Add one document
 
@@ -44,16 +47,33 @@ okf-schema new --path my-knowledge-base/bundle \
     --title "Health Check"
 ```
 
+The command prints one line for the new file and a reminder:
+
+```text
+Created concept 'my-knowledge-base/bundle/api/health-check.md'.
+Warning: 'generated.by' is empty in 'my-knowledge-base/bundle/api/health-check.md'. Set it to the author, such as 'human:<id>' or '<producer>/<version>'.
+```
+
 The new file contains:
 
 ```markdown
 ---
 type: API Endpoint
 title: Health Check
-description: ""
+description: ''
 tags: []
+generated:
+  by: ''
+  at: '2026-12-15T10:00:00Z'
 ---
 ```
+
+`generated` records who wrote the document (`by`) and when it last changed in a
+meaningful way (`at`). The command fills `at` with the current UTC time, so your
+value differs from the one shown. It leaves `by` empty on purpose: the tool
+never guesses an author. The reminder goes to the error stream and the exit code
+stays 0. `okf-schema --quiet new ...` hides the first line and keeps the
+reminder.
 
 Open `my-knowledge-base/bundle/api/health-check.md` and add a short body below
 the frontmatter:
@@ -65,6 +85,17 @@ the frontmatter:
 ```
 
 Keep each document focused on one subject. It can grow later as you learn more.
+
+Then say who wrote it. Set `by` to the author, such as `human:alice` for a
+person or `<producer>/<version>` for a tool, and write a one-sentence
+`description`:
+
+```markdown
+description: Reports whether the service is ready.
+generated:
+  by: 'human:alice'
+  at: '2026-12-15T10:00:00Z'
+```
 
 You can ask a coding agent to author the content instead:
 
@@ -97,11 +128,22 @@ okf-schema index --path my-knowledge-base/bundle
 
 ## Validate your work
 
+The type `API Endpoint` has no schema yet, and validation reports it (W6). Give
+the type a schema that reuses the starter one. The file is named after the type:
+
+```bash
+printf '$ref: _base.schema.yaml\n' > "my-knowledge-base/bundle/_schema/API Endpoint.schema.yaml"
+```
+
 Run the validator before committing bundle changes:
 
 ```bash
 okf-schema validate --path my-knowledge-base/bundle
 ```
+
+With `by` and `description` filled, it prints `Bundle is conformant (0 errors, 0
+warnings).` If you skipped the step that fills them, it reports W22 (`generated` has no `by`)
+and W1 (empty `description`) instead; they are warnings, so the exit code stays 0.
 
 Then normalize the frontmatter and generated link metadata:
 
@@ -114,6 +156,9 @@ Use strict validation when warnings should also fail the command:
 ```bash
 okf-schema validate --path my-knowledge-base/bundle --strict
 ```
+
+It passes once `by` and `description` are filled. A document that
+`okf-schema new` has just written fails it until you fill `by`.
 
 You now have a bundle containing one indexed, validated knowledge document.
 

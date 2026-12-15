@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+import datetime
+import re
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from click.testing import CliRunner
 from parametrization import Parametrization
 
 import okf_schema.skill_cli as skill_cli
+from okf_schema._internal.yaml import make_yaml
+from okf_schema.api import index_bundle, validate_bundle
 from okf_schema.cli import cli
 from okf_schema.skill_installer import SKILL_FAMILIES
 
@@ -174,6 +180,12 @@ def test_install_skills_reports_staging_failure_without_mutating_destination(
 # ---------------------------------------------------------------------------
 
 
+def _load_base_schema(target: Path) -> dict[str, Any]:
+    """Load the ``_base.schema.yaml`` that ``init`` wrote under *target*."""
+    text = (target / "bundle" / "_schema" / "_base.schema.yaml").read_text(encoding="utf-8")
+    return dict(make_yaml().load(text))
+
+
 # @tests_req SwRS-OKFSCHEMA-CORE-002#S1
 def test_init_creates_bundle_structure(tmp_path: Path) -> None:
     """init creates bundle/, _schema/, index.md, and log.md."""
@@ -226,23 +238,36 @@ def test_init_exits_1_when_directory_exists(tmp_path: Path) -> None:
 
 
 def test_init_creates_base_schema(tmp_path: Path) -> None:
-    """init creates _base.schema.yaml with OKF fields."""
+    """init creates _base.schema.yaml with the OKF 0.3 provenance fields."""
     runner = CliRunner()
     name = tmp_path / "mybundle"
     result = runner.invoke(cli, ["init", str(name)])
     assert result.exit_code == 0
     base_schema = name / "bundle" / "_schema" / "_base.schema.yaml"
     assert base_schema.exists()
-    text = base_schema.read_text(encoding="utf-8")
-    assert "type:" in text
-    assert "title:" in text
-    assert "description:" in text
-    assert "resource:" in text
-    assert "tags:" in text
-    assert "timestamp:" in text
-    assert "required:" in text
-    assert "- type" in text
-    assert "additionalProperties: true" in text
+    schema = _load_base_schema(name)
+    properties = schema["properties"]
+    for field in ("type", "title", "description", "resource", "tags", "links", "backlinks"):
+        assert field in properties
+    assert schema["required"] == ["type"]
+    assert schema["additionalProperties"] is True
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-002#S4
+def test_init_base_schema_teaches_okf_0_3_provenance_not_timestamp(tmp_path: Path) -> None:
+    """The scaffold schema describes the five OKF 0.3 fields and no longer ``timestamp``."""
+    target = tmp_path / "mybundle"
+    assert CliRunner().invoke(cli, ["init", str(target)]).exit_code == 0
+
+    properties = _load_base_schema(target)["properties"]
+
+    assert "timestamp" not in properties
+    for field in ("generated", "verified", "status", "stale_after", "sources"):
+        assert str(properties[field].get("description", "")).strip(), field
+    assert set(properties["generated"]["properties"]) == {"by", "at"}
+    assert all(p["type"] == "string" for p in properties["generated"]["properties"].values())
+    assert properties["status"]["enum"] == ["draft", "stable", "deprecated"]
+    assert "required" not in properties["generated"]
 
 
 def test_init_init_with_pattern_kb_scaffolds_kb(tmp_path: Path) -> None:
@@ -374,6 +399,275 @@ def test_new_exits_1_when_file_exists(tmp_path: Path) -> None:
     assert result.exit_code == 1
     assert "already exists" in result.output.lower() or "exists" in result.output.lower()
     assert (root / "concepts" / "idea.md").read_text(encoding="utf-8") == "# Existing\n"
+
+
+# ---------------------------------------------------------------------------
+# init + new: OKF 0.3 provenance
+# ---------------------------------------------------------------------------
+
+_PROVENANCE_FILE = "guides/example.md"
+_FULL_SET = """\
+generated: {by: "human:alice", at: "2026-12-15T10:00:00Z"}
+verified:
+  - {by: "human:bob", at: "2026-12-16T10:00:00Z"}
+status: stable
+stale_after: "2027-12-15T10:00:00Z"
+sources:
+  - resource: https://example.com/paper
+    id: paper
+    title: A paper
+    author: "team:docs"
+    usage_count: 5000
+    last_modified: "2026-05-30T00:00:00Z"
+    usage_window: {from: "2026-06-01T00:00:00Z", to: "2026-06-30T00:00:00Z"}
+"""
+_ACCEPTED = {
+    "full set of the five fields": _FULL_SET,
+    "status draft": "status: draft\n",
+    "status stable": "status: stable\n",
+    "status deprecated": "status: deprecated\n",
+    "quoted date in generated.at": 'generated: {by: "human:a", at: "2026-12-15"}\n',
+    "unquoted date in generated.at": 'generated: {by: "human:a", at: 2026-12-15}\n',
+    "quoted date in stale_after": 'stale_after: "2027-01-01"\n',
+    "unquoted date in stale_after": "stale_after: 2027-01-01\n",
+    "one mapping for verified": 'verified: {by: "human:a", at: "2026-12-15T10:00:00Z"}\n',
+    "one mapping for sources": "sources: {resource: https://example.com/a}\n",
+    "generated without by": 'generated: {at: "2026-12-15T10:00:00Z"}\n',
+    "generated with an empty by": 'generated: {by: "", at: "2026-12-15T10:00:00Z"}\n',
+    "unknown keys in the nested mappings": 'generated: {by: "a", at: "2026-12-15", extra: 1}\n',
+}
+_REFUSED = {
+    "status outside the three values": "status: active\n",
+    "a number in generated.by": 'generated: {by: 12, at: "2026-12-15T10:00:00Z"}\n',
+    "by with nothing after it": 'generated:\n  by:\n  at: "2026-12-15T10:00:00Z"\n',
+}
+
+
+def _bundle_after_init(tmp_path: Path, *, version: str | None = None) -> Path:
+    """Run ``init`` and add a ``guide`` type whose schema refers to ``_base.schema.yaml``."""
+    result = CliRunner().invoke(cli, ["init", str(tmp_path / "project")])
+    assert result.exit_code == 0, result.output
+    bundle = tmp_path / "project" / "bundle"
+    (bundle / "_schema" / "guide.schema.yaml").write_text(
+        "$ref: _base.schema.yaml\n", encoding="utf-8"
+    )
+    if version is not None:
+        (bundle / "index.md").write_text(
+            f'---\nokf_version: "{version}"\n---\n\n', encoding="utf-8"
+        )
+    return bundle
+
+
+def _write_guide(bundle: Path, extra: str, concept_type: str = "guide") -> None:
+    """Write a concept of *concept_type* whose frontmatter ends with *extra*."""
+    path = bundle / _PROVENANCE_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    head = f"---\ntype: {concept_type}\ntitle: Example\ndescription: An example.\n"
+    path.write_text(head + extra + "---\n\nBody.\n", encoding="utf-8")
+
+
+def _e4(bundle: Path) -> list[str]:
+    """Return the messages of the E4 errors that ``validate`` gives for *bundle*."""
+    return [f.message for f in validate_bundle(bundle).errors if f.code == "E4"]
+
+
+def _frontmatter(path: Path) -> dict[str, Any]:
+    """Load the frontmatter of the concept at *path*."""
+    return dict(make_yaml().load(path.read_text(encoding="utf-8").split("---\n")[1]))
+
+
+def _run_new(
+    bundle: Path, name: str = "guides/fresh", *args: str, quiet: bool = False
+) -> tuple[Any, datetime.datetime, datetime.datetime]:
+    """Run ``new`` and return its result with the UTC times taken just before and after."""
+    command = ["--quiet"] if quiet else []
+    command += ["new", "--path", str(bundle), "--name", name, *args]
+    before = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+    result = CliRunner().invoke(cli, command)
+    after = datetime.datetime.now(datetime.timezone.utc)
+    return result, before, after
+
+
+def _provenance_cases(func: Callable[..., Any]) -> Callable[..., Any]:
+    """Run the test once for each accepted and each refused form."""
+    cases = [(name, extra, False) for name, extra in _ACCEPTED.items()]
+    cases += [(name, extra, True) for name, extra in _REFUSED.items()]
+    for name, extra, refused in reversed(cases):
+        func = Parametrization.case(name=name, extra=extra, refused=refused)(func)
+    return Parametrization.autodetect_parameters()(func)
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-002#S4
+@_provenance_cases
+def test_init_base_schema_accepts_okf_0_3_forms_and_refuses_unknown_status(
+    tmp_path: Path, extra: str, refused: bool
+) -> None:
+    """validate gives no E4 for the OKF 0.3 forms and E4 for a wrong status or a number in by."""
+    bundle = _bundle_after_init(tmp_path)
+    _write_guide(bundle, extra)
+    assert bool(_e4(bundle)) is refused
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-002#S4
+def test_init_base_schema_status_is_checked_only_for_types_that_refer_to_it(tmp_path: Path) -> None:
+    """The same status gives no E4 in a type whose schema does not refer to the base schema."""
+    bundle = _bundle_after_init(tmp_path)
+    (bundle / "_schema" / "free.schema.yaml").write_text("type: object\n", encoding="utf-8")
+
+    _write_guide(bundle, "status: active\n", concept_type="free")
+
+    assert _e4(bundle) == []
+    _write_guide(bundle, "status: active\n", concept_type="guide")
+    assert _e4(bundle) != []
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-002#S5
+def test_new_writes_generated_at_now_and_an_empty_by(tmp_path: Path) -> None:
+    """new records the current UTC time in generated.at and leaves generated.by empty."""
+    bundle = _bundle_after_init(tmp_path)
+
+    result, before, after = _run_new(bundle)
+
+    assert result.exit_code == 0, result.output
+    generated = _frontmatter(bundle / "guides" / "fresh.md")["generated"]
+    assert list(generated) == ["by", "at"]
+    assert generated["by"] == ""
+    assert isinstance(generated["at"], str)
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", generated["at"])
+    written = datetime.datetime.strptime(generated["at"], "%Y-%m-%dT%H:%M:%SZ").replace(
+        tzinfo=datetime.timezone.utc
+    )
+    assert before <= written <= after
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-002#S5
+def test_new_writes_the_block_whatever_version_the_bundle_declares(tmp_path: Path) -> None:
+    """new writes generated in a 0.2 bundle and under a path that is not a bundle root."""
+    bundle = _bundle_after_init(tmp_path, version="0.2")
+    plain = tmp_path / "plain"
+    plain.mkdir()
+
+    assert _run_new(bundle)[0].exit_code == 0
+    assert _run_new(plain)[0].exit_code == 0
+
+    for path in (bundle / "guides" / "fresh.md", plain / "guides" / "fresh.md"):
+        assert _frontmatter(path)["generated"]["by"] == ""
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-002#S5
+def test_new_then_validate_gives_w22_and_not_w3_with_no_error(tmp_path: Path) -> None:
+    """A fresh concept has W22 (empty by) and no W3, with exit code 0, typed by a schema or not."""
+    bundle = _bundle_after_init(tmp_path)
+    assert _run_new(bundle, "guides/fresh", "--type", "guide")[0].exit_code == 0
+    assert _run_new(bundle, "notes/plain")[0].exit_code == 0
+    report = validate_bundle(bundle)
+    codes = {
+        f.code
+        for f in [*report.errors, *report.warnings]
+        if f.path is not None and f.path.name in {"fresh.md", "plain.md"}
+    }
+    assert "W22" in codes
+    assert "W3" not in codes
+    assert report.errors == []
+
+    result = CliRunner().invoke(cli, ["validate", "--path", str(bundle)])
+
+    assert result.exit_code == 0, result.output
+    assert "W22" in result.output
+    assert "W3]" not in result.output
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-002#S5
+def test_new_warns_once_on_stderr_with_the_path(tmp_path: Path) -> None:
+    """new exits 0 and prints the warning once on stderr, with the path, not on stdout."""
+    bundle = _bundle_after_init(tmp_path)
+
+    result, _, _ = _run_new(bundle)
+
+    created = bundle / "guides" / "fresh.md"
+    assert result.exit_code == 0, result.output
+    assert f"Created concept '{created}'." in result.stdout
+    assert "Warning" not in result.stdout
+    assert result.stderr.splitlines() == [
+        f"Warning: 'generated.by' is empty in '{created}'. "
+        "Set it to the author, such as 'human:<id>' or '<producer>/<version>'."
+    ]
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-002#S5
+def test_new_warns_in_a_bundle_that_declares_0_2_where_validate_gives_no_w22(
+    tmp_path: Path,
+) -> None:
+    """The warning of new does not depend on the version, unlike W22."""
+    bundle = _bundle_after_init(tmp_path, version="0.2")
+
+    result, _, _ = _run_new(bundle)
+
+    assert result.exit_code == 0, result.output
+    assert "'generated.by' is empty" in result.stderr
+    assert "W22" not in CliRunner().invoke(cli, ["validate", "--path", str(bundle)]).output
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-002#S5
+def test_new_quiet_hides_the_creation_line_and_keeps_the_warning(tmp_path: Path) -> None:
+    """--quiet leaves stdout empty and keeps the warning on stderr."""
+    bundle = _bundle_after_init(tmp_path)
+
+    result, _, _ = _run_new(bundle, quiet=True)
+
+    assert result.exit_code == 0, result.output
+    assert result.stdout == ""
+    assert "'generated.by' is empty" in result.stderr
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-002#S5
+def test_new_on_an_existing_file_exits_1_without_the_warning(tmp_path: Path) -> None:
+    """The refusal of an existing file prints only its error and keeps the file."""
+    bundle = _bundle_after_init(tmp_path)
+    existing = bundle / "guides" / "fresh.md"
+    existing.parent.mkdir()
+    existing.write_text("# Existing\n", encoding="utf-8")
+
+    result, _, _ = _run_new(bundle)
+
+    assert result.exit_code == 1
+    assert "already exists" in result.stderr
+    assert "generated.by" not in result.stderr + result.stdout
+    assert existing.read_text(encoding="utf-8") == "# Existing\n"
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-002#S5
+def test_lint_gives_w22_for_the_new_file_as_validate_does(tmp_path: Path) -> None:
+    """In a 0.3 bundle, lint reports W22 for the file that new has just written."""
+    bundle = _bundle_after_init(tmp_path)
+    assert _run_new(bundle)[0].exit_code == 0
+
+    result = CliRunner().invoke(cli, ["lint", "--path", str(bundle)])
+
+    assert "W22" in result.output
+    assert "fresh.md" in result.output
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-002#S5
+def test_filling_by_and_description_lets_validate_strict_pass(tmp_path: Path) -> None:
+    """After new, setting by and the description ends the warnings, including under --strict."""
+    bundle = _bundle_after_init(tmp_path)
+    assert _run_new(bundle, "guides/fresh", "--type", "guide")[0].exit_code == 0
+    concept = bundle / "guides" / "fresh.md"
+    text = concept.read_text(encoding="utf-8")
+    assert "  by: ''\n" in text
+    concept.write_text(
+        text.replace("  by: ''\n", '  by: "human:example"\n').replace(
+            "description: ''", "description: A fresh guide."
+        ),
+        encoding="utf-8",
+    )
+    index_bundle(bundle)
+
+    result = CliRunner().invoke(cli, ["validate", "--path", str(bundle), "--strict"])
+
+    assert result.exit_code == 0, result.output
+    assert "W22" not in result.output
 
 
 # ---------------------------------------------------------------------------

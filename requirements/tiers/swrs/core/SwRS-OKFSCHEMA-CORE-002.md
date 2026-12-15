@@ -33,6 +33,10 @@ scenarios:
   title: Reject an existing target
 - id: S3
   title: Declare the targeted OKF version
+- id: S4
+  title: Offer the OKF 0.3 provenance fields in the starter schema
+- id: S5
+  title: Record the provenance of a new concept and remind the author
 default_owner_email: gaetan@xeberon.net
 ---
 
@@ -61,6 +65,31 @@ When a user initializes a bundle or creates a concept, okf-schema SHALL create t
 - GIVEN an empty target for `okf-schema init`
 - WHEN the command creates the bundle
 - THEN the root `index.md` declares `okf_version: "0.3"`
+
+### Scenario S4: Offer the OKF 0.3 provenance fields in the starter schema
+
+- GIVEN an empty target for `okf-schema init`
+- WHEN the command creates the bundle
+- THEN `_schema/_base.schema.yaml` describes `generated` (with `by` and `at`),
+  `verified`, `status`, `stale_after` and `sources`, each with a description, and
+  no longer describes the superseded `timestamp`
+- AND no key inside these fields is required, a missing or empty `generated.by`, a
+  date without a time and a single mapping in place of a list are accepted, and
+  only `status` is limited to `draft`, `stable` and `deprecated`, so that another
+  value is an error for the types whose schema refers to the base schema
+
+### Scenario S5: Record the provenance of a new concept and remind the author
+
+- GIVEN a path where `okf-schema new` can create a concept, in a bundle of any
+  declared version
+- WHEN the user runs the command
+- THEN the concept has a `generated` block whose `at` is the current UTC time as
+  `YYYY-MM-DDTHH:MM:SSZ` and whose `by` is the empty string, never a name
+- AND the command exits 0 and prints one warning on standard error, with the
+  path, that `generated.by` is empty, which `--quiet` keeps, and which a refusal
+  of an existing file does not print
+- AND `okf-schema validate` reports W22 for the file in a 0.3 bundle, and no W3,
+  until `by` is set
 
 ### Verification notes
 

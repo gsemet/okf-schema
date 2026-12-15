@@ -123,6 +123,13 @@ def init(
 ) -> None:
     """Create a new OKF bundle directory structure.
 
+    .. versionchanged:: 0.20.0
+        The ``_base.schema.yaml`` it writes describes the OKF 0.3 provenance
+        fields ``generated``, ``verified``, ``status``, ``stale_after`` and
+        ``sources``, in place of the superseded ``timestamp``. ``status`` is
+        limited to ``draft``, ``stable`` and ``deprecated``. A bundle that
+        already exists keeps its own schema.
+
     Args:
         ctx:
             Active Click command context.
@@ -199,11 +206,95 @@ def init(
         "    description: >-\n"
         "      A YAML list of short strings for cross-cutting\n"
         "      categorization.\n"
-        "  timestamp:\n"
-        "    type: string\n"
-        "    format: date-time\n"
+        "  generated:\n"
+        "    type: object\n"
+        "    properties:\n"
+        "      by:\n"
+        "        type: string\n"
+        "        description: >-\n"
+        "          Who or what wrote the content: an actor such as\n"
+        "          ``<producer>/<version>`` or ``<scheme>:<id>``, for\n"
+        "          example ``human:<id>``. OKF 0.3 requires it; this schema\n"
+        "          does not, and ``okf-schema validate`` reports W22 when\n"
+        "          it is missing or empty.\n"
+        "      at:\n"
+        "        type: string\n"
+        "        description: >-\n"
+        "          When the content last changed in a meaningful way: an\n"
+        "          RFC 3339 date-time such as ``2026-12-15T10:00:00Z``, or a\n"
+        "          date.\n"
         "    description: >-\n"
-        "      ISO 8601 datetime of last meaningful change.\n"
+        "      Provenance of the content: who or what wrote it (``by``) and\n"
+        "      when it last changed in a meaningful way (``at``).\n"
+        "      ``okf-schema new`` writes ``at`` and leaves ``by`` empty for\n"
+        "      the author to fill in. Unknown keys are accepted.\n"
+        "  verified:\n"
+        "    description: >-\n"
+        "      Who confirmed the content, and when: a list of mappings with\n"
+        "      ``by`` (an actor) and ``at`` (a date-time), or one such\n"
+        "      mapping. An event without both is never current (W21).\n"
+        "    anyOf:\n"
+        "      - type: array\n"
+        "        items:\n"
+        "          type: object\n"
+        "          properties:\n"
+        "            by: {type: string}\n"
+        "            at: {type: string}\n"
+        "      - type: object\n"
+        "        properties:\n"
+        "          by: {type: string}\n"
+        "          at: {type: string}\n"
+        "  status:\n"
+        "    type: string\n"
+        "    enum: [draft, stable, deprecated]\n"
+        "    description: >-\n"
+        "      Where the concept is in its life: ``draft`` (still being\n"
+        "      written), ``stable`` (ready to rely on) or ``deprecated``\n"
+        "      (kept for history, not to be used). Any other value is\n"
+        "      refused here; widen this list in your own file if your\n"
+        "      project needs more values.\n"
+        "  stale_after:\n"
+        "    type: string\n"
+        "    description: >-\n"
+        "      When the content must be checked again: an RFC 3339\n"
+        "      date-time or a date. Leave it out when unknown.\n"
+        "  sources:\n"
+        "    description: >-\n"
+        "      What the concept was derived from: a list of mappings, or\n"
+        "      one such mapping. OKF 0.3 requires ``resource`` in each\n"
+        "      entry: a URL, a path in the bundle, or a description of a\n"
+        "      scope. The other keys are optional: ``id``, ``title``,\n"
+        "      ``author`` (an actor), ``usage_count``, ``last_modified``\n"
+        "      (a date-time) and ``usage_window`` (``from`` and ``to``).\n"
+        "    anyOf:\n"
+        "      - type: array\n"
+        "        items:\n"
+        "          type: object\n"
+        "          properties:\n"
+        "            resource: {type: string}\n"
+        "            id: {type: string}\n"
+        "            title: {type: string}\n"
+        "            author: {type: string}\n"
+        "            usage_count: {type: integer}\n"
+        "            last_modified: {type: string}\n"
+        "            usage_window:\n"
+        "              type: object\n"
+        "              properties:\n"
+        "                from: {type: string}\n"
+        "                to: {type: string}\n"
+        "      - type: object\n"
+        "        properties:\n"
+        "          resource: {type: string}\n"
+        "          id: {type: string}\n"
+        "          title: {type: string}\n"
+        "          author: {type: string}\n"
+        "          usage_count: {type: integer}\n"
+        "          last_modified: {type: string}\n"
+        "          usage_window:\n"
+        "            type: object\n"
+        "            properties:\n"
+        "              from: {type: string}\n"
+        "              to: {type: string}\n"
         "  links:\n"
         "    type: array\n"
         "    items:\n"
@@ -249,6 +340,12 @@ def new(
 ) -> None:
     """Create a new OKF concept file with a frontmatter template.
 
+    .. versionchanged:: 0.20.0
+        The frontmatter ends with a ``generated`` block: ``at`` is the current
+        UTC time and ``by`` is an empty string for the author to fill in. A
+        warning on standard error reminds the author, and it is kept by
+        ``--quiet``. The exit code stays 0.
+
     Args:
         ctx:
             Active Click command context.
@@ -264,6 +361,7 @@ def new(
     Examples:
         okf-schema new --path bundle/concepts --name clock --title "Clock"
     """
+    # @implements_req SwRS-OKFSCHEMA-CORE-002
     root = Path(root_path)
     file_path = root / f"{name}.md"
 
@@ -281,6 +379,10 @@ def new(
         "title": title,
         "description": "",
         "tags": [],
+        "generated": {
+            "by": "",
+            "at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        },
     }
     import io
 
@@ -291,6 +393,12 @@ def new(
 
     file_path.write_text(content, encoding="utf-8")
     _echo(ctx, f"Created concept '{file_path}'.")
+    # Printed under --quiet too: validate and lint keep their warnings there as well.
+    click.echo(
+        f"Warning: 'generated.by' is empty in '{file_path}'. "
+        "Set it to the author, such as 'human:<id>' or '<producer>/<version>'.",
+        err=True,
+    )
 
 
 # ---------------------------------------------------------------------------

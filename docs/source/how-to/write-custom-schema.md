@@ -76,6 +76,48 @@ allOf:
 
 Paths in `$ref` are relative to the `_schema/` directory.
 
+## Start from the schema `okf-schema init` writes
+
+`okf-schema init` writes a `_schema/_base.schema.yaml` that you can reference
+with `$ref` from each type schema:
+
+```yaml
+# _schema/guide.schema.yaml
+$ref: "_base.schema.yaml"
+```
+
+Besides `type`, `title`, `description`, `resource`, `tags`, `links` and
+`backlinks`, it describes the OKF 0.3 provenance fields. None of their inner
+keys is required, because OKF 0.3 reads a missing or empty value as a warning
+(W22), not an error:
+
+| Field | Shape | What it says |
+|-------|-------|--------------|
+| `generated` | mapping with `by` and `at` | Who or what wrote the content, and when it last changed in a meaningful way. `okf-schema new` writes `at` and leaves `by: ''` to fill in. |
+| `verified` | list of mappings with `by` and `at`, or one mapping | Who confirmed the content, and when. |
+| `status` | `draft`, `stable` or `deprecated` | Where the concept is in its life. |
+| `stale_after` | date or date-time | When the content must be checked again. Leave it out when unknown. |
+| `sources` | list of mappings, or one mapping | What the concept was derived from. Each entry has a `resource` (a URL, a path in the bundle, or a description of a scope), and optionally `id`, `title`, `author`, `usage_count`, `last_modified` and `usage_window`. |
+
+`status` is the one field limited to a list of values. A value such as `active`
+is an error (E4) for every type whose schema refers to `_base.schema.yaml`; types
+that do not refer to it are not checked, because the validator itself has no rule
+for `status`. If your project needs more values, widen the list in your own
+file:
+
+```yaml
+# _schema/_base.schema.yaml
+properties:
+  status:
+    type: string
+    enum: [draft, stable, deprecated, in-review]
+```
+
+`by` is a string: write `by: ''` or a value such as `human:alice`, never `by:`
+with nothing after it, which is an error (E4). An older bundle keeps the
+`_base.schema.yaml` it was created with, including its `timestamp` property;
+`okf-schema init` never rewrites an existing schema.
+
 ## Declare file links with `x-okf-link`
 
 A string's JSON Schema type does not tell a parser whether its value is prose,
