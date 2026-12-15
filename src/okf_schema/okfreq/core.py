@@ -3429,7 +3429,7 @@ def report(root: Path) -> dict[str, Any]:
     detailed = {
         "report_format": "okfreq-requirements-report",
         "format_version": 3,
-        "generated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "generated_at": datetime.datetime.now(datetime.UTC).isoformat(),
         "generated_by": {
             "tool": "okfreq",
             "version": package_version,

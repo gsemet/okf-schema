@@ -2,6 +2,8 @@
 
 **okf-schema** is published to PyPI and can be installed with any Python package manager.
 
+It requires Python 3.12 or later. Release 0.19.0 is the last one that supports Python 3.10 and 3.11; on those versions, pin `okf-schema==0.19.0`.
+
 ## With uv (recommended)
 
 ```bash

@@ -6,7 +6,7 @@ This implementation targets **OKF 0.3** and still reads 0.2 and 0.1 bundles. The
 specification is in `skills/okf-schema/references/okf-v0.3.md`, and the guide to move an older bundle
 is `skills/okf-schema/references/migrate-to-okf-0.3.md`.
 
-Primary tech stack: Python 3.10+, Click, ruamel.yaml, jsonschema, UV
+Primary tech stack: Python 3.12+, Click, ruamel.yaml, jsonschema, UV
 
 ---
 
@@ -127,7 +127,7 @@ General rule of thumb:
 
 ## Technology Stack
 
-- **Language**: Python 3.10+
+- **Language**: Python 3.12+
 - **CLI Framework**: Click
 - **YAML Processing**: ruamel.yaml
 - **Validation**: jsonschema
@@ -169,7 +169,7 @@ All checks must pass before committing.
 
 ### Development Environment
 
-- **Required Python**: 3.10+ (see `pyproject.toml`)
+- **Required Python**: 3.12+ (see `pyproject.toml`)
 - **Virtual env**: `.venv/` managed by uv
 - **Environment**: No special env vars required
 

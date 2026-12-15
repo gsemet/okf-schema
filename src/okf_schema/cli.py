@@ -381,7 +381,7 @@ def new(
         "tags": [],
         "generated": {
             "by": "",
-            "at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "at": datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         },
     }
     import io

@@ -36,7 +36,7 @@ You will run the actual tests separately throughout this tutorial.
 
 ## Prepare a small existing feature
 
-You need Python 3.10+, `uv` and a text editor. The harness example uses `just`;
+You need Python 3.12+, `uv` and a text editor. The harness example uses `just`;
 you can use equivalent Make targets, package scripts or CI steps. Run commands
 from the project root. If you are following in a real repository, work on a
 branch and preserve its existing dependency management and test conventions.

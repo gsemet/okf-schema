@@ -49,7 +49,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, cast
 from urllib.parse import quote
@@ -428,7 +428,6 @@ def _schema_error_text(err: Any, type_name: str) -> str:
     return f"[{label}] {err.message}. Found: {found}. {rule} Fix: {fix}."
 
 
-_FRACTION_RE = re.compile(r"\.(\d+)")
 _OFFSET_NO_COLON_RE = re.compile(r"([+-]\d{2})(\d{2})$")
 
 #: The OKF versions this tool knows. Any other declared value gets W24.
@@ -439,7 +438,7 @@ _CURRENT_VERSION = "0.3"
 
 def _utcnow() -> datetime:
     """Return the current instant in UTC (the clock that staleness uses)."""
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _is_absent(value: object) -> bool:
@@ -487,9 +486,9 @@ def _parse_instant(value: object) -> datetime | None:
         if isinstance(value, datetime):
             if value.tzinfo is None or value.utcoffset() is None:
                 return None
-            return value.astimezone(timezone.utc)
+            return value.astimezone(UTC)
         if isinstance(value, date):
-            return datetime(value.year, value.month, value.day, tzinfo=timezone.utc)
+            return datetime(value.year, value.month, value.day, tzinfo=UTC)
         if not isinstance(value, str):
             return None
         text = value.strip()
@@ -497,16 +496,14 @@ def _parse_instant(value: object) -> datetime | None:
             return None
         if ISO8601_DATE_RE.match(text):
             day = date.fromisoformat(text)
-            return datetime(day.year, day.month, day.day, tzinfo=timezone.utc)
+            return datetime(day.year, day.month, day.day, tzinfo=UTC)
         if text[-1:] in ("Z", "z"):
             text = text[:-1] + "+00:00"
         text = _OFFSET_NO_COLON_RE.sub(r"\1:\2", text)
-        # Python 3.10 ``fromisoformat`` only accepts 3 or 6 fractional digits.
-        text = _FRACTION_RE.sub(lambda m: "." + m.group(1)[:6].ljust(6, "0"), text, count=1)
         parsed = datetime.fromisoformat(text)
         if parsed.tzinfo is None or parsed.utcoffset() is None:
             return None
-        return parsed.astimezone(timezone.utc)
+        return parsed.astimezone(UTC)
     except (ValueError, OverflowError):
         return None
 

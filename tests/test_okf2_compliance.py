@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
 
 from parametrization import Parametrization
@@ -169,12 +169,12 @@ def test_is_stale_value_error_returns_false() -> None:
 @Parametrization.case(name="future_date_object", value=date(2099, 1, 1), expected=False)
 @Parametrization.case(
     name="past_aware_datetime_object",
-    value=datetime(2000, 1, 1, tzinfo=timezone.utc),
+    value=datetime(2000, 1, 1, tzinfo=UTC),
     expected=True,
 )
 @Parametrization.case(
     name="future_aware_datetime_object",
-    value=datetime(2099, 1, 1, tzinfo=timezone.utc),
+    value=datetime(2099, 1, 1, tzinfo=UTC),
     expected=False,
 )
 @Parametrization.case(name="naive_string_not_guessed", value="2000-01-01T00:00:00", expected=False)
@@ -186,11 +186,9 @@ def test_is_stale_datetime_forms(value: object, expected: bool) -> None:
 # @tests_req SwRS-OKFSCHEMA-CORE-006#S2
 def test_is_stale_compares_instants_across_offsets() -> None:
     """The same wall-clock time is a different instant in each offset."""
-    soon = datetime.now(timezone.utc) + timedelta(hours=1)
+    soon = datetime.now(UTC) + timedelta(hours=1)
     ahead = soon.astimezone(timezone(timedelta(hours=14)))
-    behind = (datetime.now(timezone.utc) - timedelta(hours=1)).astimezone(
-        timezone(timedelta(hours=-12))
-    )
+    behind = (datetime.now(UTC) - timedelta(hours=1)).astimezone(timezone(timedelta(hours=-12)))
     assert _is_stale({"stale_after": ahead.isoformat()}) is False
     assert _is_stale({"stale_after": behind.isoformat()}) is True
 

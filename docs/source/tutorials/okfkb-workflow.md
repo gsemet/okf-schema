@@ -50,7 +50,7 @@ not the quality of its verification. Read the evidence and the local schemas.
 (okfkb-worked-example)=
 ## Prepare the project and the worked example
 
-You need Python 3.10+, `uv` and a text editor. A coding agent is optional. In an
+You need Python 3.12+, `uv` and a text editor. A coding agent is optional. In an
 existing project, keep its dependency environment and work on a branch. For an
 isolated walkthrough:
 

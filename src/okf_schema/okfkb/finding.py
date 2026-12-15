@@ -7,7 +7,7 @@ schema-compatible Markdown document with YAML frontmatter.
 from __future__ import annotations
 
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from io import StringIO
 from pathlib import Path
 
@@ -84,7 +84,7 @@ def new_finding(
     findings_dir = kb_path / "findings"
     findings_dir.mkdir(parents=True, exist_ok=True)
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     date_prefix = now.strftime("%Y.%m.%d-%H.%M")
     slug = _slugify(title)
     filename = f"{date_prefix}-{slug}.md"

@@ -52,7 +52,7 @@ and tests with coverage.
 
 ## Coding Standards
 
-- **Python version**: 3.10+
+- **Python version**: 3.12+
 - **Line length**: 100 characters
 - **Formatter**: `ruff`
 - **Type checker**: `ty` (primary), `mypy` (secondary)
