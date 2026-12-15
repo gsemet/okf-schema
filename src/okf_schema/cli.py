@@ -954,7 +954,9 @@ def index(ctx: click.Context, bundle_path: str) -> None:
     '<!-- okf:index:start -->' and '<!-- okf:index:end -->'; text outside them is
     never changed. An index without the comments gets the zone at the end
     (in place of a list that an earlier version generated). An index whose
-    comments do not form one zone is skipped. Warnings go to standard error,
+    comments do not form one zone is skipped. The descriptions in the zone come
+    from the concepts and the subdirectory introductions at each run, and
+    replace text edited there. Warnings go to standard error,
     also with --quiet: a skipped index, and a list entry outside the zone whose
     link reaches no concept.
 

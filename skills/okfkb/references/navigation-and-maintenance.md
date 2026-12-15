@@ -50,7 +50,9 @@ log entries.
 
 `okfkb update` rewrites only the zone of each `index.md`, between
 `<!-- okf:index:start -->` and `<!-- okf:index:end -->`. Write your own text
-outside it; a line added inside is dropped at the next run. Read the
+outside it; a line added or edited inside is replaced at the next run, since each
+entry follows its concept's `description` or the introduction of the subdirectory's
+`index.md`: to change an entry, edit the concept or the introduction. Read the
 `Warning:` lines on stderr and act on each:
 
 - an entry that reaches no concept: fix the entry's link or remove the entry;

@@ -85,6 +85,18 @@ you already have: it only adds or updates a block between `<!-- okf:index:start 
 and `<!-- okf:index:end -->`, giving you a navigable table of contents. Entries you
 wrote that reach no concept are reported as warnings and kept.
 
+The entries inside the block follow your concepts at each run: the text of an
+entry is the `description` of the concept, or the introduction of the
+subdirectory's `index.md`, and words you edited in an entry are replaced. If an
+existing index holds hand-written text in its entries, move it **before** the first
+run, to one of these places:
+
+1. the `description` of the concept, for a concept entry;
+2. the introduction of `<dir>/index.md`, for a subdirectory entry (when a schema
+   gives the summary, change its `x-okf-summary` instead);
+3. a section of your own, outside the block, for words that belong to the index
+   only.
+
 ## See also
 
 - [Write a Custom Schema](write-custom-schema) — defining schemas for your migrated types.

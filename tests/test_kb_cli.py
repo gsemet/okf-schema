@@ -374,6 +374,30 @@ def test_kb_update_kb_update_on_valid_bundle(tmp_path: Path) -> None:
     assert "unchanged" in result.output
 
 
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S7
+def test_kb_update_refreshes_a_changed_description(tmp_path: Path) -> None:
+    """kb update writes the new description of a concept into the index of its folder."""
+    runner = CliRunner()
+    target = tmp_path / "kb"
+    runner.invoke(kb, ["init", str(target)])
+    concept = target / "concepts" / "clock.md"
+    concept.write_text(
+        "---\ntype: Concept\ntitle: Clock\ndescription: First words.\n---\n\n# Clock\n",
+        encoding="utf-8",
+    )
+    runner.invoke(kb, ["update", str(target)])
+    concept.write_text(
+        concept.read_text(encoding="utf-8").replace("First words.", "Second words."),
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(kb, ["update", str(target)])
+
+    assert result.exit_code == 0, result.output
+    lines = (target / "concepts" / "index.md").read_text(encoding="utf-8").splitlines()
+    assert "- [Clock](clock.md) — Second words.  [Concept]" in lines
+
+
 # @tests_req SwRS-OKFSCHEMA-CORE-004#S6
 def test_kb_update_prints_index_warnings_on_stderr(tmp_path: Path) -> None:
     """kb update reports a link that reaches no concept and a skipped index."""

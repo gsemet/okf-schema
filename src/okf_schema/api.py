@@ -615,6 +615,11 @@ def index_bundle(bundle_path: str | Path) -> list[IndexUpdate]:
     """Maintain the marked zone of every ``index.md`` in an OKF bundle.
 
     .. versionchanged:: 0.20.0
+        The entries of the zone follow the concepts and the introductions at
+        each run: a description already written there is no longer kept.
+        Hand-written text goes outside the zone.
+
+    .. versionchanged:: 0.20.0
         An index holds one zone between ``<!-- okf:index:start -->`` and
         ``<!-- okf:index:end -->``. Only the zone is rewritten; every other byte
         of the file is kept. Entries that reach no concept, and files whose
@@ -651,22 +656,22 @@ def index_bundle(bundle_path: str | Path) -> list[IndexUpdate]:
     reported. Both give a message in :attr:`IndexUpdate.warnings`; this
     function prints nothing.
 
-    The summary of a subdirectory entry comes, in this order, from:
+    The description of a concept entry is the ``description`` of its frontmatter,
+    read again at each run and written on one line (line breaks become one space,
+    nothing is cut); text already in the zone is never read, so text edited by
+    hand there is replaced. A concept without a description gets an entry
+    without one.
 
-    1. the schema ``x-okf-summary`` (else ``description``) when all concepts of
-       the subdirectory share one type with a schema;
-    2. the summary already written in the zone of the parent index, kept as written
-       (a trailing ``[...]`` included) after ``<dir>/``, ``./<dir>/`` or
-       ``./<dir>``; the line is rewritten with the ``./<dir>/`` link;
-    3. the introduction of the subdirectory ``index.md``: all the text before
-       its first list, headings and HTML comment lines excluded, on one line,
-       with relative links rewritten to work from the parent index, cut at 120
-       characters without splitting a link; else a generic sentence (also when
-       the cut leaves nothing).
+    The summary of a subdirectory entry is computed again at each run, from:
 
-    A written summary is recomputed from point 3 when it is the exact generic
-    sentence, or when it starts with a relative link broken from the parent
-    index but valid from the subdirectory.
+    1. the schema ``x-okf-summary`` (else ``description``, cut at 120
+       characters) when all concepts of the subdirectory share one type with a
+       schema that has one of them;
+    2. the introduction of the subdirectory ``index.md``: all the text before
+       its first list or zone, headings and HTML comment lines excluded, on one
+       line, with relative links rewritten to work from the parent index, cut at
+       120 characters without splitting a link;
+    3. else a generic sentence (also when the cut leaves nothing).
 
     Args:
         bundle_path:
@@ -729,11 +734,10 @@ def index_bundle(bundle_path: str | Path) -> list[IndexUpdate]:
                 updates.append(IndexUpdate(path=rel, action="skipped", warnings=[scan.problem]))
                 continue
 
-        descriptions = _zone_descriptions(old, scan) if old is not None and scan else {}
         new_content = _plan_index_text(
             old,
             scan,
-            _zone_text(dir_path, bundle, schema_info, descriptions),
+            _zone_text(dir_path, schema_info),
             _new_index_head(dir_path, bundle, schema_info),
             is_root,
             anchored=not is_root and nothing_to_list,
@@ -1324,40 +1328,6 @@ def _cut_summary(text: str) -> str:
     return f"{kept}..." if kept else ""
 
 
-def _is_damaged_summary(
-    summary: str,
-    parent_index: Path,
-    subdir_index: Path,
-    bundle_root: Path,
-) -> bool:
-    """Return whether *summary* was copied from the subdirectory index with its links.
-
-    Such a summary starts with a relative link that is broken from
-    *parent_index* but valid from *subdir_index*.
-
-    Examples:
-        >>> from tempfile import TemporaryDirectory
-        >>> with TemporaryDirectory() as directory:
-        ...     root = Path(directory)
-        ...     (root / "api").mkdir()
-        ...     (root / "api" / "health-check.md").touch()
-        ...     parent, subdir = root / "index.md", root / "api" / "index.md"
-        ...     _is_damaged_summary("[Health Check](health-check.md)", parent, subdir, root)
-        ...     _is_damaged_summary("[Health Check](api/health-check.md)", parent, subdir, root)
-        True
-        False
-    """
-    match = MARKDOWN_LINK_RE.match(summary.strip())
-    if match is None:
-        return False
-    target = match.group(2)
-    # External and anchor-only targets are never broken, and a ``/`` target resolves
-    # the same from both places: only a relative path can pass both tests.
-    return is_broken_link(target, parent_index, bundle_root) and not is_broken_link(
-        target, subdir_index, bundle_root
-    )
-
-
 def _get_subdir_description(
     subdir: Path,
     schema_info: dict[str, dict] | None = None,
@@ -1405,20 +1375,6 @@ def _get_subdir_description(
 
     intro = _rewrite_summary_links(_extract_introduction(body), subdir.name)
     return _cut_summary(intro) or generic
-
-
-def _subdir_entry_key(target: str) -> str | None:
-    """Return ``./<name>/`` when an index link *target* names a subdirectory.
-
-    The accepted spellings are ``<name>/``, ``./<name>/`` and ``./<name>``
-    (a name ending with ``.md`` is then a concept). Other targets give ``None``.
-    """
-    name = target.removeprefix("./").removesuffix("/")
-    if not name or "/" in name:
-        return None
-    if target.endswith("/") or (target.startswith("./") and not name.endswith(".md")):
-        return f"./{name}/"
-    return None
 
 
 # ---------------------------------------------------------------------------
@@ -1603,11 +1559,14 @@ def _generated_region_start(body: str, is_root: bool) -> int | None:
     return lines[last[0]].offset
 
 
+def _one_line(text: str) -> str:
+    """Return *text* on one line: line breaks and the blanks around them give one space."""
+    return re.sub(r"\s*[\r\n]+\s*", " ", text).strip()
+
+
 def _zone_text(
     dir_path: Path,
-    bundle_root: Path,
     schema_info: dict[str, dict],
-    descriptions: dict[str, str],
 ) -> str:
     """Return the zone of *dir_path*, comments included, with ``\\n`` line breaks."""
     head = [_ZONE_START, _ZONE_NOTE, ""]
@@ -1619,7 +1578,7 @@ def _zone_text(
     entries: list[tuple[str, str]] = []
     for concept in concepts:
         info = get_concept_info(concept)
-        desc = descriptions.get(concept.name, info.description)
+        desc = _one_line(info.description)
         parts = [f"- [{info.title}]({concept.name})"]
         if desc:
             parts.append(f" — {desc}")
@@ -1628,36 +1587,8 @@ def _zone_text(
         entries.append((info.title.lower(), "".join(parts)))
 
     for subdir in subdirs:
-        subdir_rel = f"./{subdir.name}/"
-        subdir_types: set[str] = set()
-        for sc in _get_concept_files(subdir):
-            s_info = get_concept_info(sc)
-            if s_info.type:
-                subdir_types.add(s_info.type)
-        subdir_type = next(iter(subdir_types)) if len(subdir_types) == 1 else None
-
-        if subdir_type is not None and subdir_type in schema_info:
-            # Schema info available: use it directly (replaces existing text)
-            summary = schema_info[subdir_type].get("x-okf-summary", "")
-            if summary:
-                desc = summary
-            else:
-                desc = schema_info[subdir_type].get("description", "")
-                if len(desc) > 120:
-                    desc = desc[:117] + "..."
-        else:
-            written = descriptions.get(subdir_rel)
-            if (
-                written is None
-                or written == _generic_subdir_description(subdir.name)
-                or _is_damaged_summary(
-                    written, dir_path / "index.md", subdir / "index.md", bundle_root
-                )
-            ):
-                desc = _get_subdir_description(subdir, schema_info)
-            else:
-                desc = written
-        entries.append((subdir.name.lower(), f"- [{subdir.name}]({subdir_rel}) — {desc}"))
+        desc = _get_subdir_description(subdir, schema_info)
+        entries.append((subdir.name.lower(), f"- [{subdir.name}](./{subdir.name}/) — {desc}"))
 
     entries.sort(key=lambda x: x[0])
     return "\n".join([*head, *(line for _key, line in entries), "", _ZONE_END])
@@ -1687,35 +1618,6 @@ def _new_index_head(
                 intro = schema_info[type_key].get("description", "")
     head = f"# {heading}\n\n"
     return head + (f"{intro}\n\n" if intro else "")
-
-
-def _zone_descriptions(text: str, scan: _ZoneScan) -> dict[str, str]:
-    """Return the descriptions written in the zone of *text*, by link target.
-
-    Only the lines between the two comments are read. The key of a
-    subdirectory entry (``<name>/``, ``./<name>/`` or ``./<name>``) is
-    normalised to ``./<name>/`` and its description is kept as written, a
-    trailing ``[...]`` included. Any other target is a key as written, and the
-    trailing ``[...]`` type tag of its description is removed.
-    """
-    zone = scan.zone
-    descriptions: dict[str, str] = {}
-    if zone is None:
-        return descriptions
-    for line in scan.lines[zone[0] + 1 : zone[1]]:
-        stripped = line.text.strip()
-        if not stripped.startswith(("- ", "* ")):
-            continue
-        match = re.match(r"\[([^\]]+)\]\(([^)]+)\)\s*[—\-]\s*(.+)", stripped[2:].strip())
-        if match:
-            target = match.group(2)
-            desc = match.group(3).strip()
-            subdir_key = _subdir_entry_key(target)
-            if subdir_key is None:
-                # Strip the type tag; generation adds it again.
-                desc = re.sub(r"\s+\[[^\]]+\]\s*$", "", desc)
-            descriptions[subdir_key or target] = desc
-    return descriptions
 
 
 def _plan_index_text(

@@ -43,6 +43,8 @@ scenarios:
   title: Leave files that are not concepts out of the indexes
 - id: S6
   title: Keep the text outside the maintained zone
+- id: S7
+  title: Refresh the description of existing entries
 default_owner_email: gaetan@xeberon.net
 ---
 
@@ -56,9 +58,9 @@ When bundle maintenance is requested, okf-schema SHALL maintain, in each `index.
 
 - GIVEN a bundle whose concepts or directory descriptions changed
 - WHEN index or update maintenance runs
-- THEN the zone of each affected index is regenerated in deterministic order, the
-  descriptions already written in the zone remain intact, and the text outside the
-  zone, frontmatter included, is not changed
+- THEN the zone of each affected index is regenerated in deterministic order, its entries
+  follow the concepts and the introductions of the subdirectory indexes, and the text
+  outside the zone, frontmatter included, is not changed
 
 ### Scenario S2: Defer an unsafe superseded-link rewrite
 
@@ -71,13 +73,12 @@ When bundle maintenance is requested, okf-schema SHALL maintain, in each `index.
 ### Scenario S3: Write subdirectory summaries valid from the parent index
 
 - GIVEN a subdirectory index with or without an introduction, and a parent index
-  entry for that subdirectory that is missing, generic or damaged, with no schema
-  summary applying
+  entry for that subdirectory, with no schema summary applying
 - WHEN index runs
 - THEN the entry in the zone of the parent index has as summary the whole introduction before the first list, on one line,
   with its relative links rewritten to work from the parent index and cut at 120
   characters without splitting a link, or the generic sentence (also when the cut
-  leaves nothing); other authored summaries are kept as written, whether the entry
+  leaves nothing), whatever the summary already written and whether the entry
   links `tables/`, `./tables/` or `./tables`; once every subdirectory index
   exists, a second run changes nothing
 
@@ -115,6 +116,19 @@ When bundle maintenance is requested, okf-schema SHALL maintain, in each `index.
   comments do not form one zone, or whose unclosed fenced code block hides them, is
   left untouched, counted as skipped and reported, without changing the exit code;
   a second run changes nothing
+
+### Scenario S7: Refresh the description of existing entries
+
+- GIVEN an index whose zone already lists a concept and a subdirectory, then the
+  `description` of the concept and the introduction of the subdirectory index
+  change, and text is edited by hand inside the zone, while a hand-written section
+  outside the zone links the same concept and subdirectory with other words
+- WHEN index or update maintenance runs
+- THEN the entry of the concept shows the `description` of its frontmatter on one
+  line (none when it has none), the entry of the subdirectory shows its schema
+  summary, its introduction or the generic sentence, the text edited by hand in the
+  zone is replaced, the bytes outside the zone are unchanged, and a second run
+  changes nothing
 
 ### Verification notes
 

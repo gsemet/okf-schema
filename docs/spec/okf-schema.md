@@ -917,24 +917,7 @@ sources: [{id: dash, resource: dashboards/exec-revenue}]
 # Scope
 ```
 
-3. **`index` keeps the old description of a concept.** An entry of a concept in an
-   `index.md` keeps the description that it had when the entry was written. Changing the
-   `description` of the concept and running `index` again reports the entry as unchanged.
-   Delete the line and run `index` again to refresh it.
-
-<!-- gap: index-old-descriptions file=first.md -->
-```markdown
----
-type: note
-title: First
-description: Old words
-generated: {at: "2026-07-01T00:00:00Z", by: "human:ann"}
----
-
-# First
-```
-
-4. **Attested Computation is not checked.** OKF 0.3 section 10.2 requires `runtime` for the type
+3. **Attested Computation is not checked.** OKF 0.3 section 10.2 requires `runtime` for the type
    `Attested Computation` and gives `parameters` entries a `name` and a `type`.
    `okf-schema` has no built-in check of these fields. A concept of this type without
    `runtime` is accepted. Only the path fields (`computation`, `executor.resource`,

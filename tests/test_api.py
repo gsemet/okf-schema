@@ -25,8 +25,6 @@ from okf_schema.api import (
     _extract_introduction,
     _generic_subdir_description,
     _get_subdir_description,
-    _scan_zone,
-    _zone_descriptions,
     _zone_text,
     backlinks_bundle,
     format_bundle,
@@ -1070,28 +1068,6 @@ def test_index_bundle_index_bundle_accepts_string_path(tmp_path: Path) -> None:
         assert isinstance(update, IndexUpdate)
 
 
-# @tests_req SwRS-OKFSCHEMA-CORE-004#S1
-def test_index_bundle_preserves_existing_descriptions(tmp_path: Path) -> None:
-    """Preserves custom descriptions from existing index.md."""
-    bundle = tmp_path / "bundle"
-    bundle.mkdir()
-    (bundle / "concept.md").write_text(
-        "---\ntitle: C\ntype: concept\n---\n\n# C\n",
-        encoding="utf-8",
-    )
-    # Create an index with a custom description
-    (bundle / "index.md").write_text(
-        _in_zone("- [C](concept.md) — Custom description"),
-        encoding="utf-8",
-    )
-    updates = index_bundle(bundle)
-    updated = [u for u in updates if u.path == "index.md"]
-    assert len(updated) == 1
-    assert updated[0].action == "updated"
-    content = (bundle / "index.md").read_text(encoding="utf-8")
-    assert "Custom description" in content
-
-
 def test_index_bundle_subdir_description_from_index_body(tmp_path: Path) -> None:
     """Extracts subdirectory description from its index.md body."""
     bundle = tmp_path / "bundle"
@@ -1132,27 +1108,10 @@ def test_zone_text_of_an_empty_folder_holds_the_sentence(tmp_path: Path) -> None
     """The zone of a folder with nothing to list holds the placeholder sentence."""
     bundle = tmp_path / "bundle"
     bundle.mkdir()
-    zone = _zone_text(bundle, bundle, {}, {})
+    zone = _zone_text(bundle, {})
     assert zone.splitlines()[0] == _ZONE_START
     assert zone.splitlines()[-1] == _ZONE_END
     assert "No concepts or subdirectories found." in zone
-
-
-# @tests_req SwRS-OKFSCHEMA-CORE-004#S6
-def test_zone_descriptions_reads_inside_the_zone_only() -> None:
-    """A description written outside the zone is never read."""
-    text = (
-        "- [Out](out.md) — Outside\n"
-        f"{_ZONE_START}\n- [Link](target.md) — Description\n{_ZONE_END}\n"
-    )
-    assert _zone_descriptions(text, _scan_zone(text, "index.md")) == {"target.md": "Description"}
-
-
-# @tests_req SwRS-OKFSCHEMA-CORE-004#S6
-def test_zone_descriptions_without_a_zone_is_empty() -> None:
-    """An index with no zone gives no description."""
-    text = "- [Link](target.md) — Description\n"
-    assert _zone_descriptions(text, _scan_zone(text, "index.md")) == {}
 
 
 # @tests_req SwRS-OKFSCHEMA-CORE-004#S6
@@ -1560,46 +1519,6 @@ def test_index_bundle_drops_entry_of_a_folder_without_markdown(tmp_path: Path) -
 
 
 # @tests_req SwRS-OKFSCHEMA-CORE-004#S3
-@Parametrization.autodetect_parameters()
-@Parametrization.case(name="no_leading_link", written="Endpoints, see [H](health-check.md)", w2=1)
-@Parametrization.case(name="valid_from_the_parent", written="[Readme](README.md) here", w2=0)
-@Parametrization.case(name="broken_from_both", written="[Nope](nope.md)", w2=1)
-@Parametrization.case(name="external_link", written="[Site](https://example.com)", w2=0)
-@Parametrization.case(name="anchor_only_link", written="[Top](#top)", w2=0)
-@Parametrization.case(name="bundle_rooted_link", written="[H](/api/health-check.md)", w2=0)
-def test_index_bundle_keeps_a_summary_without_the_damage_signature(
-    tmp_path: Path, written: str, w2: int
-) -> None:
-    """Other authored summaries are kept as written; W2 reports their broken links."""
-    bundle = _api_bundle(tmp_path, "# api\n\nIntroduction.\n\n- [H](health-check.md)\n")
-    _write(bundle, "README.md", _concept())
-    _write(bundle, "index.md", _in_zone(f"- [api](./api/) — {written}"))
-
-    index_bundle(bundle)
-
-    assert f"- [api](./api/) — {written}" in _lines(bundle / "index.md")
-    assert len(_broken_link_warnings(bundle)) == w2
-
-
-# @tests_req SwRS-OKFSCHEMA-CORE-004#S3
-@Parametrization.autodetect_parameters()
-@Parametrization.case(name="file_only_in_the_subdirectory", location="api", kept=False)
-@Parametrization.case(name="file_at_the_parent", location=".", kept=True)
-def test_index_bundle_decodes_paths_to_detect_damage(
-    tmp_path: Path, location: str, kept: bool
-) -> None:
-    """The damage test percent-decodes the path, like W2."""
-    bundle = _api_bundle(tmp_path)
-    _write(bundle, f"{location}/my file.md", _concept())
-    _write(bundle, "index.md", _in_zone("- [api](./api/) — [a](my%20file.md)"))
-
-    index_bundle(bundle)
-
-    summary = "[a](my%20file.md)" if kept else _API_GENERIC
-    assert f"- [api](./api/) — {summary}" in _lines(bundle / "index.md")
-
-
-# @tests_req SwRS-OKFSCHEMA-CORE-004#S3
 def test_index_bundle_recomputes_the_generic_summary(tmp_path: Path) -> None:
     """An introduction added later replaces the generic sentence."""
     bundle = _api_bundle(tmp_path)
@@ -1610,18 +1529,6 @@ def test_index_bundle_recomputes_the_generic_summary(tmp_path: Path) -> None:
     index_bundle(bundle)
 
     assert "- [api](./api/) — Health endpoints." in _lines(bundle / "index.md")
-
-
-# @tests_req SwRS-OKFSCHEMA-CORE-004#S3
-def test_index_bundle_keeps_a_text_close_to_the_generic_one(tmp_path: Path) -> None:
-    """A summary differing from the generic sentence by one character is authored."""
-    close = _API_GENERIC.removesuffix(".")
-    bundle = _api_bundle(tmp_path, "# api\n\nHealth endpoints.\n\n- [H](health-check.md)\n")
-    _write(bundle, "index.md", _in_zone(f"- [api](./api/) — {close}"))
-
-    index_bundle(bundle)
-
-    assert f"- [api](./api/) — {close}" in _lines(bundle / "index.md")
 
 
 # @tests_req SwRS-OKFSCHEMA-CORE-004#S3
@@ -1729,47 +1636,6 @@ def test_index_bundle_keeps_trailing_brackets_of_an_introduction(tmp_path: Path)
 
 
 # @tests_req SwRS-OKFSCHEMA-CORE-004#S3
-def test_index_bundle_keeps_type_like_tag_of_a_subdirectory_entry(tmp_path: Path) -> None:
-    """A subdirectory entry keeps its tag; a concept entry carries its tag once."""
-    bundle = _api_bundle(tmp_path)
-    _write(bundle, "concept.md", "---\ntype: concept\ntitle: C\ndescription: D\n---\n\n# C\n")
-    line = "- [api](./api/) — Endpoints of the service  [API Endpoint]"
-    _write(bundle, "index.md", _in_zone(line))
-
-    index_bundle(bundle)
-    index_bundle(bundle)
-
-    root_lines = _lines(bundle / "index.md")
-    assert line in root_lines
-    assert "- [C](concept.md) — D  [concept]" in root_lines
-
-
-# @tests_req SwRS-OKFSCHEMA-CORE-004#S3
-@Parametrization.autodetect_parameters()
-@Parametrization.case(
-    name="bare_marker_and_dash", written="* [Tables](tables/) - Toutes les tables"
-)
-@Parametrization.case(
-    name="dot_slash_with_slash", written="- [tables](./tables/) — Toutes les tables"
-)
-@Parametrization.case(name="dot_slash_only", written="- [Tables](./tables) — Toutes les tables")
-def test_index_bundle_keeps_summary_for_every_subdirectory_spelling(
-    tmp_path: Path, written: str
-) -> None:
-    """``tables/``, ``./tables/`` and ``./tables`` name the same subdirectory."""
-    bundle = tmp_path / "bundle"
-    _write(bundle, "tables/c.md", _concept("table"))
-    _write(bundle, "tables/index.md", "# tables\n\n- [C](c.md)\n")
-    _write(bundle, "index.md", _in_zone(written))
-
-    index_bundle(bundle)
-
-    entries = [line for line in _lines(bundle / "index.md") if line.startswith(("- ", "* "))]
-    assert entries == ["- [tables](./tables/) — Toutes les tables"]
-    assert _actions(bundle) == {"unchanged"}
-
-
-# @tests_req SwRS-OKFSCHEMA-CORE-004#S3
 @Parametrization.autodetect_parameters()
 @Parametrization.case(name="damaged_under_bare_slash", written="- [tables](tables/) — [C](c.md)")
 @Parametrization.case(
@@ -1788,82 +1654,6 @@ def test_index_bundle_recomputes_summary_under_other_spellings(
     index_bundle(bundle)
 
     assert "- [tables](./tables/) — All the tables." in _lines(bundle / "index.md")
-
-
-# @tests_req SwRS-OKFSCHEMA-CORE-004#S3
-@Parametrization.autodetect_parameters()
-@Parametrization.case(
-    name="dot_slash_after_bare_slash",
-    earlier="- [tables](tables/) — Earlier summary",
-    later="- [tables](./tables/) — Later summary",
-)
-@Parametrization.case(
-    name="bare_slash_after_dot_slash",
-    earlier="- [tables](./tables/) — Earlier summary",
-    later="* [Tables](tables/) - Later summary",
-)
-@Parametrization.case(
-    name="dot_slash_without_slash_after_dot_slash",
-    earlier="- [tables](./tables/) — Earlier summary",
-    later="- [Tables](./tables) — Later summary",
-)
-def test_index_bundle_keeps_the_later_line_of_two_subdirectory_spellings(
-    tmp_path: Path, earlier: str, later: str
-) -> None:
-    """Two spellings of one subdirectory: the later line gives the summary."""
-    bundle = tmp_path / "bundle"
-    _write(bundle, "tables/c.md", _concept("table"))
-    _write(bundle, "tables/index.md", "# tables\n\n- [C](c.md)\n")
-    _write(bundle, "index.md", _in_zone(earlier, later))
-
-    index_bundle(bundle)
-
-    entries = [line for line in _lines(bundle / "index.md") if line.startswith(("- ", "* "))]
-    assert entries == ["- [tables](./tables/) — Later summary"]
-    assert _actions(bundle) == {"unchanged"}
-
-
-# @tests_req SwRS-OKFSCHEMA-CORE-004#S3
-@Parametrization.autodetect_parameters()
-@Parametrization.case(
-    name="dot_slash_subdirectory_tag_kept",
-    line="- [api](./api/) — Text [X]",
-    descriptions={"./api/": "Text [X]"},
-)
-@Parametrization.case(
-    name="concept_tag_stripped",
-    line="- [c](c.md) — Text  [X]",
-    descriptions={"c.md": "Text"},
-)
-@Parametrization.case(
-    name="bare_slash_normalised",
-    line="* [Tables](tables/) - Toutes les tables [X]",
-    descriptions={"./tables/": "Toutes les tables [X]"},
-)
-@Parametrization.case(
-    name="dot_slash_without_slash_normalised",
-    line="- [t](./tables) — Toutes les tables [X]",
-    descriptions={"./tables/": "Toutes les tables [X]"},
-)
-@Parametrization.case(
-    name="dot_slash_concept_kept_as_written",
-    line="- [c](./c.md) — Text  [X]",
-    descriptions={"./c.md": "Text"},
-)
-@Parametrization.case(
-    name="bare_name_not_normalised",
-    line="- [t](tables) — Text",
-    descriptions={"tables": "Text"},
-)
-@Parametrization.case(
-    name="deeper_path_not_normalised",
-    line="- [t](a/b/) — Text",
-    descriptions={"a/b/": "Text"},
-)
-def test_zone_descriptions_subdirectory_keys(line: str, descriptions: dict[str, str]) -> None:
-    """Subdirectory keys are normalised and keep their trailing brackets."""
-    text = f"{_ZONE_START}\n{line}\n{_ZONE_END}\n"
-    assert _zone_descriptions(text, _scan_zone(text, "index.md")) == descriptions
 
 
 # ---------------------------------------------------------------------------
@@ -2592,6 +2382,7 @@ def test_index_bundle_keeps_the_frontmatter_of_a_subfolder_index(tmp_path: Path)
     assert _raw(bundle / "tables" / "index.md").startswith(old.encode())
 
 
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S7
 # @tests_req SwRS-OKFSCHEMA-CORE-004#S6
 @Parametrization.autodetect_parameters()
 @Parametrization.case(name="ai_llm", example="ai-llm-knowledge-base")
@@ -3578,3 +3369,253 @@ def test_validate_markdown_files_reports_schema_load_diagnostics(tmp_path: Path)
     report = validate_markdown_files(str(doc), schemas_dir=schema_dir)
     assert [f.code for f in report.infos] == ["I1"]
     assert [f.code for f in report.warnings if f.code == "W17"] == ["W17"]
+
+
+# ---------------------------------------------------------------------------
+# index_bundle: the entries follow the concepts and the introductions
+# ---------------------------------------------------------------------------
+
+
+def _described(description: str | None, concept_type: str = "table") -> str:
+    """Return a concept whose frontmatter holds *description* as one plain value."""
+    lines = ["---", f"type: {concept_type}", "title: A"]
+    if description is not None:
+        lines.append(f"description: {description}")
+    return "\n".join([*lines, "---", "", "# A", ""])
+
+
+def _entries(path: Path) -> list[str]:
+    """Return the list entries of the file, whole lines."""
+    return [line for line in _lines(path) if line.startswith(("- ", "* "))]
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S7
+def test_index_bundle_refreshes_a_changed_description(tmp_path: Path) -> None:
+    """The reported case: the new description reaches the entry, then the run is stable."""
+    bundle = tmp_path / "bundle"
+    _write(bundle, "a.md", _described("first"))
+    index_bundle(bundle)
+    assert _entries(bundle / "index.md") == ["- [A](a.md) — first  [table]"]
+
+    _write(bundle, "a.md", _described("second"))
+    updates = index_bundle(bundle)
+
+    assert [(u.path, u.action) for u in updates] == [("index.md", "updated")]
+    assert _entries(bundle / "index.md") == ["- [A](a.md) — second  [table]"]
+    assert _actions(bundle) == {"unchanged"}
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S7
+def test_index_bundle_refreshes_a_changed_introduction(tmp_path: Path) -> None:
+    """A new introduction reaches the entry of the root index and of a nested parent."""
+    bundle = tmp_path / "bundle"
+    _write(bundle, "sub/a.md", _described("x"))
+    _write(bundle, "sub/index.md", "# sub\n\nIntro one.\n\n- [A](a.md)\n")
+    _write(bundle, "p/m.md", _described("m"))
+    _write(bundle, "p/q/b.md", _described("y"))
+    _write(bundle, "p/q/index.md", "# q\n\nNested one.\n\n- [B](b.md)\n")
+    index_bundle(bundle)
+    assert "- [sub](./sub/) — Intro one." in _entries(bundle / "index.md")
+    assert "- [q](./q/) — Nested one." in _entries(bundle / "p" / "index.md")
+
+    _write(bundle, "sub/index.md", "# sub\n\nIntro two.\n\n- [A](a.md)\n")
+    _write(bundle, "p/q/index.md", "# q\n\nNested two.\n\n- [B](b.md)\n")
+    updates = index_bundle(bundle)
+
+    assert "- [sub](./sub/) — Intro two." in _entries(bundle / "index.md")
+    assert "- [q](./q/) — Nested two." in _entries(bundle / "p" / "index.md")
+    actions = {u.path: u.action for u in updates}
+    assert actions["index.md"] == "updated"
+    assert actions["p/index.md"] == "updated"
+    assert _actions(bundle) == {"unchanged"}
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S7
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="bare_slash", link="tables/")
+@Parametrization.case(name="dot_slash", link="./tables/")
+@Parametrization.case(name="dot_slash_only", link="./tables")
+def test_index_bundle_replaces_text_edited_in_the_zone(tmp_path: Path, link: str) -> None:
+    """Words written by hand in an entry of the zone are replaced, whatever the link."""
+    bundle = tmp_path / "bundle"
+    _write(bundle, "a.md", _described("Orders, one row per order."))
+    _write(bundle, "tables/c.md", _concept("table"))
+    _write(bundle, "tables/index.md", "# tables\n\nTables of the sales domain.\n\n- [C](c.md)\n")
+    _write(
+        bundle,
+        "index.md",
+        _in_zone("- [A](a.md) — my own words  [table]", f"- [tables]({link}) — Old introduction."),
+    )
+
+    index_bundle(bundle)
+
+    assert _entries(bundle / "index.md") == [
+        "- [A](a.md) — Orders, one row per order.  [table]",
+        "- [tables](./tables/) — Tables of the sales domain.",
+    ]
+    assert _actions(bundle) == {"unchanged"}
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S7
+def test_index_bundle_leaves_the_text_outside_the_zone_and_refreshes_the_zone(
+    tmp_path: Path,
+) -> None:
+    """Own links around the zone stay as written; the zone shows the frontmatter's text."""
+    bundle = tmp_path / "bundle"
+    _write(bundle, "a.md", _described("Orders, one row per order."))
+    _write(bundle, "tables/c.md", _concept("table"))
+    _write(bundle, "tables/index.md", "# tables\n\nTables of the sales domain.\n\n- [C](c.md)\n")
+    before = "# Mine\n\n* [A](./a.md) - mine\n* [tables](tables/) - my tables\n\n"
+    after = "\n## Notes\n\n* [A](a.md) - also mine\n* [tables](./tables) - again mine\n"
+    zone = _in_zone("- [A](a.md) — old  [table]", "- [tables](./tables/) — old").split("\n", 2)[2]
+    _write(bundle, "index.md", before + zone.removesuffix("\n") + after)
+
+    index_bundle(bundle)
+
+    text = (bundle / "index.md").read_text(encoding="utf-8")
+    assert text.startswith(before + _ZONE_START)
+    assert text.endswith(_ZONE_END + after)
+    assert "- [A](a.md) — Orders, one row per order.  [table]" in text
+    assert "- [tables](./tables/) — Tables of the sales domain." in text
+    assert "old" not in text
+    assert _actions(bundle) == {"unchanged"}
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S7
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="description_missing", frontmatter=None)
+@Parametrization.case(name="description_empty", frontmatter="''")
+def test_index_bundle_writes_no_description_when_the_concept_has_none(
+    tmp_path: Path, frontmatter: str | None
+) -> None:
+    """Words in the zone, or left from a removed description, go away."""
+    bundle = tmp_path / "bundle"
+    _write(bundle, "a.md", _described(frontmatter))
+    _write(bundle, "index.md", _in_zone("- [A](a.md) — left over words  [table]"))
+
+    index_bundle(bundle)
+
+    assert _entries(bundle / "index.md") == ["- [A](a.md)  [table]"]
+    assert _actions(bundle) == {"unchanged"}
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S7
+def test_index_bundle_drops_a_description_removed_since_the_last_run(tmp_path: Path) -> None:
+    """A description deleted from the concept leaves the entry at the next run."""
+    bundle = tmp_path / "bundle"
+    _write(bundle, "a.md", _described("first"))
+    index_bundle(bundle)
+
+    _write(bundle, "a.md", _described(None))
+    index_bundle(bundle)
+
+    assert _entries(bundle / "index.md") == ["- [A](a.md)  [table]"]
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S7
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="introduction_missing", intro=None)
+@Parametrization.case(name="introduction_removed", intro="# sub\n\n- [C](c.md)\n")
+def test_index_bundle_gives_the_generic_sentence_without_an_introduction(
+    tmp_path: Path, intro: str | None
+) -> None:
+    """Words in the zone are replaced by the generic sentence when there is no introduction."""
+    bundle = tmp_path / "bundle"
+    _write(bundle, "sub/c.md", _concept("table"))
+    if intro is not None:
+        _write(bundle, "sub/index.md", intro)
+    _write(bundle, "index.md", _in_zone("- [sub](./sub/) — my own words"))
+
+    index_bundle(bundle)
+
+    generic = "Auto-generated index for concepts in `sub`."
+    assert _entries(bundle / "index.md") == [f"- [sub](./sub/) — {generic}"]
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S7
+@Parametrization.autodetect_parameters()
+@Parametrization.case(
+    name="trailing_brackets",
+    frontmatter="description: Work in progress [draft]",
+    text="Work in progress [draft]",
+)
+@Parametrization.case(
+    name="with_a_link",
+    frontmatter="description: See [the guide](guide.md) first",
+    text="See [the guide](guide.md) first",
+)
+@Parametrization.case(
+    name="longer_than_120",
+    frontmatter="description: " + " ".join(["word"] * 40),
+    text=" ".join(["word"] * 40),
+)
+@Parametrization.case(
+    name="literal_block_with_a_blank_line",
+    frontmatter="description: |\n  Orders of the day.\n\n  One row per order.",
+    text="Orders of the day. One row per order.",
+)
+@Parametrization.case(
+    name="folded_block_with_two_paragraphs",
+    frontmatter="description: >\n  Orders of the day.\n\n  One row per order.",
+    text="Orders of the day.\nOne row per order.".replace("\n", " "),
+)
+@Parametrization.case(
+    name="line_equal_to_the_zone_end",
+    frontmatter=f"description: |\n  Before.\n  {_ZONE_END}\n  After.",
+    text=f"Before. {_ZONE_END} After.",
+)
+def test_index_bundle_writes_the_whole_description_on_one_line(
+    tmp_path: Path, frontmatter: str, text: str
+) -> None:
+    """Each description gives one whole entry line, and a second run changes nothing."""
+    bundle = tmp_path / "bundle"
+    _write(bundle, "a.md", f"---\ntype: table\ntitle: A\n{frontmatter}\n---\n\n# A\n")
+
+    index_bundle(bundle)
+
+    assert _entries(bundle / "index.md") == [f"- [A](a.md) — {text}  [table]"]
+    assert _actions(bundle) == {"unchanged"}
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S7
+def test_index_bundle_schema_summary_comes_before_the_introduction(tmp_path: Path) -> None:
+    """A schema summary wins; a schema without summary or description gives the introduction."""
+    bundle = tmp_path / "bundle"
+    _write(bundle, "_schema/t.schema.json", '{"title": "T", "x-okf-summary": "Schema words."}')
+    _write(bundle, "_schema/u.schema.json", '{"title": "U"}')
+    _write(bundle, "withsummary/c.md", _concept("t"))
+    _write(bundle, "withsummary/index.md", "# w\n\nIntroduction.\n\n- [C](c.md)\n")
+    _write(bundle, "nosummary/c.md", _concept("u"))
+    _write(bundle, "nosummary/index.md", "# n\n\nIntroduction of n.\n\n- [C](c.md)\n")
+
+    index_bundle(bundle)
+
+    assert _entries(bundle / "index.md") == [
+        "- [nosummary](./nosummary/) — Introduction of n.",
+        "- [withsummary](./withsummary/) — Schema words.",
+    ]
+    assert _actions(bundle) == {"unchanged"}
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S7
+@Parametrization.autodetect_parameters()
+@Parametrization.case(
+    name="generic_sentence", written="Auto-generated index for concepts in `api`."
+)
+@Parametrization.case(name="damaged_link", written="[Health Check](health-check.md)")
+@Parametrization.case(name="close_to_generic", written="Auto-generated index for concepts in `api`")
+@Parametrization.case(name="valid_link", written="[Readme](README.md) here")
+@Parametrization.case(name="type_like_tag", written="Endpoints of the service  [API Endpoint]")
+def test_index_bundle_replaces_every_written_subdirectory_summary(
+    tmp_path: Path, written: str
+) -> None:
+    """Whatever the summary already written, the introduction takes its place."""
+    bundle = _api_bundle(tmp_path, "# api\n\nHealth endpoints.\n\n- [H](health-check.md)\n")
+    _write(bundle, "README.md", _concept())
+    _write(bundle, "index.md", _in_zone(f"- [api](./api/) — {written}"))
+
+    index_bundle(bundle)
+
+    assert "- [api](./api/) — Health endpoints." in _entries(bundle / "index.md")
+    assert _broken_link_warnings(bundle) == []
+    assert _actions(bundle) == {"unchanged"}
