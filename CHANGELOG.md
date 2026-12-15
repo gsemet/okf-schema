@@ -1,5 +1,26 @@
 ## Unreleased
 
+### BREAKING CHANGE
+
+- a link that leaves a bundle now stops validate, lint
+and the other commands with exit code 2 instead of 1; copy the content
+into the bundle or remove the link. Codes E2, E5, E6, E7 and E9 are
+retired for W19 to W24, so adapt scripts that match them. A
+superseded_by list must become one path in superseded_by plus the
+others in replaced_by (okf-schema lint explains how), and the okfreq
+JSON report is now format_version 3.
+
+### Feat
+
+- **okfreq**: write one-page and multi-page HTML reports
+- **okf**: target OKF 0.3 and keep reading 0.2 bundles
+
+### Fix
+
+- **okfreq**: sort the implemented-in and tested-by file lists
+
+## v0.19.0 (2026-11-26)
+
 ### Feat
 
 - **cli**: print concepts as stored and add a trust command
