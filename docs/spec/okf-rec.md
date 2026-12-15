@@ -5,7 +5,7 @@
 | **Specification** | OKF-REC: requirements kept as an OKF bundle, with stakeholder and software tiers |
 | **Command** | `okfreq` (the same commands are `okf-schema req`) |
 | **Base** | [OKF 0.3](https://github.com/open-knowledge-format/open-knowledge-format/blob/527e81aff55992be21507e97004286789126f88c/SPEC.md) (a copy is in [okf-v0.3.md](../../skills/okf-schema/references/okf-v0.3.md)) and [OKF-schema](okf-schema.md) |
-| **Tool version** | 0.19.0 |
+| **Tool version** | 0.20.0 |
 | **Companions** | [OKF-schema](okf-schema.md) (the generic rules) and [OKF-KB](okf-kb.md) (the knowledge base) |
 
 This document says how requirements are stored, which fields a requirement has, who writes each

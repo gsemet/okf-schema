@@ -108,6 +108,17 @@ entry of `uv.lock` must match it.
 	Commit or stash existing edits to either version file before running the command.
 	Explicit versions must be stable `X.Y.Z`, newer than the baseline, and not already tagged.
 
+	Neither command touches the `Tool version` row in the header table of the three
+	specifications (`docs/spec/okf-schema.md`, `okf-kb.md` and `okf-rec.md`), and
+	`tests/test_public_specs.py` fails while it differs from the project version. Set the
+	row to `X.Y.Z` in each file and commit them after the version commit, with the notes
+	of the next step.
+
+	On Windows, run the commands with Python 3.12 (`uv run --python 3.12 ...`, and
+	`uv sync --python 3.12 --all-groups` for the checks): with another default interpreter,
+	uv may find no wheel for `pyyaml` or `librt`, try to build them and fail for lack of a
+	C++ compiler.
+
 3. Write the release notes in the same pull request. Create
 	`docs/releases-notes/YYYY-MM-DD-vX.Y.Z/release-notes.md`, where the date is the day you
 	prepare the pull request and `X.Y.Z` is the new version. Write for users, from the
