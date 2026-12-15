@@ -247,6 +247,27 @@ def test_index_keeps_the_text_of_an_index_and_updates_only_its_zone(
     assert first == _snapshot(tmp_path)
 
 
+# @accepts_req StRS-OKFSCHEMA-CORE-002#S2
+def test_index_refreshes_a_changed_description_and_then_changes_no_file(
+    installed_product: InstalledProduct, tmp_path: Path
+) -> None:
+    """A changed description reaches the entry at the next run; the last run changes nothing."""
+    bundle = _initialize_bundle(installed_product, tmp_path)
+    _write_concepts(bundle)
+    installed_product.run("okf-schema", "index", "--path", str(bundle), cwd=tmp_path, check=True)
+    clock = bundle / "concepts" / "clock.md"
+    clock.write_text(_CLOCK.replace("The system clock.", "The wall clock."), encoding="utf-8")
+
+    installed_product.run("okf-schema", "index", "--path", str(bundle), cwd=tmp_path, check=True)
+    first = _snapshot(tmp_path)
+    installed_product.run("okf-schema", "index", "--path", str(bundle), cwd=tmp_path, check=True)
+
+    lines = (bundle / "concepts" / "index.md").read_text(encoding="utf-8").splitlines()
+    assert "- [Clock](clock.md) — The wall clock.  [concept]" in lines
+    assert "The system clock." not in "\n".join(lines)
+    assert first == _snapshot(tmp_path)
+
+
 # @accepts_req StRS-OKFSCHEMA-CORE-002#S3
 def test_inspection_reports_matching_concepts_and_changes_no_file(
     installed_product: InstalledProduct, tmp_path: Path

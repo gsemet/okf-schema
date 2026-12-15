@@ -523,6 +523,26 @@ def test_index_index_exits_2_on_invalid_bundle(tmp_path: Path) -> None:
     assert result.exit_code == 2
 
 
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S7
+def test_index_refreshes_a_changed_description(tmp_path: Path) -> None:
+    """index writes the new description of a concept and counts the file as updated."""
+    bundle = _make_bundle(tmp_path)
+    runner = CliRunner()
+    runner.invoke(cli, ["index", "--path", str(bundle)])
+    concept = bundle / "concept-a.md"
+    concept.write_text(
+        concept.read_text(encoding="utf-8").replace("First concept", "Changed concept"),
+        encoding="utf-8",
+    )
+
+    result = runner.invoke(cli, ["index", "--path", str(bundle)])
+
+    assert result.exit_code == 0, result.output
+    lines = (bundle / "index.md").read_text(encoding="utf-8").splitlines()
+    assert "- [Concept A](concept-a.md) — Changed concept  [concept]" in lines
+    assert "1 updated, 0 created" in result.output
+
+
 # @tests_req SwRS-OKFSCHEMA-CORE-004#S6
 @Parametrization.autodetect_parameters()
 @Parametrization.case(name="loud", options=[], summary=True)

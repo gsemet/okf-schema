@@ -166,7 +166,8 @@ runs with `-`, and truncating at 60 characters. `generated.at` uses the current 
 ## `okfkb update`
 
 Update the marked zone of every `index.md` and lint frontmatter in a knowledge
-base; text you wrote outside the zone is never changed. Warnings about entries
+base; text you wrote outside the zone is never changed. The descriptions in the
+zone come from the concepts at each run and replace text edited there. Warnings about entries
 that reach no concept, and indexes skipped for broken zone comments, are printed
 on stderr as `Warning: <path>: ...` (see `okf-schema index`).
 This is equivalent to running `okf-schema index` followed by `okf-schema lint`

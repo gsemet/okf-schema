@@ -188,7 +188,8 @@ def update(
     ``okf-schema lint`` — the recommended workflow after editing
     concepts in a knowledge base. The index step rewrites only the zone between
     ``<!-- okf:index:start -->`` and ``<!-- okf:index:end -->`` of each
-    ``index.md``; the rest of the file is the author's. A warning goes to
+    ``index.md``; the rest of the file is the author's. The descriptions in the
+    zone come from the concepts and replace text edited there. A warning goes to
     standard error for an index skipped because its comments do not form one
     zone, and for a list entry outside the zone whose link reaches no concept.
 

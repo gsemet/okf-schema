@@ -2,6 +2,17 @@
 
 ## 2026-12-15
 
+### Refresh the descriptions of index entries at each run
+
+- Why: `index` kept the description already written in an entry, so a changed
+  `description` or introduction never reached the index (CR-114). The entries of the
+  zone now follow the concepts and the introductions at each run.
+- [SwRS-OKFSCHEMA-CORE-004](swrs/core/SwRS-OKFSCHEMA-CORE-004.md) scenario S1 no longer says
+  that written descriptions remain intact; S3 applies to every parent entry and no
+  longer keeps other authored summaries as written (it replaces the rule of CR 57 that
+  kept them); S7 is new. ID, UUID and description are unchanged; the lifecycle is
+  unchanged and none is approved by this entry.
+
 ### Keep authored text in `okf-schema index`
 
 - Why: `index` rewrote the whole `index.md` and dropped the sections an author had written

@@ -439,7 +439,10 @@ The command rewrites what is between the comments, and nothing else. Every byte
 outside them is yours: headings, sections, tables, other lists, comments, front
 matter, trailing spaces and line endings (`\n` or `\r\n`) stay as they are. The
 lines inside the zone are generated, so a line you add there is dropped at the
-next run. Write your own text, or your own list of links, outside the zone.
+next run, and words you edit in an entry are replaced by the text of the concept or
+of the subdirectory index (see below). Write your own text, or your own list of
+links, outside the zone: a link you add there is neither refreshed nor copied into
+the zone.
 
 What happens to each `index.md`:
 
@@ -490,22 +493,31 @@ A directory with nothing to list holds the sentence `No concepts or
 subdirectories found.` in its zone.
 The command prints how many indexes it updated, created and left unchanged.
 
+### Concept descriptions
+
+At each run, the description of a concept entry is the `description` of the concept's
+front matter; the text already in the zone is never read. Change the `description`
+and run the command again to refresh the entry, which is then counted as `updated`. The
+form is `- [<title>](<file>.md) — <description>  [<type>]`:
+
+- A concept with no `description`, or an empty one, gets an entry without it,
+  `- [<title>](<file>.md)  [<type>]`. Words you wrote there, or left from a
+  description since removed, go away. `validate` reports the missing field (W1).
+- A `description` that ends with `[...]` is written whole, followed by the type tag.
+- A `description` on several lines is written whole on one line: the line breaks, with
+  the blank lines and the indentation around them, give one space, and nothing is cut.
+
 ### Subdirectory summaries
 
-The summary of a `./<dir>/` entry comes from the first of these that applies:
+The summary of a `./<dir>/` entry is computed again at each run, whatever the
+summary already written, from the first of these that applies:
 
 1. **The schema.** When all concepts of `<dir>` share one type with a schema, the
    schema `x-okf-summary` is used, else its `description` (cut at 120
-   characters). It replaces any text already written.
-2. **The summary already written** in the zone of the parent index, kept exactly as written,
-   a trailing `[...]` included, whether the entry links `<dir>/`, `./<dir>/` or
-   `./<dir>`. The line is rewritten in the `- [<dir>](./<dir>/) — <summary>`
-   form. Two kinds of summary are recomputed instead (point 3):
-   - the generic sentence ``Auto-generated index for concepts in `<dir>`.``,
-     so that an introduction written later reaches the parent index;
-   - a summary damaged by an earlier version: it starts with a relative link
-     that is broken from the parent index but valid from `<dir>/`.
-3. **The introduction** of `<dir>/index.md`, else the generic sentence.
+   characters), when it has one of them. It replaces any text already written.
+2. **The introduction** of `<dir>/index.md`.
+3. **The generic sentence** ``Auto-generated index for concepts in `<dir>`.``, when
+   there is no introduction.
 
 The introduction is all the text before the first list of the subdirectory
 index (a line starting with `- `, `* `, `+ `, or a number followed by `. ` or
@@ -539,9 +551,9 @@ The bundle root is processed before its subdirectories. On the first run of a ne
 bundle, an introduction is only picked up if the subdirectory `index.md` already
 exists; otherwise the next run picks it up.
 
-**Limit:** an introduction once copied into a parent index is then kept as an
-authored summary. It is not refreshed when the subdirectory introduction changes
-later; delete the entry line from the zone and run `index` again to recompute it.
+Words that belong to the index only go in a section of your own, outside the zone.
+To change a summary, edit the introduction of `<dir>/index.md`, or the schema
+`x-okf-summary` when the schema gives it.
 
 ---
 

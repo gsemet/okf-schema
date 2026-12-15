@@ -400,20 +400,6 @@ def _gap_w13(tmp_path: Path) -> None:
     assert validate_bundle_cli("schema", bundle).codes == ["W13"]
 
 
-def _gap_index_old_descriptions(tmp_path: Path) -> None:
-    bundle, example = _bundle_of("schema", "index-old-descriptions", tmp_path)
-    assert CliRunner().invoke(cli, ["index", "--path", str(bundle)]).exit_code == 0
-    assert "Old words" in (bundle / "index.md").read_text(encoding="utf-8")
-    concept = bundle / example.blocks[0].file
-    concept.write_text(
-        concept.read_text(encoding="utf-8").replace("Old words", "New words"), encoding="utf-8"
-    )
-    assert CliRunner().invoke(cli, ["index", "--path", str(bundle)]).exit_code == 0
-    text = (bundle / "index.md").read_text(encoding="utf-8")
-    assert "Old words" in text
-    assert "New words" not in text
-
-
 def _gap_attested_computation(tmp_path: Path) -> None:
     bundle, _ = _bundle_of("schema", "attested-computation-unchecked", tmp_path)
     assert validate_bundle_cli("schema", bundle).codes == ["W6"]
@@ -443,7 +429,6 @@ GAPS: dict[str, dict[str, Callable[[Path], None]]] = {
     "schema": {
         "w7-block-lists": _gap_w7,
         "w13-scope-resource": _gap_w13,
-        "index-old-descriptions": _gap_index_old_descriptions,
         "attested-computation-unchecked": _gap_attested_computation,
     },
     "kb": {
