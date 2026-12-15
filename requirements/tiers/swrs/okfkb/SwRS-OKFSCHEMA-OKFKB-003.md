@@ -30,6 +30,8 @@ documentation_files:
 - docs/source/tutorials/okfkb-workflow.md
 - docs/source/explanation/okfkb-choices.md
 - docs/source/reference/kb-commands.md
+- docs/spec/okf-kb.md
+- docs/source/specifications/okf-kb.md
 agent_skill_files:
 - skills/okfkb/SKILL.md
 - skills/okfkb/references/lifecycle-and-taxonomy.md

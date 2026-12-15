@@ -29,6 +29,8 @@ documentation_files:
 - docs/source/reference/okfreq-configuration.md
 - docs/source/reference/okfreq-frontmatter.md
 - docs/source/tutorials/okfreq-traceability.md
+- docs/spec/okf-rec.md
+- docs/source/specifications/okf-rec.md
 agent_skill_files:
 - skills/okfreq/SKILL.md
 - skills/okfreq/references/operations.md

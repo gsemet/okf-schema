@@ -43,10 +43,14 @@ from tests.test_okf03_boundary import (
 ROOT = Path(__file__).resolve().parent.parent
 SPEC_DIR = ROOT / "docs" / "spec"
 SPECS = {"schema": "okf-schema.md", "kb": "okf-kb.md", "rec": "okf-rec.md"}
+PAGE_DIR = ROOT / "docs" / "source" / "specifications"
+SPEC_URL = "https://github.com/gsemet/okf-schema/blob/main/docs/spec/"
 KB_SCHEMAS = ROOT / "src" / "okf_schema" / "data" / "kb" / "_schema"
 FULL_SHA = "527e81aff55992be21507e97004286789126f88c"
 OKF_URL = f"https://github.com/open-knowledge-format/open-knowledge-format/blob/{FULL_SHA}/SPEC.md"
-MARKER = re.compile(r"^<!--\s*(valid|invalid|gap|fixture):\s*(\S+)(.*?)\s*-->\s*$")
+MARKER = re.compile(
+    r"^<!--\s*(valid|invalid|gap|fixture|lint-in|lint-out|json):\s*(\S+)(.*?)\s*-->\s*$"
+)
 FINDING = re.compile(r"\[([EWI]\d+)\]")
 ROOT_INDEX = '---\nokf_version: "0.3"\n---\n\n# Bundle\n'
 
@@ -1056,3 +1060,333 @@ def test_the_okfreq_boundary_rows_of_the_specification_hold(tmp_path: Path) -> N
     else:
         link.rmdir()
     assert runner.invoke(okfreq, ["validate", str(root)]).exit_code == 1
+
+
+# ---------------------------------------------------------------------------
+# The human pages of docs/source/specifications
+# ---------------------------------------------------------------------------
+
+
+def read_page(key: str) -> str:
+    """Return the text of the human page of a specification."""
+    return (PAGE_DIR / SPECS[key]).read_text(encoding="utf-8")
+
+
+def page_examples(key: str, kinds: tuple[str, ...]) -> list[Example]:
+    """Return the examples of the given kinds on a human page."""
+    found: dict[tuple[str, str], Example] = {}
+    for block in parse_blocks(read_page(key)):
+        if block.kind in kinds:
+            found.setdefault(
+                (block.kind, block.name), Example(block.kind, block.name)
+            ).blocks.append(block)
+    return list(found.values())
+
+
+def page_cases(
+    kinds: tuple[str, ...],
+) -> Callable[[Callable[..., None]], Callable[..., None]]:
+    """Return a decorator that makes one case for each example of a human page."""
+    items = [(key, example) for key in SPECS for example in page_examples(key, kinds)]
+    return cases(items)
+
+
+def per_page(func: Callable[..., None]) -> Callable[..., None]:
+    """Make one parametrized case for each human page."""
+    return per_spec(func)
+
+
+def _rec_page_project(tmp_path: Path, example: Example) -> tuple[Path, Path]:
+    """Create the project of a REC page example; paths of the page start at the project."""
+    project = tmp_path / "project"
+    project.mkdir()
+    root = project / "requirements"
+    assert CliRunner().invoke(okfreq, ["init", str(root)]).exit_code == 0
+    mode = example.blocks[0].attrs.get("mode")
+    if mode:
+        config = root / "config.yml"
+        config.write_text(
+            re.sub(
+                r"strs_test_coverage_mode: \S+",
+                f"strs_test_coverage_mode: {mode}",
+                config.read_text("utf-8"),
+            ),
+            encoding="utf-8",
+        )
+    else:
+        write_files(project, [b for b in parse_blocks(read_page("rec")) if b.kind == "fixture"])
+    write_files(project, example.blocks)
+    return project, root
+
+
+def run_page_example(key: str, example: Example, tmp_path: Path) -> Outcome:
+    """Run an example of a human page with the tool it teaches."""
+    if key == "rec":
+        _, root = _rec_page_project(tmp_path, example)
+        result = CliRunner().invoke(okfreq, ["validate", str(root)])
+        codes = re.findall(r"\b(W00\d)\b", result.output)
+        codes += ["error"] * len(re.findall(r"^Error:", result.output, flags=re.MULTILINE))
+        return Outcome(result.exit_code, codes, result.output)
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    if key == "kb":
+        shutil.copytree(KB_SCHEMAS, bundle / "_schema")
+    write_files(bundle, [b for b in parse_blocks(read_page(key)) if b.kind == "fixture"])
+    write_files(bundle, example.blocks)
+    add_indexes(bundle)
+    return validate_bundle_cli(key, bundle)
+
+
+@page_cases(("valid",))
+def test_a_valid_example_of_a_page_gives_no_error_and_no_warning(
+    tmp_path: Path, key: str, example: Example
+) -> None:
+    """Each ``valid`` block of a human page is accepted by its tool."""
+    outcome = run_page_example(key, example, tmp_path)
+    assert outcome.exit_code == 0, outcome.output
+    assert outcome.codes == [], outcome.output
+
+
+@page_cases(("invalid",))
+def test_an_invalid_example_of_a_page_gives_the_finding_it_names(
+    tmp_path: Path, key: str, example: Example
+) -> None:
+    """Each ``invalid`` block of a page gives its codes and, if named, its message."""
+    expected = example.blocks[0].attrs["expect"].split(",")
+    outcome = run_page_example(key, example, tmp_path)
+    assert sorted(outcome.codes) == sorted(expected), outcome.output
+    message = example.blocks[0].attrs.get("message")
+    if message:
+        assert message in outcome.output
+    lines = read_page(key).split("\n")
+    before = " ".join(lines[max(example.blocks[0].line - 8, 0) : example.blocks[0].line])
+    prose = before + " " + " ".join(block.prose for block in example.blocks)
+    for code in set(expected) - {"error"}:
+        assert f"`{code}`" in prose, f"{example.ident}: the page does not explain {code}"
+
+
+@per_page
+def test_each_page_has_a_valid_and_an_invalid_example(key: str) -> None:
+    """Every human page shows an example that works and one that fails."""
+    kinds = {example.kind for example in page_examples(key, ("valid", "invalid"))}
+    assert kinds == {"valid", "invalid"}
+
+
+def test_the_lint_example_of_the_schema_page_is_what_lint_writes(tmp_path: Path) -> None:
+    """``okf-schema lint`` turns the page file before into the file after, then changes nothing."""
+    before = page_examples("schema", ("lint-in",))[0].blocks[0]
+    after = page_examples("schema", ("lint-out",))[0].blocks[0]
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    write_files(bundle, [b for b in parse_blocks(read_page("schema")) if b.kind == "fixture"])
+    write_files(bundle, [before])
+    add_indexes(bundle)
+    runner = CliRunner()
+    result = runner.invoke(cli, ["lint", "--path", str(bundle)])
+    assert result.exit_code == 0, result.output
+    written = (bundle / before.file).read_text(encoding="utf-8")
+    assert written == after.text
+    again = runner.invoke(cli, ["lint", "--path", str(bundle)])
+    assert again.exit_code == 0, again.output
+    assert (bundle / before.file).read_text(encoding="utf-8") == after.text
+
+
+def _tracing_project(tmp_path: Path) -> tuple[Path, Path]:
+    example = next(e for e in page_examples("rec", ("valid",)) if e.name == "tracing")
+    return _rec_page_project(tmp_path, example)
+
+
+def test_the_tracing_walkthrough_gives_the_links_and_the_summary_the_page_shows(
+    tmp_path: Path,
+) -> None:
+    """Follow the feature: update, validate, trace and report give what the page prints."""
+    import json
+
+    project, root = _tracing_project(tmp_path)
+    runner = CliRunner()
+    assert runner.invoke(okfreq, ["update-coverage", str(root)]).exit_code == 0
+    result = runner.invoke(okfreq, ["validate", str(root)])
+    assert result.exit_code == 0, result.output
+    assert "2 requirements, 0 errors, 0 warnings" in result.output
+    swrs = _frontmatter((root / "tiers/swrs/SwRS-default-001.md").read_text(encoding="utf-8"))
+    assert swrs["implemented_in_files"] == ["src/export.py"]
+    assert swrs["tested_in_files"] == ["tests/test_csv.py"]
+    strs = _frontmatter((root / "tiers/strs/StRS-default-001.md").read_text(encoding="utf-8"))
+    assert strs["accepted_in_files"] == ["tests/test_acceptance.py"]
+    traced = runner.invoke(okfreq, ["trace", str(root), "--json"])
+    assert traced.exit_code == 0, traced.output
+    shown = json.loads(next(b for b in parse_blocks(read_page("rec")) if b.kind == "json").text)
+    actual = json.loads(traced.output)["scenario_markers"]
+    assert sorted(actual, key=lambda m: m["file"]) == sorted(shown, key=lambda m: m["file"])
+    report = project / "report.json"
+    summary = project / "summary.md"
+    made = runner.invoke(
+        okfreq,
+        [
+            "generate-report",
+            str(root),
+            "--output-json",
+            str(report),
+            "--output-summary-md",
+            str(summary),
+        ],
+    )
+    assert made.exit_code == 0, made.output
+    assert "StRS paths: tested 1/1, accepted 1/1" in summary.read_text(encoding="utf-8")
+    data = json.loads(report.read_text(encoding="utf-8"))
+    assert data["execution_evidence"]["status"] == "not_collected"
+
+
+def _text_blocks(text: str) -> list[str]:
+    return re.findall(r"```text\n(.*?)```", text, flags=re.DOTALL)
+
+
+def test_a_missing_acceptance_test_gives_the_w004_of_the_page(tmp_path: Path) -> None:
+    """Without ``tests/test_acceptance.py`` the stakeholder path is not accepted."""
+    project, root = _tracing_project(tmp_path)
+    runner = CliRunner()
+    assert runner.invoke(okfreq, ["update-coverage", str(root)]).exit_code == 0
+    (project / "tests" / "test_acceptance.py").unlink()
+    result = runner.invoke(okfreq, ["validate", str(root)])
+    assert result.exit_code == 0, result.output
+    shown = next(t for t in _text_blocks(read_page("rec")) if t.startswith("W004"))
+    message = shown.strip().split(": ", 1)[1].removesuffix(" ...")
+    assert "W004" in result.output
+    assert " ".join(message.split()) in " ".join(result.output.split())
+    summary = project / "summary.md"
+    made = runner.invoke(
+        okfreq, ["generate-report", str(root), "--output-summary-md", str(summary)]
+    )
+    assert made.exit_code == 0, made.output
+    assert "StRS paths: tested 1/1, accepted 0/1" in summary.read_text(encoding="utf-8")
+
+
+def test_a_marker_without_a_fragment_gives_the_error_of_the_page(tmp_path: Path) -> None:
+    """Dropping ``#S1`` from ``tests/test_csv.py`` is an error and exit 1."""
+    project, root = _tracing_project(tmp_path)
+    (project / "tests" / "test_csv.py").write_text(
+        "# @tests_req SwRS-default-001\n", encoding="utf-8"
+    )
+    result = CliRunner().invoke(okfreq, ["validate", str(root)])
+    assert result.exit_code == 1, result.output
+    shown = next(t for t in _text_blocks(read_page("rec")) if t.startswith("Error:"))
+    expected = " ".join(shown.split())
+    assert expected.replace("Error: tests/", "tests/") in " ".join(result.output.split())
+
+
+# ---------------------------------------------------------------------------
+# Links, structure and navigation of the pages (and of the specifications)
+# ---------------------------------------------------------------------------
+
+
+@per_page
+def test_every_relative_link_and_anchor_of_a_page_resolves(key: str) -> None:
+    """A relative link of a page names an existing file and, if given, a heading of it."""
+    path = PAGE_DIR / SPECS[key]
+    prose = re.sub(r"```.*?```", "", path.read_text(encoding="utf-8"), flags=re.DOTALL)
+    for target in re.findall(r"\]\(([^)\s]+)\)", prose):
+        if "://" in target or target.startswith("mailto:"):
+            continue
+        file_part, _, anchor = target.partition("#")
+        resolved = (path.parent / unquote(file_part)).resolve() if file_part else path
+        assert resolved.exists(), f"{key}: {target} does not exist"
+        if anchor and resolved.suffix == ".md":
+            assert anchor in slugs(resolved.read_text(encoding="utf-8")), f"{key}: {target}"
+
+
+def test_the_index_page_resolves_its_links() -> None:
+    """The index of the pages links only to files that exist."""
+    path = PAGE_DIR / "index.md"
+    prose = re.sub(r"```.*?```", "", path.read_text(encoding="utf-8"), flags=re.DOTALL)
+    for target in re.findall(r"\]\(([^)\s]+)\)", prose):
+        if "://" in target:
+            continue
+        assert (path.parent / unquote(target.partition("#")[0])).exists(), target
+
+
+def _spec_urls(paths: list[Path]) -> list[tuple[Path, str]]:
+    found = []
+    for path in paths:
+        text = path.read_text(encoding="utf-8")
+        found += [(path, url) for url in re.findall(re.escape(SPEC_URL) + r"[^\s)>`#]*", text)]
+    return found
+
+
+def test_every_link_to_a_specification_from_a_page_or_the_readme_names_an_existing_file() -> None:
+    """A GitHub link to ``docs/spec`` ends with the name of a file that exists."""
+    pages = sorted(PAGE_DIR.glob("*.md")) + [ROOT / "README.md"]
+    links = _spec_urls(pages)
+    assert links
+    for path, url in links:
+        assert (SPEC_DIR / url.removeprefix(SPEC_URL)).is_file(), f"{path.name}: {url}"
+    named = {url.removeprefix(SPEC_URL) for _, url in links}
+    assert set(SPECS.values()) <= named
+
+
+def test_every_okf_text_link_holds_the_full_commit() -> None:
+    """In the specifications and the pages, each link to the OKF text is pinned to 40 hex digits."""
+    paths = sorted(SPEC_DIR.glob("*.md")) + sorted(PAGE_DIR.glob("*.md"))
+    pattern = re.compile(r"github\.com/open-knowledge-format/open-knowledge-format[^\s)>`\"]*")
+    seen = 0
+    for path in paths:
+        for link in pattern.findall(path.read_text(encoding="utf-8")):
+            seen += 1
+            assert f"/blob/{FULL_SHA}/" in link, f"{path.name}: {link}"
+    assert seen >= len(SPECS)
+
+
+def test_the_pages_are_in_the_toctree_and_the_home_page_has_a_card() -> None:
+    """The home page lists the index, and the index lists the three pages."""
+    home = (ROOT / "docs" / "source" / "index.md").read_text(encoding="utf-8")
+    assert re.search(r"^Specifications <specifications/index>$", home, flags=re.MULTILINE)
+    assert ":link: specifications/index" in home
+    index = (PAGE_DIR / "index.md").read_text(encoding="utf-8")
+    toctree = re.search(r"```\{toctree\}.*?```", index, flags=re.DOTALL)
+    assert toctree
+    for name in SPECS.values():
+        assert re.search(rf"^{re.escape(name[:-3])}$", toctree.group(0), flags=re.MULTILINE)
+
+
+def test_the_readme_links_the_specifications_and_their_pages() -> None:
+    """The README routes readers to the three specifications and to the pages."""
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    for name in SPECS.values():
+        assert f"docs/spec/{name}" in readme
+    assert "docs/source/specifications/index.md" in readme
+
+
+@per_page
+def test_a_page_opens_with_why_and_ends_with_where_next(key: str) -> None:
+    """Order of the pages: why first, then the presentation, and where to go next last."""
+    headings = [
+        line[3:].strip()
+        for line in re.sub(r"```.*?```", "", read_page(key), flags=re.DOTALL).split("\n")
+        if line.startswith("## ")
+    ]
+    assert headings[0].lower().startswith("why")
+    assert headings[1].lower().startswith("what it looks like")
+    assert headings[-1].lower() == "where to go next"
+
+
+@per_page
+def test_a_page_shows_a_directory_tree_and_is_utf_8_without_bom(key: str) -> None:
+    """Each page presents its layout as a tree and is stored as UTF-8 with LF line ends."""
+    raw = (PAGE_DIR / SPECS[key]).read_bytes()
+    assert not raw.startswith(b"\xef\xbb\xbf")
+    assert b"\r" not in raw
+    assert "├──" in raw.decode("utf-8") or "└──" in raw.decode("utf-8")
+
+
+def test_okfkb_init_and_new_finding_do_not_refuse_a_bundle_with_an_outside_link(
+    tmp_path: Path,
+) -> None:
+    """The specification says init and new-finding do not walk the bundle and do not refuse."""
+    from okf_schema.okfkb.cli import kb as okfkb
+
+    bundle, _outside, _link = _bundle_with_kind(tmp_path, "markdown-file")
+    runner = CliRunner()
+    init = runner.invoke(okfkb, ["init", str(bundle), "--force"])
+    assert init.exit_code == 0, init.output
+    made = runner.invoke(okfkb, ["new-finding", str(bundle), "--title", "Seen"])
+    assert made.exit_code == 0, made.output
+    assert "outside the bundle" not in made.output

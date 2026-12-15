@@ -74,6 +74,14 @@ Understand the design philosophy behind OKF-Schema
 and how it relates to the OKF specification.
 :::
 
+:::{grid-item-card} 📜 Specifications
+:link: specifications/index
+:link-type: doc
+
+OKF-schema, OKF-KB and OKF-REC explained: why each format exists, how it is laid out and
+what the rules look like on real files.
+:::
+
 :::{grid-item-card} 🧠 Opinionated Knowledge Base
 :link: tutorials/okfkb-workflow
 :link-type: doc
@@ -101,5 +109,6 @@ Tutorials <tutorials/index>
 How-To <how-to/index>
 Reference <reference/index>
 Explanations <explanation/index>
+Specifications <specifications/index>
 Changelog <changelog>
 ```

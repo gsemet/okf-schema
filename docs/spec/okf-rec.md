@@ -209,6 +209,34 @@ never infers it.
    `approved_by` and `approved_at`. It MUST be logged in `tiers/log.md`.
 4. `status` MUST agree with `req_lifecycle`. `okfreq update-coverage` and `okfreq lint` write it.
 
+A value outside the five is refused, and `status` no longer agrees with it. This is the SwRS of the
+first example with `req_lifecycle: finished`:
+
+<!-- invalid: lifecycle-unknown file=tiers/swrs/SwRS-demo-002.md expect=error,error,error message="'finished' is not one of ['draft', 'proposed', 'approved', 'deprecated', 'superseded']" -->
+
+```markdown
+---
+type: SwRS
+id: SwRS-demo-002
+uuid: 22222222-2222-4222-8222-222222222222
+title: Write CSV
+description: The service SHALL write the selected rows as CSV.
+project: demo
+scope: default
+req_lifecycle: finished
+status: draft
+origin: native
+tier: SwRS
+derives_from: [StRS-demo-001]
+annotation_exemption: false
+---
+
+## Write CSV
+```
+
+`okfreq validate` prints three errors and exits with 1: the value is not one of the five, `status` does
+not match it (`run okfreq update-coverage`), and the lifecycle is invalid.
+
 ## Replacement
 
 A superseded requirement keeps its file, its ID and its UUID.
@@ -419,6 +447,34 @@ Two markers MUST NOT share one keyword.
 5. A SwRS with a non-blank `exemption_reason` counts as `exempt` for its parent.
 6. The waiver `acceptance_exemption: true`, with a reason, waives the acceptance of the whole StRS. It
    creates no evidence, and does not change any counter.
+
+A mode that is not one of the three is refused when the configuration is read. This is the
+`config.yml` of a new project with `strs_test_coverage_mode: strict`:
+
+<!-- invalid: coverage-mode-unknown file=config.yml expect=error message="unsupported strs_test_coverage_mode: strict; expected one of: linked-swrs, linked-swrs-and-validation-test, linked-swrs-and-acceptance-paths" -->
+
+```yaml
+version: 1
+tiers:
+  StRS: {folder: strs, prefix: StRS, derives_from: [], approval_lock: true}
+  SwRS: {folder: swrs, prefix: SwRS, derives_from: [StRS], approval_lock: false}
+id_policy: scope-prefix-sequence
+strs_test_coverage_mode: strict
+lifecycle:
+  field: req_lifecycle
+markers:
+  implements: '@implements_req'
+  tests: '@tests_req'
+  accepts: '@accepts_req'
+  id_pattern: '[A-Za-z][A-Za-z0-9_-]*'
+generated_fields: [derived_by, supersedes, implemented_in_files, tested_in_files,
+  accepted_in_files, default_owner_email, status, verified]
+retired_ids: []
+scopes:
+  default: {source_dirs: [src], test_dirs: [tests]}
+```
+
+`okfreq validate` prints one error and exits with 1. No requirement is read.
 
 The findings of the third mode:
 
