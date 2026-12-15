@@ -2,6 +2,15 @@
 
 ### BREAKING CHANGE
 
+- `okf-schema index` and `okfkb update` now overwrite text written
+by hand in an index entry inside the zone. Before the first run of this version,
+move such text to one of these places:
+1. the `description` of the concept, for a concept entry;
+2. the introduction of `<dir>/index.md`, for a subdirectory entry (when a schema
+   gives the summary, change its `x-okf-summary` instead);
+3. a section of your own, outside the zone, for words that belong to the index
+   only.
+Text outside the zone is never changed.
 - Python 3.10 and 3.11 are no longer supported; Python
 3.12 or later is required.
 To migrate, install Python 3.12 or later, then reinstall, for example
@@ -17,6 +26,7 @@ JSON report is now format_version 3.
 
 ### Feat
 
+- **index**: refresh every entry's description at each run
 - **index**: keep your own text and maintain one marked zone
 - **cli**: init and new write OKF 0.3 provenance
 - **okfreq**: write one-page and multi-page HTML reports
