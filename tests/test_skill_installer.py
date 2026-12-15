@@ -14,6 +14,7 @@ from okf_schema.skill_installer import (
     install_skill_family,
     resolve_destination,
 )
+from tests.symlink_support import require_symlinks, symlink_or_skip
 
 
 def _snapshot(root: Path) -> dict[Path, bytes | None]:
@@ -149,7 +150,7 @@ def test_install_skill_family_rejects_owned_symlink_without_following_it(tmp_pat
     outside.mkdir()
     (outside / "sentinel.txt").write_text("outside", encoding="utf-8")
     link = destination / "okfkb-distill"
-    link.symlink_to(outside, target_is_directory=True)
+    symlink_or_skip(link, outside, target_is_directory=True)
 
     with pytest.raises(InstallationError, match="symbolic link.*okfkb-distill"):
         install_skill_family("okfkb", destination)
@@ -242,7 +243,7 @@ def test_install_skill_family_rejects_symbolic_link_destination(tmp_path: Path) 
     destination = tmp_path / "skills"
     target = tmp_path / "target"
     target.mkdir()
-    destination.symlink_to(target, target_is_directory=True)
+    symlink_or_skip(destination, target, target_is_directory=True)
 
     with pytest.raises(InstallationError, match="Destination is a symbolic link"):
         install_skill_family("okf-schema", destination)
@@ -250,6 +251,7 @@ def test_install_skill_family_rejects_symbolic_link_destination(tmp_path: Path) 
 
 def test_install_skill_family_rechecks_destination_link_after_staging(tmp_path: Path) -> None:
     """A destination that becomes a symlink while staging is rejected before mutation."""
+    require_symlinks()
     destination = tmp_path / "skills"
     target = tmp_path / "target"
     target.mkdir()
@@ -258,7 +260,7 @@ def test_install_skill_family_rechecks_destination_link_after_staging(tmp_path: 
         staging_root.mkdir()
         for skill_name in skill_names:
             (staging_root / skill_name).mkdir()
-        destination.symlink_to(target, target_is_directory=True)
+        symlink_or_skip(destination, target, target_is_directory=True)
 
     with pytest.raises(InstallationError, match="Installation destination is a symbolic link"):
         install_skill_family("okf-schema", destination, stage_family=stage_then_link)

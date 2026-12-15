@@ -9,6 +9,7 @@ import pytest
 
 from okf_schema.okfkb.install import install_kb
 from okf_schema.skill_installer import SKILL_FAMILIES, InstallationError, resolve_destination
+from tests.symlink_support import symlink_or_skip
 
 
 def test_install_kb_installs_exact_family_at_supplied_destination(tmp_path: Path) -> None:
@@ -70,7 +71,7 @@ def test_install_kb_rejects_owned_symbolic_link(tmp_path: Path) -> None:
     target = tmp_path / "outside"
     target.mkdir()
     link = destination / "okfkb-gardening"
-    link.symlink_to(target, target_is_directory=True)
+    symlink_or_skip(link, target, target_is_directory=True)
 
     with pytest.raises(InstallationError, match="symbolic link.*okfkb-gardening"):
         install_kb(destination)
@@ -85,7 +86,7 @@ def test_install_kb_rejects_explicit_destination_symlink_after_resolution(
     destination = tmp_path / "skills"
     target = tmp_path / "outside"
     target.mkdir()
-    destination.symlink_to(target, target_is_directory=True)
+    symlink_or_skip(destination, target, target_is_directory=True)
 
     resolved_destination = resolve_destination(destination, cwd=tmp_path)
 

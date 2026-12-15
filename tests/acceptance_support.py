@@ -9,6 +9,8 @@ import sysconfig
 from dataclasses import dataclass
 from pathlib import Path
 
+from tests.symlink_support import symlink_or_skip
+
 
 def link_runtime_dependencies(destination: Path) -> None:
     """Expose the third-party runtime dependencies of the test interpreter, never the sources.
@@ -22,7 +24,7 @@ def link_runtime_dependencies(destination: Path) -> None:
     for entry in source.iterdir():
         if entry.suffix == ".pth" or entry.name.startswith("okf_schema"):
             continue
-        (destination / entry.name).symlink_to(entry, target_is_directory=entry.is_dir())
+        symlink_or_skip(destination / entry.name, entry, target_is_directory=entry.is_dir())
 
 
 def combined_output(result: subprocess.CompletedProcess[str]) -> str:

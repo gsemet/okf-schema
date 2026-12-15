@@ -16,6 +16,7 @@ from okf_schema.okfreq.core import (
     load_schema_database,
     validate_requirements,
 )
+from tests.symlink_support import symlink_or_skip
 
 
 def _link_schema(resolution: str, syntax: str = "plain") -> dict[str, object]:
@@ -92,16 +93,11 @@ def test_bundle_relative_remains_exact(tmp_path: Path) -> None:
 
 def test_bundle_relative_stem_rejects_symlink_escape(tmp_path: Path) -> None:
     """Appending .md never allows a symlink to escape the bundle root."""
-    import pytest
-
     bundle = tmp_path / "knowledge"
     bundle.mkdir()
     outside = tmp_path / "outside.md"
     outside.write_text("", encoding="utf-8")
-    try:
-        (bundle / "escape.md").symlink_to(outside)
-    except OSError as exc:
-        pytest.skip(f"Symlink creation unavailable: {exc}")
+    symlink_or_skip(bundle / "escape.md", outside)
     diagnostics = check_file_links(
         {"evidence": "escape"},
         {"properties": {"evidence": _link_schema("bundle-relative-stem")}},
@@ -114,8 +110,6 @@ def test_bundle_relative_stem_rejects_symlink_escape(tmp_path: Path) -> None:
 
 def test_filename_stem_rechecks_symlink_containment_after_drift(tmp_path: Path) -> None:
     """A previously internal filename-stem link is revalidated after it escapes."""
-    import pytest
-
     bundle = tmp_path / "knowledge"
     bundle.mkdir()
     inside = bundle / "inside.md"
@@ -125,10 +119,7 @@ def test_filename_stem_rechecks_symlink_containment_after_drift(tmp_path: Path) 
     inside.write_text("# Inside\n", encoding="utf-8")
     outside.write_text("# Outside\n", encoding="utf-8")
     source.write_text("# Source\n", encoding="utf-8")
-    try:
-        alias.symlink_to(inside)
-    except OSError as exc:
-        pytest.skip(f"Symlink creation unavailable: {exc}")
+    symlink_or_skip(alias, inside)
     schema = {"properties": {"reference": _link_schema("filename-stem")}}
 
     initial = inspect_file_links({"reference": "Alias"}, schema, source, bundle_root=bundle)
@@ -136,7 +127,7 @@ def test_filename_stem_rechecks_symlink_containment_after_drift(tmp_path: Path) 
     assert initial[0].resolved_path == inside.resolve()
 
     alias.unlink()
-    alias.symlink_to(outside)
+    symlink_or_skip(alias, outside)
     drifted = inspect_file_links({"reference": "Alias"}, schema, source, bundle_root=bundle)
     assert drifted[0].status == "invalid"
     assert drifted[0].code == "E10"
@@ -808,7 +799,7 @@ def test_check_file_links_reports_ambiguous_and_case_sensitive_stems(tmp_path: P
     assert "ambiguous" in ambiguous[0].message
     assert case_mismatch[0].code == "E10"
 
-    (bundle / "outside.md").symlink_to(tmp_path / "outside.md")
+    symlink_or_skip(bundle / "outside.md", tmp_path / "outside.md")
     (tmp_path / "outside.md").write_text("", encoding="utf-8")
     escaped = check_file_links({"target": "outside"}, schema, document, bundle_root=bundle)
 
@@ -837,7 +828,7 @@ def test_check_file_links_rejects_absolute_and_root_escaping_targets(tmp_path: P
     bundle.mkdir()
     outside = tmp_path / "outside.txt"
     outside.write_text("", encoding="utf-8")
-    (bundle / "linked.txt").symlink_to(outside)
+    symlink_or_skip(bundle / "linked.txt", outside)
     document = bundle / "source.md"
     document.write_text("", encoding="utf-8")
     schema = {

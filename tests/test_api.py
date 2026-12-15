@@ -35,6 +35,7 @@ from okf_schema.api import (
     validate_markdown_files,
 )
 from okf_schema.formatter import FormattedResult
+from tests.symlink_support import symlink_or_skip
 
 FIXTURES = Path(__file__).parent / "fixtures"
 BUNDLE_FIXTURES = FIXTURES / "bundle"
@@ -741,14 +742,6 @@ def _make_show_bundle(parent: Path) -> Path:
     return bundle
 
 
-def _symlink_or_skip(link: Path, target: Path, *, target_is_directory: bool = False) -> None:
-    """Create a symbolic link, or skip the test on a host that does not permit it."""
-    try:
-        link.symlink_to(target, target_is_directory=target_is_directory)
-    except OSError:
-        pytest.skip("symlinks not permitted on this host")
-
-
 @pytest.fixture
 def read_paths(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
     """Record every file read, as text or as bytes, while the test runs."""
@@ -885,7 +878,7 @@ def test_show_bundle_accepts_a_disk_path_spelled_through_a_symlinked_folder(
     real = tmp_path / "real"
     bundle = _make_show_bundle(real)
     alias = tmp_path / "alias"
-    _symlink_or_skip(alias, real, target_is_directory=True)
+    symlink_or_skip(alias, real, target_is_directory=True)
     expected = show_bundle(bundle, "concept-a.md")
     linked_name = str(alias / "bundle" / "concept-a.md")
 
@@ -893,7 +886,7 @@ def test_show_bundle_accepts_a_disk_path_spelled_through_a_symlinked_folder(
     assert show_bundle(bundle, linked_name) == expected
     assert show_bundle(alias / "bundle", str(bundle / "concept-a.md")) == expected
 
-    _symlink_or_skip(bundle / "leak.md", _write_concept(tmp_path / "outside.md", "Outside"))
+    symlink_or_skip(bundle / "leak.md", _write_concept(tmp_path / "outside.md", "Outside"))
     read_paths.clear()
     with pytest.raises(FileNotFoundError, match="outside the bundle"):
         show_bundle(bundle, str(alias / "bundle" / "leak.md"))
@@ -947,8 +940,8 @@ def test_show_bundle_refuses_a_symlink_leaving_the_bundle(
     """A linked file or a linked directory pointing outside is refused without being read."""
     bundle = _make_show_bundle(tmp_path)
     outside = _write_concept(tmp_path / "elsewhere" / "outside.md", "Outside")
-    _symlink_or_skip(bundle / "leak.md", outside)
-    _symlink_or_skip(bundle / "away", outside.parent, target_is_directory=True)
+    symlink_or_skip(bundle / "leak.md", outside)
+    symlink_or_skip(bundle / "away", outside.parent, target_is_directory=True)
 
     with pytest.raises(FileNotFoundError, match="outside the bundle"):
         show_bundle(bundle, concept_path)
@@ -960,7 +953,7 @@ def test_show_bundle_refuses_a_symlink_leaving_the_bundle(
 def test_show_bundle_follows_a_symlink_staying_inside_the_bundle(tmp_path: Path) -> None:
     """A link inside the bundle whose target is inside shows the concept."""
     bundle = _make_show_bundle(tmp_path)
-    _symlink_or_skip(bundle / "alias.md", bundle / "concept-a.md")
+    symlink_or_skip(bundle / "alias.md", bundle / "concept-a.md")
 
     assert show_bundle(bundle, "alias") == show_bundle(bundle, "concept-a.md")
 
@@ -969,7 +962,7 @@ def test_show_bundle_follows_a_symlink_staying_inside_the_bundle(tmp_path: Path)
 def test_show_bundle_reports_a_symlink_loop_as_not_found(tmp_path: Path) -> None:
     """A link that loops names no file: not found, on every supported Python version."""
     bundle = _make_show_bundle(tmp_path)
-    _symlink_or_skip(bundle / "loop", bundle / "loop")
+    symlink_or_skip(bundle / "loop", bundle / "loop")
 
     with pytest.raises(FileNotFoundError, match="Concept not found"):
         show_bundle(bundle, "loop")

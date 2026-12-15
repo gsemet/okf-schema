@@ -8,6 +8,12 @@ from pathlib import Path
 import pytest
 
 from tests.acceptance_support import InstalledProduct, install_product
+from tests.symlink_support import symlink_refusal
+
+
+def pytest_sessionstart(session: pytest.Session) -> None:
+    """Probe symbolic links once, so a refusing host is known before the first test."""
+    symlink_refusal()
 
 
 @pytest.fixture(scope="session")

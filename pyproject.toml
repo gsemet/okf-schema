@@ -111,6 +111,7 @@ testpaths = ["tests"]
 addopts = [
     "--strict-markers",
     "--strict-config",
+    "-rfEs",
     "--cov=okf_schema",
     "--cov-fail-under=95",
     "--cov-report=term-missing",

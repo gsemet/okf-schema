@@ -16,6 +16,7 @@ from okf_schema._internal.yaml import make_yaml
 from okf_schema.api import index_bundle, validate_bundle
 from okf_schema.cli import cli
 from okf_schema.skill_installer import SKILL_FAMILIES
+from tests.symlink_support import symlink_or_skip
 
 FIXTURES = Path(__file__).parent / "fixtures"
 BUNDLE_FIXTURES = FIXTURES / "bundle"
@@ -144,7 +145,7 @@ def test_install_skills_rejects_owned_symlink_with_click_error(tmp_path: Path) -
     destination.mkdir()
     outside.mkdir()
     link = destination / "okf-schema"
-    link.symlink_to(outside, target_is_directory=True)
+    symlink_or_skip(link, outside, target_is_directory=True)
 
     result = runner.invoke(cli, ["install-skills", str(destination)])
 

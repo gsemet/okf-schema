@@ -14,6 +14,7 @@ from parametrization import Parametrization
 from okf_schema import api
 from okf_schema._internal import utils as utils_module
 from okf_schema.cli import cli
+from tests.symlink_support import symlink_or_skip, symlink_refusal
 
 REFUSAL = "Concept path is outside the bundle"
 CONCEPT = (
@@ -23,13 +24,8 @@ CONCEPT = (
 
 
 def _make_link(link: Path, target: Path) -> None:
-    """Create a directory link (symlink, or junction on Windows); skip when impossible."""
-    try:
-        link.symlink_to(target, target_is_directory=True)
-        return
-    except (OSError, NotImplementedError):
-        pass
-    if sys.platform == "win32":
+    """Create a directory link: a junction when Windows refuses symlinks, else a symlink."""
+    if sys.platform == "win32" and symlink_refusal() is not None:
         done = subprocess.run(
             ["cmd", "/c", "mklink", "/J", str(link), str(target)],  # noqa: S607
             capture_output=True,
@@ -37,7 +33,7 @@ def _make_link(link: Path, target: Path) -> None:
         )
         if done.returncode == 0:
             return
-    pytest.skip("directory links cannot be created on this host")
+    symlink_or_skip(link, target, target_is_directory=True)
 
 
 def _bundle_with_link(tmp_path: Path, where: str = "") -> tuple[Path, Path]:
@@ -178,22 +174,14 @@ def test_boundary_commands_that_take_one_file_are_not_changed(tmp_path: Path) ->
 # ---------------------------------------------------------------------------
 
 
-def _make_file_link(link: Path, target: Path) -> None:
-    """Create a symbolic link to a file; skip when the host cannot."""
-    try:
-        link.symlink_to(target)
-    except (OSError, NotImplementedError):
-        pytest.skip("file links cannot be created on this host")
-
-
 def _linked_md_file(bundle: Path, outside: Path) -> str:
-    _make_file_link(bundle / "leak.md", outside / "secret.md")
+    symlink_or_skip(bundle / "leak.md", outside / "secret.md")
     return "leak.md"
 
 
 def _linked_other_file(bundle: Path, outside: Path) -> str:
     (outside / "data.txt").write_text("data\n", encoding="utf-8")
-    _make_file_link(bundle / "data.txt", outside / "data.txt")
+    symlink_or_skip(bundle / "data.txt", outside / "data.txt")
     return "data.txt"
 
 
@@ -221,7 +209,7 @@ def _linked_schema_dir(bundle: Path, outside: Path) -> str:
 def _linked_schema_file(bundle: Path, outside: Path) -> str:
     (bundle / "_schema").mkdir()
     (outside / "Concept.schema.yaml").write_text("type: object\n", encoding="utf-8")
-    _make_file_link(bundle / "_schema" / "Concept.schema.yaml", outside / "Concept.schema.yaml")
+    symlink_or_skip(bundle / "_schema" / "Concept.schema.yaml", outside / "Concept.schema.yaml")
     return "_schema/Concept.schema.yaml"
 
 
@@ -386,7 +374,7 @@ def test_boundary_a_link_to_a_file_inside_the_bundle_works(tmp_path: Path) -> No
     bundle.mkdir()
     (bundle / "index.md").write_text('---\nokf_version: "0.3"\n---\n\n# B\n', encoding="utf-8")
     (bundle / "a.md").write_text(CONCEPT.format(t="A"), encoding="utf-8")
-    _make_file_link(bundle / "alias.md", bundle / "a.md")
+    symlink_or_skip(bundle / "alias.md", bundle / "a.md")
     result = CliRunner().invoke(cli, ["validate", "--path", str(bundle)])
     assert result.exit_code == 0, result.output
 
