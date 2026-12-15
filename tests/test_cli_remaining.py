@@ -523,6 +523,32 @@ def test_index_index_exits_2_on_invalid_bundle(tmp_path: Path) -> None:
     assert result.exit_code == 2
 
 
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S6
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="loud", options=[], summary=True)
+@Parametrization.case(name="quiet", options=["--quiet"], summary=False)
+def test_index_prints_warnings_on_stderr_even_when_quiet(
+    tmp_path: Path, options: list[str], summary: bool
+) -> None:
+    """A link that reaches no concept and a skipped index are reported on stderr."""
+    bundle = _make_bundle(tmp_path)
+    (bundle / "index.md").write_bytes(b"# Test Bundle\n\n* [Gone](gone.md) - mine\n")
+    broken = b"# subdir\n\n<!-- okf:index:start -->\n- [x](x.md)\n"
+    (bundle / "subdir" / "index.md").write_bytes(broken)
+
+    result = CliRunner().invoke(cli, [*options, "index", "--path", str(bundle)])
+
+    assert result.exit_code == 0, result.output
+    assert (
+        "Warning: index.md: entry 'Gone' links 'gone.md', which reaches no concept; kept as written"
+        in result.stderr
+    )
+    assert "Warning: subdir/index.md: skipped:" in result.stderr
+    assert (bundle / "subdir" / "index.md").read_bytes() == broken
+    assert ("1 skipped" in result.stdout) is summary
+    assert "Warning" not in result.stdout
+
+
 # ---------------------------------------------------------------------------
 # stats
 # ---------------------------------------------------------------------------

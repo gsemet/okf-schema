@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -19,9 +20,14 @@ from okf_schema._internal.models import (
     SearchResult,
 )
 from okf_schema.api import (
+    _ZONE_END,
+    _ZONE_START,
+    _extract_introduction,
     _generic_subdir_description,
     _get_subdir_description,
-    _parse_existing_index,
+    _scan_zone,
+    _zone_descriptions,
+    _zone_text,
     backlinks_bundle,
     format_bundle,
     graph_bundle,
@@ -440,8 +446,6 @@ def test_format_bundle_returns_list_of_formatted_results() -> None:
 def test_format_bundle_check_mode_no_changes(tmp_path: Path) -> None:
     """Check mode does not modify files."""
     # Copy valid bundle to temp
-    import shutil
-
     bundle = tmp_path / "bundle"
     shutil.copytree(VALID_BUNDLE, bundle)
     original_mtime = (bundle / "subdir" / "concept-a.md").stat().st_mtime
@@ -466,8 +470,6 @@ def test_format_bundle_not_a_directory_raises() -> None:
 
 def test_format_bundle_diff_mode(tmp_path: Path) -> None:
     """diff mode returns results with diff field."""
-    import shutil
-
     bundle = tmp_path / "bundle"
     shutil.copytree(VALID_BUNDLE, bundle)
     results = format_bundle(bundle, diff=True)
@@ -974,9 +976,11 @@ def test_show_bundle_reports_a_symlink_loop_as_not_found(tmp_path: Path) -> None
 
 
 # @tests_req SwRS-OKFSCHEMA-CORE-004#S1
-def test_index_bundle_returns_index_updates() -> None:
+def test_index_bundle_returns_index_updates(tmp_path: Path) -> None:
     """Returns list of IndexUpdate objects."""
-    updates = index_bundle(VALID_BUNDLE)
+    bundle = tmp_path / "bundle"
+    shutil.copytree(VALID_BUNDLE, bundle)
+    updates = index_bundle(bundle)
     assert isinstance(updates, list)
     for update in updates:
         assert isinstance(update, IndexUpdate)
@@ -985,8 +989,6 @@ def test_index_bundle_returns_index_updates() -> None:
 
 def test_index_bundle_creates_missing_index(tmp_path: Path) -> None:
     """Creates missing index.md files."""
-    import shutil
-
     bundle = tmp_path / "bundle"
     shutil.copytree(VALID_BUNDLE, bundle)
     # Remove a subdir index
@@ -1001,8 +1003,6 @@ def test_index_bundle_creates_missing_index(tmp_path: Path) -> None:
 # @tests_req SwRS-OKFSCHEMA-CORE-004#S1
 def test_index_bundle_preserves_root_frontmatter(tmp_path: Path) -> None:
     """Preserves frontmatter in bundle-root index.md."""
-    import shutil
-
     bundle = tmp_path / "bundle"
     shutil.copytree(VALID_BUNDLE, bundle)
     index_bundle(bundle)
@@ -1060,9 +1060,11 @@ def test_index_bundle_unchanged_when_content_identical(tmp_path: Path) -> None:
     assert unchanged[0].action == "unchanged"
 
 
-def test_index_bundle_index_bundle_accepts_string_path() -> None:
+def test_index_bundle_index_bundle_accepts_string_path(tmp_path: Path) -> None:
     """Accepts str as well as Path."""
-    updates = index_bundle(str(VALID_BUNDLE))
+    bundle = tmp_path / "bundle"
+    shutil.copytree(VALID_BUNDLE, bundle)
+    updates = index_bundle(str(bundle))
     assert isinstance(updates, list)
     for update in updates:
         assert isinstance(update, IndexUpdate)
@@ -1079,7 +1081,7 @@ def test_index_bundle_preserves_existing_descriptions(tmp_path: Path) -> None:
     )
     # Create an index with a custom description
     (bundle / "index.md").write_text(
-        "# bundle\n\n- [C](concept.md) — Custom description\n",
+        _in_zone("- [C](concept.md) — Custom description"),
         encoding="utf-8",
     )
     updates = index_bundle(bundle)
@@ -1125,34 +1127,39 @@ def test_index_bundle_subdir_description_oserror(tmp_path: Path) -> None:
     assert desc == "Auto-generated index for concepts in `subdir`."
 
 
-def test_index_bundle_generate_index_content_empty(tmp_path: Path) -> None:
-    """Generates placeholder when no concepts or subdirs exist."""
-    from okf_schema.api import _generate_index_content
-
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S6
+def test_zone_text_of_an_empty_folder_holds_the_sentence(tmp_path: Path) -> None:
+    """The zone of a folder with nothing to list holds the placeholder sentence."""
     bundle = tmp_path / "bundle"
     bundle.mkdir()
-    content = _generate_index_content(bundle, bundle)
-    assert "No concepts or subdirectories found." in content
+    zone = _zone_text(bundle, bundle, {}, {})
+    assert zone.splitlines()[0] == _ZONE_START
+    assert zone.splitlines()[-1] == _ZONE_END
+    assert "No concepts or subdirectories found." in zone
 
 
-def test_index_bundle_parse_existing_index_no_h1() -> None:
-    """Parses index without H1 gracefully."""
-    from okf_schema.api import _parse_existing_index
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S6
+def test_zone_descriptions_reads_inside_the_zone_only() -> None:
+    """A description written outside the zone is never read."""
+    text = (
+        "- [Out](out.md) — Outside\n"
+        f"{_ZONE_START}\n- [Link](target.md) — Description\n{_ZONE_END}\n"
+    )
+    assert _zone_descriptions(text, _scan_zone(text, "index.md")) == {"target.md": "Description"}
 
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S6
+def test_zone_descriptions_without_a_zone_is_empty() -> None:
+    """An index with no zone gives no description."""
     text = "- [Link](target.md) — Description\n"
-    result = _parse_existing_index(text)
-    assert result["title"] == ""
-    assert result["descriptions"] == {"target.md": "Description"}
+    assert _zone_descriptions(text, _scan_zone(text, "index.md")) == {}
 
 
-def test_index_bundle_parse_existing_index_with_intro(tmp_path: Path) -> None:
-    """Preserves intro text between H1 and list items."""
-    from okf_schema.api import _parse_existing_index
-
-    text = "# Title\n\nIntro paragraph.\n\n- [Link](target.md) — desc\n"
-    result = _parse_existing_index(text)
-    assert result["title"] == "Title"
-    assert result["intro"] == "Intro paragraph."
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S6
+def test_extract_introduction_stops_at_the_start_of_the_zone() -> None:
+    """The content of an empty zone is never taken for an introduction."""
+    body = f"# Title\n\nIntro paragraph.\n\n{_ZONE_START}\nNo concepts or subdirectories found.\n"
+    assert _extract_introduction(body) == "Intro paragraph."
 
 
 def test_index_bundle_schema_aware_subdir_heading(tmp_path: Path) -> None:
@@ -1394,6 +1401,12 @@ def _api_bundle(tmp_path: Path, api_index: str = _LIST_ONLY_INDEX) -> Path:
     return bundle
 
 
+def _in_zone(*entries: str) -> str:
+    """Return a root index whose zone holds *entries*."""
+    body = "".join(f"{entry}\n" for entry in entries)
+    return f"# bundle\n\n{_ZONE_START}\n{body}{_ZONE_END}\n"
+
+
 def _lines(path: Path) -> list[str]:
     """Return the lines of a UTF-8 file."""
     return path.read_text(encoding="utf-8").splitlines()
@@ -1416,7 +1429,7 @@ def test_index_bundle_issue_57_damaged_root_line_gets_generic_summary(tmp_path: 
     _write(
         bundle,
         "index.md",
-        "# bundle\n\n- [api](./api/) — [Health Check](health-check.md)  [API Endpoint]\n",
+        _in_zone("- [api](./api/) — [Health Check](health-check.md)  [API Endpoint]"),
     )
 
     index_bundle(bundle)
@@ -1503,7 +1516,7 @@ def test_index_bundle_rewrites_links_relative_to_a_nested_parent(tmp_path: Path)
 def test_index_bundle_recomputes_a_damaged_summary(tmp_path: Path, written: str) -> None:
     """A leading link broken from the parent but valid from the subdirectory is repaired."""
     bundle = _api_bundle(tmp_path, "# api\n\nHealth endpoints.\n\n- [H](health-check.md)\n")
-    _write(bundle, "index.md", f"# bundle\n\n- [api](./api/) — {written}\n")
+    _write(bundle, "index.md", _in_zone(f"- [api](./api/) — {written}"))
 
     index_bundle(bundle)
 
@@ -1520,7 +1533,7 @@ def test_index_bundle_recomputes_damaged_schema_folder_summary(tmp_path: Path) -
     _write(
         bundle,
         "index.md",
-        "# bundle\n\n- [_schema](./_schema/) — [_base.schema.yaml](_base.schema.yaml)\n",
+        _in_zone("- [_schema](./_schema/) — [_base.schema.yaml](_base.schema.yaml)"),
     )
 
     index_bundle(bundle)
@@ -1538,7 +1551,7 @@ def test_index_bundle_drops_entry_of_a_folder_without_markdown(tmp_path: Path) -
     _write(
         bundle,
         "index.md",
-        "# bundle\n\n- [_schema](./_schema/) — [_base.schema.yaml](_base.schema.yaml)\n",
+        _in_zone("- [_schema](./_schema/) — [_base.schema.yaml](_base.schema.yaml)"),
     )
 
     index_bundle(bundle)
@@ -1560,7 +1573,7 @@ def test_index_bundle_keeps_a_summary_without_the_damage_signature(
     """Other authored summaries are kept as written; W2 reports their broken links."""
     bundle = _api_bundle(tmp_path, "# api\n\nIntroduction.\n\n- [H](health-check.md)\n")
     _write(bundle, "README.md", _concept())
-    _write(bundle, "index.md", f"# bundle\n\n- [api](./api/) — {written}\n")
+    _write(bundle, "index.md", _in_zone(f"- [api](./api/) — {written}"))
 
     index_bundle(bundle)
 
@@ -1578,7 +1591,7 @@ def test_index_bundle_decodes_paths_to_detect_damage(
     """The damage test percent-decodes the path, like W2."""
     bundle = _api_bundle(tmp_path)
     _write(bundle, f"{location}/my file.md", _concept())
-    _write(bundle, "index.md", "# bundle\n\n- [api](./api/) — [a](my%20file.md)\n")
+    _write(bundle, "index.md", _in_zone("- [api](./api/) — [a](my%20file.md)"))
 
     index_bundle(bundle)
 
@@ -1604,7 +1617,7 @@ def test_index_bundle_keeps_a_text_close_to_the_generic_one(tmp_path: Path) -> N
     """A summary differing from the generic sentence by one character is authored."""
     close = _API_GENERIC.removesuffix(".")
     bundle = _api_bundle(tmp_path, "# api\n\nHealth endpoints.\n\n- [H](health-check.md)\n")
-    _write(bundle, "index.md", f"# bundle\n\n- [api](./api/) — {close}\n")
+    _write(bundle, "index.md", _in_zone(f"- [api](./api/) — {close}"))
 
     index_bundle(bundle)
 
@@ -1721,7 +1734,7 @@ def test_index_bundle_keeps_type_like_tag_of_a_subdirectory_entry(tmp_path: Path
     bundle = _api_bundle(tmp_path)
     _write(bundle, "concept.md", "---\ntype: concept\ntitle: C\ndescription: D\n---\n\n# C\n")
     line = "- [api](./api/) — Endpoints of the service  [API Endpoint]"
-    _write(bundle, "index.md", f"# bundle\n\n{line}\n")
+    _write(bundle, "index.md", _in_zone(line))
 
     index_bundle(bundle)
     index_bundle(bundle)
@@ -1747,7 +1760,7 @@ def test_index_bundle_keeps_summary_for_every_subdirectory_spelling(
     bundle = tmp_path / "bundle"
     _write(bundle, "tables/c.md", _concept("table"))
     _write(bundle, "tables/index.md", "# tables\n\n- [C](c.md)\n")
-    _write(bundle, "index.md", f"# bundle\n\n{written}\n")
+    _write(bundle, "index.md", _in_zone(written))
 
     index_bundle(bundle)
 
@@ -1770,7 +1783,7 @@ def test_index_bundle_recomputes_summary_under_other_spellings(
     bundle = tmp_path / "bundle"
     _write(bundle, "tables/c.md", _concept("table"))
     _write(bundle, "tables/index.md", "# tables\n\nAll the tables.\n\n- [C](c.md)\n")
-    _write(bundle, "index.md", f"# bundle\n\n{written}\n")
+    _write(bundle, "index.md", _in_zone(written))
 
     index_bundle(bundle)
 
@@ -1801,7 +1814,7 @@ def test_index_bundle_keeps_the_later_line_of_two_subdirectory_spellings(
     bundle = tmp_path / "bundle"
     _write(bundle, "tables/c.md", _concept("table"))
     _write(bundle, "tables/index.md", "# tables\n\n- [C](c.md)\n")
-    _write(bundle, "index.md", f"# bundle\n\n{earlier}\n{later}\n")
+    _write(bundle, "index.md", _in_zone(earlier, later))
 
     index_bundle(bundle)
 
@@ -1847,9 +1860,757 @@ def test_index_bundle_keeps_the_later_line_of_two_subdirectory_spellings(
     line="- [t](a/b/) — Text",
     descriptions={"a/b/": "Text"},
 )
-def test_parse_existing_index_subdirectory_keys(line: str, descriptions: dict[str, str]) -> None:
+def test_zone_descriptions_subdirectory_keys(line: str, descriptions: dict[str, str]) -> None:
     """Subdirectory keys are normalised and keep their trailing brackets."""
-    assert _parse_existing_index(f"{line}\n")["descriptions"] == descriptions
+    text = f"{_ZONE_START}\n{line}\n{_ZONE_END}\n"
+    assert _zone_descriptions(text, _scan_zone(text, "index.md")) == descriptions
+
+
+# ---------------------------------------------------------------------------
+# index_bundle: the marked zone
+# ---------------------------------------------------------------------------
+
+_NOTE = "<!-- Generated by okf-schema index; write your own text outside this block. -->"
+_EMPTY = "No concepts or subdirectories found."
+_ENTRY_A = "- [A](a.md) — First table.  [table]"
+_ENTRY_B = "- [B](b.md) — Second table.  [table]"
+_GENERATED_LIST = (
+    "- [A](a.md) — Old words.  [table]\n- [Gone](gone.md) — Deleted.\n- [sub](./sub/) — Sub.\n"
+)
+
+
+def _table(title: str, description: str) -> str:
+    """Return a concept of type ``table``."""
+    return f"---\ntype: table\ntitle: {title}\ndescription: {description}\n---\n\n# {title}\n"
+
+
+def _zone(*entries: str, eol: str = "\n") -> str:
+    """Return the zone that ``index`` writes for *entries*, without a final line break."""
+    lines = [_ZONE_START, _NOTE, "", *(entries or (_EMPTY,)), "", _ZONE_END]
+    return eol.join(lines)
+
+
+def _tables_bundle(tmp_path: Path) -> Path:
+    """Create a bundle with ``tables/a.md``, ``tables/b.md`` and ``sub/s.md``."""
+    bundle = tmp_path / "bundle"
+    _write(bundle, "tables/a.md", _table("A", "First table."))
+    _write(bundle, "tables/b.md", _table("B", "Second table."))
+    _write(bundle, "sub/s.md", _table("S", "Sub concept."))
+    return bundle
+
+
+def _raw(path: Path) -> bytes:
+    """Return the bytes of *path*."""
+    return path.read_bytes()
+
+
+def _put(path: Path, data: str) -> Path:
+    """Write *data* as bytes, creating parent folders, so no line break is changed."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data.encode("utf-8"))
+    return path
+
+
+def _by_path(updates: list[IndexUpdate]) -> dict[str, IndexUpdate]:
+    """Return the updates keyed by index path."""
+    return {update.path: update for update in updates}
+
+
+def _snapshot(bundle: Path) -> dict[str, bytes]:
+    """Return the bytes of every file of *bundle*."""
+    return {str(p): p.read_bytes() for p in sorted(bundle.rglob("*")) if p.is_file()}
+
+
+def _assert_stable(bundle: Path, skipped: frozenset[str] = frozenset()) -> None:
+    """Assert that a further run changes no file and reports only ``unchanged`` or ``skipped``."""
+    before = _snapshot(bundle)
+    updates = index_bundle(bundle)
+    assert _snapshot(bundle) == before
+    for update in updates:
+        assert update.action == ("skipped" if update.path in skipped else "unchanged"), update
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S6
+def test_index_bundle_keeps_the_text_of_the_two_reported_cases(tmp_path: Path) -> None:
+    """The old file is the exact start of the new one, and the zone follows."""
+    bundle = _tables_bundle(tmp_path)
+    root = "# R\n\nIntro.\n\n## Areas\n\n* [Tables](./tables/) - mine\n\n## More\n\n* [X](x.md)\n"
+    tables = "# Tables\n\nIntro.\n\n## Core\n\n* [A](./a.md) - mine\n\n## Other\n\n* [S](../sub/)\n"
+    _put(bundle / "index.md", root)
+    _put(bundle / "tables" / "index.md", tables)
+
+    index_bundle(bundle)
+
+    assert (
+        _raw(bundle / "tables" / "index.md")
+        == (tables + "\n" + _zone(_ENTRY_A, _ENTRY_B) + "\n").encode()
+    )
+    root_after = (bundle / "index.md").read_text(encoding="utf-8")
+    assert root_after.startswith(root + "\n" + _ZONE_START + "\n")
+    assert root_after.count(_ZONE_START) == 1
+    _assert_stable(bundle)
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S6
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="lf", eol_before="\n", eol_after="\n", final=True)
+@Parametrization.case(name="crlf", eol_before="\r\n", eol_after="\r\n", final=True)
+@Parametrization.case(name="mixed", eol_before="\r\n", eol_after="\n", final=True)
+@Parametrization.case(name="no_final_line_break", eol_before="\n", eol_after="\n", final=False)
+def test_index_bundle_changes_only_the_zone_and_keeps_every_byte_around_it(
+    tmp_path: Path, eol_before: str, eol_after: str, final: bool
+) -> None:
+    """Text, tables, comments, fences, blank lines, trailing spaces and line endings stay."""
+    bundle = _tables_bundle(tmp_path)
+    before_lines = [
+        "---",
+        "note: kept",
+        "---",
+        "",
+        "# Mine   ",
+        "",
+        "",
+        "Paragraph with trailing spaces.  ",
+        "",
+        "| a | b |",
+        "|---|---|",
+        "| 1 | 2 |",
+        "",
+        "<!-- a comment",
+        "over two lines -->",
+        "",
+        "```",
+        _ZONE_START,
+        "- [Fake](fake.md)",
+        _ZONE_END,
+        "```",
+        "",
+        "",
+    ]
+    before = eol_before.join(before_lines)
+    after_lines = ["", "", "## After  ", "", "Text after.", "* [Mine](https://example.com) - kept"]
+    after = eol_after.join(after_lines) + (eol_after if final else "")
+    stale = _zone("- [Gone](gone.md) — Gone.", eol=eol_before)
+    _put(bundle / "tables" / "index.md", before + stale + after)
+
+    index_bundle(bundle)
+
+    result = _raw(bundle / "tables" / "index.md")
+    assert result.startswith(before.encode())
+    assert result.endswith(after.encode())
+    middle = result[len(before.encode()) : len(result) - len(after.encode())].decode()
+    assert middle == _zone(_ENTRY_A, _ENTRY_B, eol=eol_before)
+    _assert_stable(bundle)
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S6
+def test_index_bundle_zone_follows_concepts_and_drops_hand_written_lines(tmp_path: Path) -> None:
+    """A new concept is at its place; deleted ones and hand-written lines leave the zone."""
+    bundle = _tables_bundle(tmp_path)
+    index_bundle(bundle)
+    path = bundle / "tables" / "index.md"
+    text = path.read_text(encoding="utf-8")
+    text = text.replace(_ZONE_END, "- [Mine](mine.md) — By hand.\n" + _ZONE_END)
+    _put(path, text + "\nSee [B](b.md) and [A](a.md).\n")
+    _write(bundle, "tables/aa.md", _table("AA", "Between."))
+    (bundle / "tables" / "b.md").unlink()
+
+    index_bundle(bundle)
+
+    lines = _lines(path)
+    assert lines.index(_ENTRY_A) + 1 == lines.index("- [AA](aa.md) — Between.  [table]")
+    assert not any(line.startswith("- [Mine]") for line in lines)
+    assert not any(line.startswith("- [B]") for line in lines)
+    assert "See [B](b.md) and [A](a.md)." in lines
+    _assert_stable(bundle)
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S6
+def test_index_bundle_concept_linked_outside_the_zone_stays_in_it(tmp_path: Path) -> None:
+    """A concept that the author links in a section of their own is still listed."""
+    bundle = _tables_bundle(tmp_path)
+    _put(bundle / "tables" / "index.md", "# Tables\n\n## Mine\n\n* [A](a.md) - mine\n")
+
+    index_bundle(bundle)
+
+    content = (bundle / "tables" / "index.md").read_text(encoding="utf-8")
+    assert content.count("(a.md)") == 2
+    assert _ENTRY_A in content
+    assert "* [A](a.md) - mine" in content
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S6
+def test_index_bundle_last_concept_deleted_leaves_the_sentence(tmp_path: Path) -> None:
+    """The line of the last deleted concept leaves the zone of a folder with nothing left."""
+    bundle = _tables_bundle(tmp_path)
+    index_bundle(bundle)
+    (bundle / "tables" / "a.md").unlink()
+    (bundle / "tables" / "b.md").unlink()
+
+    updates = _by_path(index_bundle(bundle))
+
+    assert updates["tables/index.md"].action == "updated"
+    content = (bundle / "tables" / "index.md").read_text(encoding="utf-8")
+    assert content.endswith(_zone() + "\n")
+    assert "[A](a.md)" not in content
+    _assert_stable(bundle)
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S6
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="no_comment_at_all", old="# Tables\n\nMine.\n")
+@Parametrization.case(name="hand_made_list", old="# Tables\n\n* [A](a.md) - mine\n")
+def test_index_bundle_leaves_alone_the_index_of_a_folder_with_nothing_to_list(
+    tmp_path: Path, old: str
+) -> None:
+    """A folder with nothing to list and no zone nor generated list is not touched."""
+    bundle = _tables_bundle(tmp_path)
+    (bundle / "tables" / "a.md").unlink()
+    (bundle / "tables" / "b.md").unlink()
+    _put(bundle / "tables" / "index.md", old)
+
+    updates = _by_path(index_bundle(bundle))
+
+    assert "tables/index.md" not in updates
+    assert _raw(bundle / "tables" / "index.md") == old.encode()
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S6
+def test_index_bundle_replaces_the_generated_list_of_a_folder_with_nothing_left(
+    tmp_path: Path,
+) -> None:
+    """The generated list of an emptied folder becomes a zone with the sentence."""
+    bundle = _tables_bundle(tmp_path)
+    (bundle / "tables" / "a.md").unlink()
+    (bundle / "tables" / "b.md").unlink()
+    _put(bundle / "tables" / "index.md", "# tables\n\n" + _ENTRY_A + "\n")
+
+    index_bundle(bundle)
+
+    assert _raw(bundle / "tables" / "index.md") == ("# tables\n\n" + _zone() + "\n").encode()
+    _assert_stable(bundle)
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S6
+def test_index_bundle_creates_a_missing_index_with_title_and_zone(tmp_path: Path) -> None:
+    """A missing index gets the folder name as title, then the zone."""
+    bundle = _tables_bundle(tmp_path)
+
+    updates = _by_path(index_bundle(bundle))
+
+    assert updates["tables/index.md"].action == "created"
+    assert (
+        _raw(bundle / "tables" / "index.md")
+        == ("# tables\n\n" + _zone(_ENTRY_A, _ENTRY_B) + "\n").encode()
+    )
+    _assert_stable(bundle)
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S6
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="empty_file", old="", head="")
+@Parametrization.case(name="only_blank_lines", old="\n\n", head="")
+@Parametrization.case(
+    name="frontmatter_as_init_writes_it",
+    old='---\nokf_version: "0.3"\n---\n\n',
+    head='---\nokf_version: "0.3"\n---\n\n',
+)
+@Parametrization.case(
+    name="frontmatter_only", old="---\nnote: x\n---\n", head="---\nnote: x\n---\n\n"
+)
+def test_index_bundle_empty_body_gets_title_and_zone_below_the_frontmatter(
+    tmp_path: Path, old: str, head: str
+) -> None:
+    """An empty body is written like a missing file, below the unchanged frontmatter."""
+    bundle = _tables_bundle(tmp_path)
+    _put(bundle / "tables" / "index.md", old)
+
+    index_bundle(bundle)
+
+    assert (
+        _raw(bundle / "tables" / "index.md")
+        == (head + "# tables\n\n" + _zone(_ENTRY_A, _ENTRY_B) + "\n").encode()
+    )
+    _assert_stable(bundle)
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S6
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="title_only", old="# knowledge\n", gap="\n")
+@Parametrization.case(name="title_only_without_final_break", old="# knowledge", gap="\n\n")
+@Parametrization.case(name="text_without_final_break", old="# T\n\nMine.\n\nMore.", gap="\n\n")
+@Parametrization.case(name="ends_with_a_blank_line", old="# T\n\nMine.\n\n", gap="")
+def test_index_bundle_adds_the_zone_at_the_end_of_any_other_body(
+    tmp_path: Path, old: str, gap: str
+) -> None:
+    """The text stays; the zone follows after one blank line."""
+    bundle = _tables_bundle(tmp_path)
+    _put(bundle / "tables" / "index.md", old)
+
+    index_bundle(bundle)
+
+    assert (
+        _raw(bundle / "tables" / "index.md")
+        == (old + gap + _zone(_ENTRY_A, _ENTRY_B) + "\n").encode()
+    )
+    _assert_stable(bundle)
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S6
+def test_index_bundle_moves_the_zone_where_the_author_put_it(tmp_path: Path) -> None:
+    """The zone is updated where it stands; deleting it adds one at the end again."""
+    bundle = _tables_bundle(tmp_path)
+    path = bundle / "tables" / "index.md"
+    _put(path, f"# T\n\n## Mine\n\n{_zone('- [Old](old.md)')}\n\n## Footer\n\nEnd.\n")
+
+    index_bundle(bundle)
+
+    expected = f"# T\n\n## Mine\n\n{_zone(_ENTRY_A, _ENTRY_B)}\n\n## Footer\n\nEnd.\n"
+    assert _raw(path) == expected.encode()
+
+    _put(path, "# T\n\n## Footer\n\nEnd.\n")
+    index_bundle(bundle)
+
+    assert _raw(path) == f"# T\n\n## Footer\n\nEnd.\n\n{_zone(_ENTRY_A, _ENTRY_B)}\n".encode()
+    _assert_stable(bundle)
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S6
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="title_and_list", before="# tables\n\n")
+@Parametrization.case(name="one_paragraph", before="# tables\n\nIntro.\n\n")
+@Parametrization.case(name="several_paragraphs", before="# tables\n\nOne.\nStill one.\n\nTwo.\n\n")
+@Parametrization.case(
+    name="frontmatter_and_title", before='---\nokf_version: "0.3"\n---\n\n# tables\n\nIntro.\n\n'
+)
+def test_index_bundle_zone_takes_the_place_of_a_generated_list(tmp_path: Path, before: str) -> None:
+    """The bytes before a generated list stay, and the zone replaces the list."""
+    bundle = _tables_bundle(tmp_path)
+    _put(bundle / "tables" / "index.md", before + _GENERATED_LIST)
+
+    index_bundle(bundle)
+
+    assert (
+        _raw(bundle / "tables" / "index.md") == (before + _zone(_ENTRY_A, _ENTRY_B) + "\n").encode()
+    )
+    _assert_stable(bundle)
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S6
+def test_index_bundle_zone_replaces_the_generated_root_index(tmp_path: Path) -> None:
+    """The root index that an earlier version wrote gives its list to the zone."""
+    bundle = _tables_bundle(tmp_path)
+    _put(
+        bundle / "index.md",
+        f"# {bundle.name}\n\n- [sub](./sub/) — Sub.\n- [tables](./tables/) — T.\n",
+    )
+
+    index_bundle(bundle)
+
+    content = (bundle / "index.md").read_text(encoding="utf-8")
+    assert content.startswith(f"# {bundle.name}\n\n{_ZONE_START}\n")
+    assert content.count("- [") == 2
+    _assert_stable(bundle)
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S6
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="item_in_another_form", old="# tables\n\n* [A](a.md) - mine\n")
+@Parametrization.case(name="item_over_two_lines", old="# tables\n\n- [A](a.md) — First\n  table.\n")
+@Parametrization.case(name="item_without_link", old="# tables\n\n- [A](a.md) — First.\n- Nothing\n")
+@Parametrization.case(
+    name="heading_after_the_title", old="# tables\n\n## Core\n\n" + _GENERATED_LIST
+)
+@Parametrization.case(
+    name="paragraph_after_the_list", old="# tables\n\n" + _GENERATED_LIST + "\nAfter.\n"
+)
+@Parametrization.case(name="second_list", old="# tables\n\n" + _GENERATED_LIST + "\n- [X](x.md)\n")
+@Parametrization.case(name="no_title", old="Intro.\n\n" + _GENERATED_LIST)
+@Parametrization.case(
+    name="list_in_the_introduction", old="# tables\n\n- [X](x.md)\n\nText.\n\n" + _GENERATED_LIST
+)
+def test_index_bundle_keeps_the_text_when_the_list_is_not_generated(
+    tmp_path: Path, old: str
+) -> None:
+    """One thing changed in a generated index: all the text stays, the zone follows."""
+    bundle = _tables_bundle(tmp_path)
+    _put(bundle / "tables" / "index.md", old)
+
+    index_bundle(bundle)
+
+    assert (
+        _raw(bundle / "tables" / "index.md")
+        == (old + "\n" + _zone(_ENTRY_A, _ENTRY_B) + "\n").encode()
+    )
+    _assert_stable(bundle)
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S6
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="without_frontmatter", head="")
+@Parametrization.case(name="with_frontmatter", head='---\nokf_version: "0.3"\n---\n\n')
+def test_index_bundle_zone_replaces_the_sentence_of_an_empty_root_index(
+    tmp_path: Path, head: str
+) -> None:
+    """The sentence of an empty root index is not kept; the bytes before it are."""
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    _put(bundle / "index.md", f"{head}# bundle\n\n{_EMPTY}\n")
+    _write(bundle, "a.md", _table("A", "First table."))
+
+    index_bundle(bundle)
+
+    assert _raw(bundle / "index.md") == f"{head}# bundle\n\n{_zone(_ENTRY_A)}\n".encode()
+    assert _EMPTY not in (bundle / "index.md").read_text(encoding="utf-8")
+    _assert_stable(bundle)
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S6
+def test_index_bundle_empty_root_index_keeps_the_sentence_in_its_zone(tmp_path: Path) -> None:
+    """With nothing to list, the zone holds the sentence and a second run changes nothing."""
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    _put(bundle / "index.md", f"# bundle\n\n{_EMPTY}\n")
+
+    index_bundle(bundle)
+
+    assert _raw(bundle / "index.md") == f"# bundle\n\n{_zone()}\n".encode()
+    _assert_stable(bundle)
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S6
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="paragraph_after_it", old=f"# bundle\n\n{_EMPTY}\n\nMine.\n")
+@Parametrization.case(name="text_in_its_paragraph", old=f"# bundle\n\n{_EMPTY} More.\n")
+def test_index_bundle_keeps_the_text_around_the_sentence_of_the_root(
+    tmp_path: Path, old: str
+) -> None:
+    """With other text, the root body is the author's and the zone follows."""
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    _write(bundle, "a.md", _table("A", "First table."))
+    _put(bundle / "index.md", old)
+
+    index_bundle(bundle)
+
+    assert _raw(bundle / "index.md") == (old + "\n" + _zone(_ENTRY_A) + "\n").encode()
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S6
+def test_index_bundle_sentence_in_a_subfolder_is_the_authors_text(tmp_path: Path) -> None:
+    """Earlier versions never wrote the sentence in a subfolder: it stays."""
+    bundle = _tables_bundle(tmp_path)
+    old = f"# tables\n\n{_EMPTY}\n"
+    _put(bundle / "tables" / "index.md", old)
+
+    index_bundle(bundle)
+
+    assert (
+        _raw(bundle / "tables" / "index.md")
+        == (old + "\n" + _zone(_ENTRY_A, _ENTRY_B) + "\n").encode()
+    )
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S6
+def test_index_bundle_new_index_takes_the_schema_and_then_keeps_its_own(tmp_path: Path) -> None:
+    """The schema title and description serve a new index; later changes reach only the parent."""
+    bundle = _tables_bundle(tmp_path)
+    schema = bundle / "_schema" / "table.schema.json"
+    first = '{"title": "Tables", "description": "All the tables.", "x-okf-summary": "Summary one."}'
+    _put(schema, first)
+
+    index_bundle(bundle)
+
+    path = bundle / "tables" / "index.md"
+    head = "# Tables\n\nAll the tables.\n\n" + _ZONE_START
+    assert path.read_text(encoding="utf-8").startswith(head)
+    assert "- [tables](./tables/) — Summary one." in _lines(bundle / "index.md")
+    before = _raw(path)
+
+    _put(
+        schema, '{"title": "Other", "description": "Other words.", "x-okf-summary": "Summary two."}'
+    )
+    index_bundle(bundle)
+
+    assert _raw(path) == before
+    assert "- [tables](./tables/) — Summary two." in _lines(bundle / "index.md")
+    _assert_stable(bundle)
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S6
+def test_index_bundle_parent_takes_the_introduction_of_an_empty_zone(tmp_path: Path) -> None:
+    """The sentence of an empty zone is never the summary of its folder."""
+    bundle = tmp_path / "bundle"
+    _write(bundle, "api/health.md", _concept("API Endpoint"))
+    _put(bundle / "api" / "index.md", f"# api\n\nHealth endpoints.\n\n{_zone()}\n")
+
+    index_bundle(bundle)
+
+    assert "- [api](./api/) — Health endpoints." in _lines(bundle / "index.md")
+    assert _EMPTY not in (bundle / "index.md").read_text(encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------
+# index_bundle: warnings
+# ---------------------------------------------------------------------------
+
+
+def _warning_bundle(tmp_path: Path, entry: str) -> tuple[Path, str]:
+    """Create ``tables/index.md`` holding *entry* outside a zone; return the bundle and the text."""
+    bundle = _tables_bundle(tmp_path)
+    _write(bundle, "docs/README.md", "Not a concept.\n")
+    _write(bundle, "empty/notes/README.md", "Not a concept.\n")
+    _write(bundle, "tables/my file.md", "Not a concept.\n")
+    text = f"# Tables\n\n{entry}\n"
+    _put(bundle / "tables" / "index.md", text)
+    return bundle, text
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S6
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="missing_file", entry="* [Gone](gone.md) - x", target="gone.md")
+@Parametrization.case(name="missing_folder", entry="* [Gone](nowhere/) - x", target="nowhere/")
+@Parametrization.case(
+    name="folder_without_concept", entry="* [Gone](../empty/) - x", target="../empty/"
+)
+@Parametrization.case(
+    name="missing_with_anchor", entry="* [Gone](gone.md#part)", target="gone.md#part"
+)
+@Parametrization.case(name="concept_in_the_folder", entry="* [A](./a.md) - x", target=None)
+@Parametrization.case(name="concept_elsewhere", entry="* [S](../sub/s.md) - x", target=None)
+@Parametrization.case(name="folder_with_a_concept", entry="* [Sub](../sub/) - x", target=None)
+@Parametrization.case(name="folder_with_a_deep_concept", entry="* [Up](../) - x", target=None)
+@Parametrization.case(name="web_page", entry="* [W](https://example.com/x) - x", target=None)
+@Parametrization.case(name="mail_address", entry="* [M](mailto:a@example.com)", target=None)
+@Parametrization.case(name="anchor_of_the_page", entry="* [Top](#top)", target=None)
+@Parametrization.case(
+    name="file_that_is_not_a_concept", entry="* [R](../docs/README.md)", target=None
+)
+@Parametrization.case(name="index_file", entry="* [I](../sub/index.md)", target=None)
+@Parametrization.case(name="encoded_name", entry="* [E](my%20file.md)", target=None)
+@Parametrization.case(name="anchor_ignored", entry="* [A](a.md#part)", target=None)
+@Parametrization.case(name="link_in_a_paragraph", entry="See [Gone](gone.md).", target=None)
+@Parametrization.case(
+    name="entry_in_a_fenced_block", entry="```\n* [Gone](gone.md)\n```", target=None
+)
+@Parametrization.case(name="entry_in_a_comment", entry="<!--\n* [Gone](gone.md)\n-->", target=None)
+def test_index_bundle_warns_for_an_entry_that_reaches_no_concept(
+    tmp_path: Path, entry: str, target: str | None
+) -> None:
+    """One case per row of the table: the line stays, the message is in the update, at every run."""
+    bundle, text = _warning_bundle(tmp_path, entry)
+
+    first = _by_path(index_bundle(bundle))["tables/index.md"]
+    second = _by_path(index_bundle(bundle))["tables/index.md"]
+
+    assert (bundle / "tables" / "index.md").read_text(encoding="utf-8").startswith(text)
+    assert second.action == "unchanged"
+    expected = []
+    if target is not None:
+        text_of_link = entry.split("[")[1].split("]")[0]
+        expected = [
+            f"tables/index.md: entry '{text_of_link}' links '{target}', "
+            "which reaches no concept; kept as written"
+        ]
+    assert first.warnings == expected
+    assert second.warnings == expected
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S6
+def test_index_bundle_reads_only_the_first_link_of_an_entry(tmp_path: Path) -> None:
+    """For an item with several links, only the first one is looked at."""
+    bundle, _text = _warning_bundle(tmp_path, "* [A](a.md) and [Gone](gone.md)")
+
+    assert _by_path(index_bundle(bundle))["tables/index.md"].warnings == []
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S6
+def test_index_bundle_warns_for_the_entry_of_a_deleted_concept(tmp_path: Path) -> None:
+    """The example of the specification: the line leaves the zone, the hand-made entry stays."""
+    bundle = _tables_bundle(tmp_path)
+    _put(bundle / "tables" / "index.md", "# Tables\n\n* [A](./a.md) - mine\n")
+    index_bundle(bundle)
+    (bundle / "tables" / "a.md").unlink()
+
+    update = _by_path(index_bundle(bundle))["tables/index.md"]
+
+    content = (bundle / "tables" / "index.md").read_text(encoding="utf-8")
+    assert "* [A](./a.md) - mine" in content
+    assert _ENTRY_A not in content
+    assert update.warnings == [
+        "tables/index.md: entry 'A' links './a.md', which reaches no concept; kept as written"
+    ]
+
+
+# ---------------------------------------------------------------------------
+# index_bundle: comments that do not form one zone
+# ---------------------------------------------------------------------------
+
+_END_WARNING = (
+    "{p}: skipped: '<!-- okf:index:start -->' has no end comment; "
+    "add '<!-- okf:index:end -->' or remove the start"
+)
+_START_WARNING = (
+    "{p}: skipped: '<!-- okf:index:end -->' has no start comment; "
+    "add '<!-- okf:index:start -->' or remove the end"
+)
+_ORDER_WARNING = "{p}: skipped: the okf:index end comment comes before the start; put them in order"
+_FENCE_WARNING = "{p}: skipped: a fenced code block is never closed; close it"
+_MANY_WARNING = "{p}: skipped: more than one okf:index start or end comment; keep one of each"
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S6
+@Parametrization.autodetect_parameters()
+@Parametrization.case(
+    name="only_the_start", old=f"# T\n\n{_ZONE_START}\n- [x](x.md)\n", warning=_END_WARNING
+)
+@Parametrization.case(
+    name="only_the_end", old=f"# T\n\n- [x](x.md)\n{_ZONE_END}\n", warning=_START_WARNING
+)
+@Parametrization.case(
+    name="end_before_start", old=f"# T\n\n{_ZONE_END}\n{_ZONE_START}\n", warning=_ORDER_WARNING
+)
+@Parametrization.case(
+    name="start_twice",
+    old=f"# T\n\n{_ZONE_START}\n{_ZONE_START}\n{_ZONE_END}\n",
+    warning=_MANY_WARNING,
+)
+@Parametrization.case(
+    name="end_twice", old=f"# T\n\n{_ZONE_START}\n{_ZONE_END}\n{_ZONE_END}\n", warning=_MANY_WARNING
+)
+@Parametrization.case(
+    name="two_zones", old=f"# T\n\n{_zone()}\n\n{_zone()}\n", warning=_MANY_WARNING
+)
+@Parametrization.case(
+    name="unclosed_block_and_no_comment", old="# T\n\n```\ncode\n", warning=_FENCE_WARNING
+)
+@Parametrization.case(name="unclosed_tilde_block", old="# T\n\n~~~\ncode\n", warning=_FENCE_WARNING)
+@Parametrization.case(
+    name="unclosed_block_hides_the_whole_zone",
+    old=f"# T\n\n```\n{_zone()}\n",
+    warning=_FENCE_WARNING,
+)
+@Parametrization.case(
+    name="unclosed_block_hides_the_end",
+    old=f"# T\n\n{_ZONE_START}\n```\ncode\n{_ZONE_END}\n",
+    warning=_FENCE_WARNING,
+)
+@Parametrization.case(
+    name="unclosed_block_hides_the_start",
+    old=f"# T\n\n```\n{_ZONE_START}\ncode\n",
+    warning=_FENCE_WARNING,
+)
+@Parametrization.case(
+    name="repeated_comment_wins_over_the_block",
+    old=f"# T\n\n{_ZONE_START}\n{_ZONE_START}\n```\n",
+    warning=_MANY_WARNING,
+)
+def test_index_bundle_skips_an_index_whose_comments_do_not_form_one_zone(
+    tmp_path: Path, old: str, warning: str
+) -> None:
+    """The file is identical byte for byte, skipped and reported; the others are updated."""
+    bundle = _tables_bundle(tmp_path)
+    _put(bundle / "tables" / "index.md", old)
+
+    updates = _by_path(index_bundle(bundle))
+
+    assert _raw(bundle / "tables" / "index.md") == old.encode()
+    assert updates["tables/index.md"].action == "skipped"
+    assert updates["tables/index.md"].warnings == [warning.format(p="tables/index.md")]
+    assert updates["index.md"].action == "created"
+    assert updates["sub/index.md"].action == "created"
+    _assert_stable(bundle, skipped=frozenset({"tables/index.md"}))
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S6
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="start_only", old=f"# T\n\n{_ZONE_START}\n", skipped=True)
+@Parametrization.case(
+    name="hidden_end", old=f"# T\n\n{_ZONE_START}\n```\n{_ZONE_END}\n", skipped=True
+)
+@Parametrization.case(name="hidden_comment_only", old=f"# T\n\n```\n{_ZONE_START}\n", skipped=True)
+@Parametrization.case(name="no_comment_even_in_the_block", old="# T\n\n```\ncode\n", skipped=False)
+def test_index_bundle_comments_in_a_folder_with_nothing_left_to_list(
+    tmp_path: Path, old: str, skipped: bool
+) -> None:
+    """A folder with nothing to list is skipped for its comments, or left alone without any."""
+    bundle = _tables_bundle(tmp_path)
+    (bundle / "tables" / "a.md").unlink()
+    (bundle / "tables" / "b.md").unlink()
+    _put(bundle / "tables" / "index.md", old)
+
+    updates = _by_path(index_bundle(bundle))
+
+    assert _raw(bundle / "tables" / "index.md") == old.encode()
+    if skipped:
+        assert updates["tables/index.md"].action == "skipped"
+        assert len(updates["tables/index.md"].warnings) == 1
+    else:
+        assert "tables/index.md" not in updates
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S6
+def test_index_bundle_updates_the_zone_when_an_unclosed_block_follows_it(tmp_path: Path) -> None:
+    """An unclosed block after a complete zone hides nothing that index needs."""
+    bundle = _tables_bundle(tmp_path)
+    tail = "\n## Example\n\n```\nnever closed\n"
+    _put(bundle / "tables" / "index.md", f"# T\n\n{_zone('- [Old](old.md)')}\n{tail}")
+
+    update = _by_path(index_bundle(bundle))["tables/index.md"]
+
+    assert update.action == "updated"
+    expected = f"# T\n\n{_zone(_ENTRY_A, _ENTRY_B)}\n{tail}"
+    assert _raw(bundle / "tables" / "index.md") == expected.encode()
+    _assert_stable(bundle)
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S6
+def test_index_bundle_comments_in_an_example_block_are_not_a_zone(tmp_path: Path) -> None:
+    """Comments shown in a fenced block, or with other text on their line, do not count."""
+    bundle = _tables_bundle(tmp_path)
+    old = f"# T\n\n```\n{_zone()}\n```\n\nSee {_ZONE_START} and {_ZONE_END} inline.\n"
+    _put(bundle / "tables" / "index.md", old)
+
+    index_bundle(bundle)
+
+    assert (
+        _raw(bundle / "tables" / "index.md")
+        == (old + "\n" + _zone(_ENTRY_A, _ENTRY_B) + "\n").encode()
+    )
+    _assert_stable(bundle)
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S6
+def test_index_bundle_keeps_the_frontmatter_of_a_subfolder_index(tmp_path: Path) -> None:
+    """Frontmatter outside the root is text outside the zone."""
+    bundle = _tables_bundle(tmp_path)
+    old = "---\nnote: kept\n---\n\n# Tables\n\nText.\n"
+    _put(bundle / "tables" / "index.md", old)
+
+    index_bundle(bundle)
+
+    assert _raw(bundle / "tables" / "index.md").startswith(old.encode())
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S6
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="ai_llm", example="ai-llm-knowledge-base")
+@Parametrization.case(name="okfkb_hw", example="okfkb-hw-knowledge-base")
+def test_shipped_examples_hold_one_zone_each_and_are_stable(tmp_path: Path, example: str) -> None:
+    """The indexes of the shipped examples hold one zone and no list outside it."""
+    bundle = tmp_path / "bundle"
+    shutil.copytree(Path(__file__).parent.parent / "examples" / example, bundle)
+
+    updates = index_bundle(bundle)
+
+    assert {update.action for update in updates} == {"unchanged"}
+    for path in bundle.rglob("index.md"):
+        text = path.read_text(encoding="utf-8")
+        before, _start, rest = text.partition(_ZONE_START)
+        _zone_body, _end, after = rest.partition(_ZONE_END)
+        assert text.count(_ZONE_START) == text.count(_ZONE_END) == 1, path
+        outside = (before + after).splitlines()
+        assert not any(line.startswith(("- ", "* ")) for line in outside), path
 
 
 # ---------------------------------------------------------------------------
@@ -1869,8 +2630,6 @@ def test_search_bundle_finds_by_title_substring() -> None:
 
 def test_search_bundle_finds_by_tag_substring(tmp_path: Path) -> None:
     """Finds concepts by tag substring."""
-    import shutil
-
     bundle = tmp_path / "bundle"
     shutil.copytree(VALID_BUNDLE, bundle)
     # Add a concept with tags

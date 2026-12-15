@@ -356,7 +356,9 @@ In both cases the type stays without schema. See the
 
 `okf-schema index` reads two optional top-level fields to produce richer
 `index.md` files. These fields are **JSONSchema extensions** — they do not
-affect validation, only the generated documentation.
+affect validation, only the generated documentation. The title and description
+serve a **new** `index.md` only: once the file exists, `index` keeps its text and
+rewrites only its marked zone. The `x-okf-summary` shows in the parent zone.
 
 | Field | Type | Purpose |
 |-------|------|---------|

@@ -165,7 +165,10 @@ runs with `-`, and truncating at 60 characters. `generated.at` uses the current 
 
 ## `okfkb update`
 
-Regenerate all `index.md` files and lint frontmatter in a knowledge base.
+Update the marked zone of every `index.md` and lint frontmatter in a knowledge
+base; text you wrote outside the zone is never changed. Warnings about entries
+that reach no concept, and indexes skipped for broken zone comments, are printed
+on stderr as `Warning: <path>: ...` (see `okf-schema index`).
 This is equivalent to running `okf-schema index` followed by `okf-schema lint`
 — the recommended workflow after editing concepts. It then prints every error and
 every warning it did not fix (the findings of `okfkb validate` without

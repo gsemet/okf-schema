@@ -191,7 +191,7 @@ Create and manage complete OKF bundles with folder structure, schemas, index fil
 # Initialize a new OKF bundle
 okf-schema init my-bundle
 
-# Update index.md files for all directories
+# Update the marked zone of the index.md files, leaving your own text alone
 okf-schema index --path my-bundle/bundle
 
 # Lint frontmatter (inline block-style lists, auto-update links/backlinks, print what remains)
@@ -316,7 +316,7 @@ okf-schema validate-md \
 Before packaging or distributing a bundle, run these three commands in order and fix all warnings:
 
 ```bash
-okf-schema index --path my-bundle/bundle    # regenerate index.md files
+okf-schema index --path my-bundle/bundle    # update the zone of index.md files
 okf-schema lint --path my-bundle/bundle     # inline block lists, update links/backlinks, print remaining findings
 okf-schema validate --path my-bundle/bundle --strict # check structure, schema, and links; fail on warnings
 ```
@@ -414,8 +414,10 @@ description: "Schema for AI/LLM concepts ..."
 Running `okf-schema index` turns this into:
 
 - A root `index.md` entry: `[concepts](./concepts/) — AI/LLM concepts such as...`
-- A subdirectory `index.md` with `# Concept` as the heading and the description as
-  the first paragraph.
+- A new subdirectory `index.md` with `# Concept` as the heading and the description as
+  the first paragraph. An existing `index.md` keeps its text: only the zone between
+  `<!-- okf:index:start -->` and `<!-- okf:index:end -->` is rewritten, and
+  `index` warns about entries outside it that reach no concept.
 
 ### Concept file example (`concepts/rag.md`)
 
@@ -476,7 +478,7 @@ The `okfkb` binary is a standalone alias for `okf-schema kb` — both are equiva
 | `okfkb init [PATH]` | Scaffold KB layout with 9 content dirs, 10 schemas, `index.md`, `log.md` |
 | `okfkb install-skills [PATH]` | Deploy bundled skills and guideline into a project; patch `AGENTS.md` |
 | `okfkb new-finding [PATH] --title TEXT` | Create a timestamped, schema-valid empirical Finding |
-| `okfkb update [PATH]` | Regenerate indexes and lint frontmatter (index + lint in one step) |
+| `okfkb update [PATH]` | Update index zones and lint frontmatter (index + lint in one step) |
 | `okfkb validate [PATH]` | Validate bundle with strict mode (warnings as errors), except `W19` (a `.md` file that is not a concept, such as an annex), which is printed without failing |
 | `okfkb search TEXT` | Ranked case-insensitive substring search across the KB (optionally scoped `--tier`) |
 | `okfkb get ID` | Exact fetch of a single node by id or path |

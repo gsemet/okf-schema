@@ -48,6 +48,16 @@ After KB mutations:
 Routine formatting, indexing, and no-op gardening runs do not deserve semantic
 log entries.
 
+`okfkb update` rewrites only the zone of each `index.md`, between
+`<!-- okf:index:start -->` and `<!-- okf:index:end -->`. Write your own text
+outside it; a line added inside is dropped at the next run. Read the
+`Warning:` lines on stderr and act on each:
+
+- an entry that reaches no concept: fix the entry's link or remove the entry;
+- broken zone comments: repair the comments, one start then one end, in that
+  order, each alone on its line (the index is skipped until then);
+- an unclosed fenced code block: close it, since it hides the zone.
+
 ## Validation discovery
 
 Never assume every KB uses the same `just`, `make`, or shell targets. Read the

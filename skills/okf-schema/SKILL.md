@@ -146,7 +146,7 @@ okf-schema validate --path my-bundle --strict
 | `list --path <bundle>` | List all concepts in a bundle |
 | `show --path <bundle> <concept>` | Print a concept file exactly as stored (not reformatted, not validated, no trust line); `.md` is optional; names start from the bundle root (a leading `/` is allowed); paths and symlinks leaving the bundle are refused (exit 2) |
 | `trust --path <bundle> <concept>` | Print `trust: <tier>` (`unverified`, `machine-confirmed`, `human-reviewed`, from `verified`) and `stale: true` once `stale_after` is reached; exit 0 for every tier; a file that is not valid UTF-8 is refused (exit 2); writes nothing |
-| `index --path <bundle>` | Regenerate all `index.md` files. Uses schema `title` and `x-okf-summary` for richer headings and descriptions when a directory contains a single concept type. Otherwise a subdirectory summary already written is kept, whatever the spelling of its link (`tables/`, `./tables/`, `./tables`); a missing or generic one comes from the whole introduction before the first list of the subdirectory `index.md` (links rewritten, cut at 120 characters; never a list entry or heading), else a generic sentence. Summaries damaged by copied links that only work from the subdirectory are repaired |
+| `index --path <bundle>` | Maintain one zone (between `<!-- okf:index:start -->` and `<!-- okf:index:end -->`, each alone on its line) in each `index.md`; everything outside it is never changed, so write your own text outside the zone, never inside it, and a new zone goes at the end of a file that has none. Warns on stderr (also with `--quiet`) about outside list entries that reach no concept, and skips (file untouched) an index whose comments are unpaired, repeated, reversed or hidden by an unclosed fence. Uses schema `title` and `x-okf-summary` for richer headings and descriptions when a directory contains a single concept type. Otherwise a subdirectory summary already written is kept, whatever the spelling of its link (`tables/`, `./tables/`, `./tables`); a missing or generic one comes from the whole introduction before the first list of the subdirectory `index.md` (links rewritten, cut at 120 characters; never a list entry or heading), else a generic sentence. Summaries damaged by copied links that only work from the subdirectory are repaired |
 | `stats --path <bundle>` | Show bundle statistics. Broken links are counted in concept bodies as W2 counts them (`#...` anchors ignored, paths percent-decoded) |
 | `backlinks --path <bundle> <target>...` | List concepts that link to the given target(s) |
 
@@ -404,10 +404,12 @@ Tell the user which file to fill or fix; do not invent its content (see Guardrai
 ### Shipping a bundle
 Run these three commands in order and fix all warnings before packaging:
 ```bash
-okf-schema index --path <bundle>    # regenerate all index.md files
+okf-schema index --path <bundle>    # update the zone of each index.md
 okf-schema lint --path <bundle>     # convert block lists to inline for compact frontmatter
 okf-schema validate --path <bundle> --strict # check structure, schema, and links; fail on warnings
 ```
+`index` rewrites only the zone between `<!-- okf:index:start -->` and `<!-- okf:index:end -->`, and prints `Warning:` lines on stderr: for an entry that reaches no concept, fix or remove the entry; for broken zone comments, repair them (one start, one end, in order); for an unclosed fenced code block, close it.
+
 Only zip or distribute the bundle once `validate --strict` reports zero errors **and** zero warnings.
 
 ### Iterative authoring

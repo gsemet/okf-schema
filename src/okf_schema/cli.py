@@ -948,7 +948,15 @@ def trust(
 )
 @click.pass_context
 def index(ctx: click.Context, bundle_path: str) -> None:
-    """Regenerate all index.md files in an OKF bundle.
+    """Maintain the marked zone of every index.md in an OKF bundle.
+
+    The command rewrites only what lies between the comments
+    '<!-- okf:index:start -->' and '<!-- okf:index:end -->'; text outside them is
+    never changed. An index without the comments gets the zone at the end
+    (in place of a list that an earlier version generated). An index whose
+    comments do not form one zone is skipped. Warnings go to standard error,
+    also with --quiet: a skipped index, and a list entry outside the zone whose
+    link reaches no concept.
 
     Args:
         ctx:
@@ -965,6 +973,10 @@ def index(ctx: click.Context, bundle_path: str) -> None:
     except (FileNotFoundError, NotADirectoryError) as exc:  # pragma: no cover
         click.echo(f"Error: {exc}", err=True)
         ctx.exit(2)
+
+    for update in updates:
+        for warning in update.warnings:
+            click.echo(f"Warning: {warning}", err=True)
 
     updated = sum(1 for u in updates if u.action == "updated")
     created = sum(1 for u in updates if u.action == "created")

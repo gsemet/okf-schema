@@ -374,6 +374,25 @@ def test_kb_update_kb_update_on_valid_bundle(tmp_path: Path) -> None:
     assert "unchanged" in result.output
 
 
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S6
+def test_kb_update_prints_index_warnings_on_stderr(tmp_path: Path) -> None:
+    """kb update reports a link that reaches no concept and a skipped index."""
+    runner = CliRunner()
+    target = tmp_path / "kb"
+    runner.invoke(kb, ["init", str(target)])
+    (target / "index.md").write_bytes(b"# kb\n\n* [Gone](gone.md) - mine\n")
+    broken = b"# concepts\n\n<!-- okf:index:end -->\n"
+    (target / "concepts" / "index.md").write_bytes(broken)
+
+    result = runner.invoke(kb, ["update", str(target)])
+
+    assert result.exit_code == 0, result.output
+    assert "Warning: index.md: entry 'Gone' links 'gone.md'" in result.stderr
+    assert "Warning: concepts/index.md: skipped:" in result.stderr
+    assert (target / "concepts" / "index.md").read_bytes() == broken
+    assert "Index:" in result.stdout
+
+
 def test_kb_update_kb_update_check_no_changes(tmp_path: Path) -> None:
     """kb update --check exits 0 when no files would change."""
     runner = CliRunner()

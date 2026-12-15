@@ -214,10 +214,23 @@ class ConceptDetail:
 
 @dataclass
 class IndexUpdate:
-    """Record of an index.md update operation."""
+    """Record of an index.md update operation.
+
+    Attributes:
+        path:
+            Path of the index, relative to the bundle root.
+        action:
+            ``created``, ``updated``, ``unchanged`` or ``skipped``.
+        warnings:
+            Messages about the index, without the ``Warning:`` prefix, each
+            starting with the path of the index. Empty by default.
+
+            .. versionadded:: 0.20.0
+    """
 
     path: str
     action: str
+    warnings: list[str] = field(default_factory=list)
 
 
 @dataclass
