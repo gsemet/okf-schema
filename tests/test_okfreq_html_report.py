@@ -1194,3 +1194,28 @@ def test_a_behaviour_the_paths_do_not_cite_is_tagged_not_on_the_map(tmp_path: Pa
     assert "not on the map" not in use_case[cited : use_case.index("</a>", cited)]
     # a use case that writes no path has no map, so nothing is "not on the map"
     assert "not on the map" not in pages[f"default/{STRS_2}/index.html"]
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S1
+def test_file_lists_are_sorted_whatever_order_the_scan_gives(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = make_project(tmp_path)
+    for name in ("z_last", "a_first", "m_middle"):
+        _write(tmp_path, f"src/{name}.py", f"# {IMPLEMENTS} {SWRS_1}\n")
+        _write(tmp_path, f"tests/test_{name}.py", f"# {TESTS} {SWRS_1}#S1\n")
+    expected_src = ["src/a_first.py", "src/m_middle.py", "src/z_last.py"]
+    expected_tests = [f"tests/test_{n}.py" for n in ("a_first", "m_middle", "z_last")]
+    real_report = html_model.report
+
+    def reversed_report(path: Path) -> dict[str, Any]:
+        data = real_report(path)
+        for record in data["requirements"]:
+            for key in ("implementation", "tests"):
+                record[key]["files"] = sorted(record[key]["files"], reverse=True)
+        return data
+
+    monkeypatch.setattr(html_model, "report", reversed_report)
+    req = build_model(root).by_id[SWRS_1]
+    assert req.implemented_in == expected_src
+    assert req.tested_in == expected_tests
