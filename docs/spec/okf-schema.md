@@ -5,7 +5,7 @@
 | **Specification** | OKF-schema: the rules that `okf-schema` checks and writes in an OKF bundle |
 | **Command** | `okf-schema` |
 | **Base** | [OKF 0.3](https://github.com/open-knowledge-format/open-knowledge-format/blob/527e81aff55992be21507e97004286789126f88c/SPEC.md) (a copy is in [okf-v0.3.md](../../skills/okf-schema/references/okf-v0.3.md)) |
-| **Tool version** | 0.19.0 |
+| **Tool version** | 0.20.0 |
 | **Companions** | [OKF-KB](okf-kb.md) (the knowledge base) and [OKF-REC](okf-rec.md) (the requirements) |
 
 This document says what a bundle must hold to be accepted by `okf-schema`, who writes
