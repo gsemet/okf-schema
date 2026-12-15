@@ -53,9 +53,12 @@ def test_end_to_end_workflow_full_workflow(tmp_path: Path) -> None:
     report = validate_bundle(bundle)
     assert report.is_conformant
 
-    # 4. format (should be no-op for newly created concept)
+    # 4. format (should be no-op for newly created concept, generated block included)
+    written = concept.read_bytes()
+    assert "generated:\n  by: ''\n  at: '" in concept.read_text(encoding="utf-8")
     results = format_bundle(bundle)
     assert all(not r.changed for r in results)
+    assert concept.read_bytes() == written
 
     # 5. index
     updates = index_bundle(bundle)

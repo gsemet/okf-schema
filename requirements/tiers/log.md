@@ -95,6 +95,26 @@
   [SwRS-OKFSCHEMA-OKFREQ-015](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-015.md).
 - All stay `proposed`; none is approved.
 
+### The starter schema and a new concept teach OKF 0.3 provenance
+
+- Why: `okf-schema init` wrote an `okf_version: "0.3"` bundle whose `_base.schema.yaml`
+  still described `timestamp`, and `okf-schema new` wrote a concept that had W3 at its
+  first `validate` (CR-110).
+- [SwRS-OKFSCHEMA-CORE-002](swrs/core/SwRS-OKFSCHEMA-CORE-002.md) gained S4 (the starter
+  schema describes `generated`, `verified`, `status`, `stale_after` and `sources`, not
+  `timestamp`; only `status` is limited, to `draft`, `stable` and `deprecated`) and S5
+  (`new` writes `generated.at` now and `generated.by: ''`, and prints one warning on
+  standard error that `--quiet` keeps). Its ID and UUID are unchanged and it stays
+  `proposed`; none is approved.
+- No validation rule changed: W22 is used as it is.
+- Verification: on Windows with Python 3.13, `okfreq update-coverage --check`,
+  `okfreq validate --prose --check-links` (0 errors, 0 warnings) and `okfreq lint --check
+  --check-links` pass, and `okfreq trace --json` lists markers for S4 and S5. 1611 tests
+  pass and 12 are skipped; the acceptance tests are skipped on Windows by their fixture,
+  so the new assertions of the installed-wheel test were checked by running the same
+  commands from the working tree. `just refresh-all-examples` leaves `examples/` with
+  no content diff.
+
 ## 2026-11-25
 
 ### Show prints the stored file, and a trust command

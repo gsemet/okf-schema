@@ -26,6 +26,16 @@ okf-schema init NAME [--pattern PATTERN]
 ```
 
 Creates a directory `NAME/bundle/` with `index.md`, `log.md`, and `_schema/_base.schema.yaml`.
+The root `index.md` declares `okf_version: "0.3"`. The command refuses an existing
+`NAME` and never rewrites a schema.
+
+`_base.schema.yaml` describes `type`, `title`, `description`, `resource`, `tags`, `links`
+and `backlinks`, and the OKF 0.3 provenance fields `generated` (`by`, `at`), `verified`,
+`status`, `stale_after` and `sources`. It no longer describes the superseded `timestamp`.
+`status` is limited to `draft`, `stable` and `deprecated`; any other value is an error (E4)
+for the types whose schema refers to `_base.schema.yaml` with `$ref`. No key inside the
+provenance fields is required. A bundle created earlier keeps its own schema. See
+[Write a custom schema](../how-to/write-custom-schema.md).
 
 | Option | Description |
 |--------|-------------|
@@ -47,6 +57,29 @@ okf-schema new --path ROOT --name CONCEPT [--type TYPE] [--title TITLE]
 | `--name` | ✅ | — | Relative path of the concept (without `.md`). |
 | `--type` | — | `concept` | Concept type. |
 | `--title` | — | (derived from name) | Concept title. |
+
+The file gets `type`, `title`, an empty `description`, `tags: []` and a `generated` block:
+`at` is the current time in UTC, as `YYYY-MM-DDTHH:MM:SSZ`, and `by` is `''`, for the
+author to fill in with an actor such as `human:<id>` or `<producer>/<version>`. The block
+is written in every bundle, whatever `okf_version` it declares.
+
+```yaml
+generated:
+  by: ''
+  at: '2026-12-15T10:00:00Z'
+```
+
+After `Created concept '<path>'.` on stdout, the command prints one line on stderr, with
+exit code 0:
+
+```text
+Warning: 'generated.by' is empty in '<path>'. Set it to the author, such as 'human:<id>' or '<producer>/<version>'.
+```
+
+`--quiet` hides the `Created concept` line and keeps the warning, as `validate` and `lint`
+keep theirs. In a 0.3 bundle, `validate` and `lint` also report W22 for the file until `by`
+is set, so `validate --strict` fails on a fresh concept; fill `by` (and `description`) first.
+When the file already exists, the command prints only its error and exits 1.
 
 ---
 

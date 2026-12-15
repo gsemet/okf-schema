@@ -92,8 +92,9 @@ agent's skills directory.
 # Initialize a new OKF bundle
 okf-schema init my-bundle
 
-# Create a new concept
+# Create a new concept (it prints a reminder that generated.by is empty)
 okf-schema new --path my-bundle --name concepts/architecture --type concept --title "Architecture"
+# Edit the file: set generated.by to the author (human:<id> or <producer>/<version>) and write description
 
 # Validate the bundle
 okf-schema validate --path my-bundle
@@ -119,7 +120,11 @@ okf-schema init my-bundle
 okf-schema new --path my-bundle --name metrics/mrr --type Metric --title "Monthly Recurring Revenue"
 okf-schema new --path my-bundle --name metrics/churn --type Metric --title "Monthly Churn Rate"
 
-# 3. Edit the generated files, then regenerate indexes
+# 3. Edit the generated files, then regenerate indexes.
+#    `new` writes `generated.at` and leaves `generated.by: ''` (it prints a reminder on stderr).
+#    Fill `generated.by` with the author (`human:<id>`, `<producer>/<version>`) and write the
+#    `description`; never invent an author you do not know. Until then `validate` reports W22
+#    and `--strict` fails.
 okf-schema index --path my-bundle
 
 # 4. Lint frontmatter for compactness
@@ -133,8 +138,8 @@ okf-schema validate --path my-bundle --strict
 
 | Subcommand | Description |
 |-----------|-------------|
-| `init <name>` | Create a new OKF bundle directory structure |
-| `new --path <dir> --name <name>` | Create a new concept file with frontmatter template |
+| `init <name>` | Create a new OKF bundle directory structure; its `_schema/_base.schema.yaml` describes `generated`, `verified`, `status` (`draft`, `stable`, `deprecated`), `stale_after` and `sources`, not `timestamp` |
+| `new --path <dir> --name <name>` | Create a new concept file with frontmatter template, including `generated.at` (now, UTC) and `generated.by: ''` to fill in; prints a reminder on stderr, exit 0, kept by `--quiet` |
 | `validate --path <bundle>` | Validate bundle structure and frontmatter |
 | `validate --path <bundle> --strict` | Validate and treat warnings as errors |
 | `lint --path <bundle>` | Lint frontmatter: convert block-style lists to inline (nested lists are never flattened, unchanged lines keep their bytes), then print every error and warning left, as `validate` would |
@@ -381,7 +386,7 @@ E2, E5, E6, E7 and E9 are retired in OKF 0.3 (no current code uses them): a file
 | W19 | Not a concept | A `.md` file has no frontmatter, or no `type`: an annex (`README.md`, notes); it is left out of the relations. Not a failure for `okfkb validate` |
 | W20 | Source without resource | A `sources` entry has no `resource` |
 | W21 | Incomplete `verified` entry | A `verified` entry has no `by` or no `at` (in 0.3 bundles also an `at` that cannot be read); the event is ignored by the trust tier |
-| W22 | Incomplete `generated` | 0.3 bundles only: `generated` has no `by`, or an `at` that cannot be read (a missing `at` is `W3`) |
+| W22 | Incomplete `generated` | 0.3 bundles only: `generated` has no `by` (or an empty one), or an `at` that cannot be read (a missing `at` is `W3`). A concept just made by `okf-schema new` has it until you set `by` |
 | W23 | `superseded_by` misused | `superseded_by` is a list or an old single ID, or is set without `status: deprecated`. For a list the message shows each item (title, description, state) and the `superseded_by` / `replaced_by` lines to paste for each choice; never pick the main replacement without the user when the items differ in kind |
 | W24 | Unknown `okf_version` | The root `index.md` declares a version that is not `0.1`, `0.2` or `0.3`; reported once; the bundle is still read as 0.3 |
 

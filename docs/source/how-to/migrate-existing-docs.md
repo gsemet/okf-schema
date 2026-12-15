@@ -37,12 +37,19 @@ type: guide
 title: Setup Guide
 description: How to install and configure the project.
 tags: [setup, installation]
+generated:
+  by: human:alice
+  at: "2026-12-15T10:00:00Z"
 ---
 
 # Setup Guide
 
 ...existing content...
 ```
+
+`generated` records who wrote the document (`by`, an actor such as `human:<id>` or
+`<producer>/<version>`) and when it last changed in a meaningful way (`at`).
+Without it, `validate` reports W3 (no `generated.at`) or W22 (no `generated.by`).
 
 Use a script to bulk-add frontmatter:
 

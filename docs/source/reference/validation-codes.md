@@ -838,6 +838,11 @@ verified:
 read. W22 never reports a missing `at`: W3 does. It is not given for a bundle that
 declares `"0.1"`, `"0.2"` or no version.
 
+A usual cause is a file written by `okf-schema new`: it records `generated.at` and
+leaves `generated.by` as `''` for the author to fill in, so the file has W22 until
+`by` is set. `new` prints its own reminder, which also appears in bundles that do
+not get W22.
+
 **Example**:
 ```yaml
 generated:
