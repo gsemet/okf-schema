@@ -53,7 +53,8 @@ Both subsets provide opinionated schemas and workflows for a specific domain:
   human-governed principles.
 - [`okfreq`](docs/source/tutorials/okfreq-traceability.md) manages stakeholder
   and software requirements, their derivation, lifecycle, source/test markers,
-  and generated traceability reports.
+  and generated traceability reports (JSON, Markdown, a one-page HTML report and
+  a multi-page HTML site).
 
 They reuse the generic OKF mechanics while keeping their document types and
 authoring workflows separate. See the
@@ -249,7 +250,7 @@ the `okfkb` knowledge tiers. It provides:
   requirement and named by a `#S<n>` fragment on a test marker (see
   [acceptance paths](https://okf-schema.readthedocs.io/en/stable/reference/okfreq-acceptance-paths.html)
   and [why `okfreq` measures them](https://okf-schema.readthedocs.io/en/stable/explanation/okfreq-acceptance-paths.html)); and
-- validation, coverage, graph, report, archive, supersession, and draft-retirement commands.
+- validation, coverage, graph, report (JSON, Markdown and HTML), archive, supersession, and draft-retirement commands.
 
 Initialize and validate a requirements bundle with:
 

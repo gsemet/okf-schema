@@ -46,6 +46,8 @@ okfreq validate . --prose --check-links --project-root .
 okfreq lint . --prose --check-links --project-root .
 okfreq generate-report . --output-json dist/requirements-report.json \
   --output-summary-md dist/requirements-report.md
+okfreq generate-report . --html-single dist/requirements-report.html \
+  --html-site dist/requirements-site
 ```
 
 `--check` exits non-zero when generated fields are stale. `--diff` prints the
@@ -77,7 +79,15 @@ a reader following a link to the old requirement should land on; ask when unsure
 A JSON report also produces a sibling `.schema.json` file. Without output
 options, `generate-report` writes JSON, schema and Markdown under the resolved
 bundle's parent's `dist/`; it does not print the report body to stdout. Prefer
-explicit project `dist/` paths for predictable placement.
+explicit project `dist/` paths for predictable placement. `--html-single FILE`
+writes one self-contained HTML page and `--html-site DIR` a multi-page site
+(`index.html` is its home page); naming either writes only the files you name. The
+site writer overwrites its own files, keeps any other file and deletes nothing, so
+empty the folder first for a clean site. A bundle that cannot be read writes nothing.
+Both HTML reports ignore retired behaviours (`superseded`, `deprecated`, `archived`)
+when they decide whether a use case is tested, and count active requirements only, so
+a use case can read as tested in the HTML where the JSON and Markdown reports say
+`missing`. That is expected, not a fault: do not "fix" it by editing requirements.
 
 ## Configuration and ownership
 

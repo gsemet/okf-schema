@@ -112,12 +112,73 @@ unavailable. A missing stem in a known bundle is `E10`. Warnings do not make `ok
 | Command | Purpose |
 |---|---|
 | `okfreq update-coverage [PATH] [--check|--diff]` | Recompute only configured generated fields (`derived_by`, `supersedes`, `implemented_in_files`, `tested_in_files`, `accepted_in_files`, `default_owner_email`, `status`, `verified`) and the generated Links section of every `link-projection` field; see {ref}`okfreq-okf-projection`. `--check` reports drift and exits non-zero when stale; `--diff` prints previews; both are read-only. In mode `linked-swrs-and-acceptance-paths` it also writes a StRS's `tested_in_files` and `accepted_in_files` (each only when listed in `generated_fields`); in the other modes it removes both from a StRS. |
-| `okfreq generate-report [PATH] [--output-json FILE] [--output-summary-md FILE]` | Generate a detailed JSON report and concise Markdown summary with SwRS source/test-link coverage, configured StRS test coverage, and combined leaf traceability coverage. StRS source coverage is not applicable. Each requirement record also lists `derives_from`, `superseded_by` (one ID or `null`), `replaced_by` (a list of IDs), the computed `supersedes` and `relates_to`. The report has `format_version` 3, in every coverage mode, and its schema accepts 3 only. In mode `linked-swrs-and-acceptance-paths` each StRS record gains `paths`, `tested`, `accepted`, `acceptance_tests` and an optional `acceptance_exemption`, and the Markdown tables gain `Tested` and `Accepted` columns (StRS) and a `Missing transitions` column (SwRS); see [acceptance paths](okfreq-acceptance-paths.md). |
+| `okfreq generate-report [PATH] [--output-json FILE] [--output-summary-md FILE] [--html-single FILE] [--html-site DIR]` | Generate a detailed JSON report and concise Markdown summary with SwRS source/test-link coverage, configured StRS test coverage, and combined leaf traceability coverage. StRS source coverage is not applicable. Each requirement record also lists `derives_from`, `superseded_by` (one ID or `null`), `replaced_by` (a list of IDs), the computed `supersedes` and `relates_to`. The report has `format_version` 3, in every coverage mode, and its schema accepts 3 only. In mode `linked-swrs-and-acceptance-paths` each StRS record gains `paths`, `tested`, `accepted`, `acceptance_tests` and an optional `acceptance_exemption`, and the Markdown tables gain `Tested` and `Accepted` columns (StRS) and a `Missing transitions` column (SwRS); see [acceptance paths](okfreq-acceptance-paths.md). |
 
 Without output options, the command writes JSON, JSON Schema and Markdown
 under the resolved bundle's parent directory in `dist/` and prints their paths.
 Use explicit output paths when reports must live in the project root's `dist/`.
-Generated artifacts should be regenerated rather than edited manually.
+Naming `--html-single` or `--html-site`, with or without the JSON and Markdown
+options, writes only the files you name. Generated artifacts should be regenerated
+rather than edited manually.
+
+### HTML reports
+
+`--html-single FILE` writes the whole report as one page that needs no script, no
+network and no other file: styles are inline and its figure is drawn in SVG.
+`--html-site DIR` writes a site you can open from the disk or serve as it is:
+
+- `index.html`, with the layers, the areas, the figures and a search box;
+- `<scope>/index.html` for each area, `<scope>/<ID>/index.html` for each active
+  use case and behaviour (a requirement of another tier gets a page named after its
+  tier);
+- `viewer.css`, `viewer.js` and `search-index.js`; and
+- `mermaid.min.js`, only when a use case has a Mermaid diagram.
+
+The site reads two forms in the text of a StRS, and shows what it finds:
+
+- `### Main paths`: one `#### Path S1: title` heading per path, then numbered
+  lines that are the states of the path. An indented bullet under a state, written
+  `- SwRS-AREA-001: label`, cites the behaviour that leads out of that state, and
+  `- Option SwRS-AREA-002 (refusal): label` another outcome (`nominal`,
+  `boundary` or `refusal`). A bullet counts as a citation when its ID is a
+  requirement of the bundle or holds a hyphen, so `- Note: text` is not one. A state
+  or a label may run over several lines. A state with no citing bullet is still
+  drawn, joined to the next one by a plain line; the map shows a pill, dots and a
+  caption only where a behaviour is cited.
+- `### Use case diagram`: the first fenced block marked `mermaid` in that section
+  is drawn in the reader's browser by the shipped Mermaid script. Python cannot
+  tell whether Mermaid accepts a block, so the build never fails on one. When
+  Mermaid refuses it, the page shows the text of the block under the line "The
+  diagram could not be drawn"; with JavaScript off, the page shows the text alone.
+
+Links are relative and end in `index.html`. A use case page shows the diagram of
+its use case, the main paths as a metro map (a step with no behaviour is a plain
+line; Play walks a path step by step) and the behaviours the paths cite, with their
+scenarios and the source and test files that carry their markers. When the project
+sits in a Git checkout with a GitHub `origin`, file names link to that commit on
+GitHub; otherwise they are plain text.
+
+Both reports are built in memory first, from the same data as the JSON report. A
+bundle that cannot be read prints the usual error, exits 1 and writes nothing. A
+requirement ID that is not a safe folder name (one with `..`, a path separator, a
+control character or a character Windows refuses in a name; one that starts with a dot,
+ends with a dot or a space, is a reserved Windows device name or is the name of a file
+of the site; or one that differs from another ID in letter case alone) also stops the
+site. `--html-single FILE` where FILE is a folder, and `--html-site
+DIR` where DIR is a file, are errors that name the path. Missing parent folders
+are created.
+
+The site writer overwrites its own files without warning and never deletes: a
+file you added to the folder stays, and the pages of a requirement that has since
+been retired or renamed stay too, although no page links to them. Empty the
+folder first when you want a clean site.
+
+Retired requirements (`superseded`, `deprecated`, `archived`) have no page and are
+listed apart on the home page; they are left out of every figure. A use case reads
+*tested* when every behaviour it covers is covered once the retired ones are set
+aside, so the HTML can read *tested* where the JSON and Markdown reports read
+*missing*. With a tier between StRS and SwRS, or below SwRS, a use case reads `n/a`
+instead of a state, because SwRS is no longer the leaf tier.
 
 ## Lifecycle changes
 

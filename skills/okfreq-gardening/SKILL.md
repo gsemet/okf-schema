@@ -264,6 +264,11 @@ okfreq generate-report <bundle> --output-json <project>/dist/requirements-report
   --output-summary-md <project>/dist/requirements-report.md
 ```
 
+To hand the report to people who read pages, add `--html-single <project>/dist/requirements-report.html`
+(one self-contained page) or `--html-site <project>/dist/requirements-site` (a site whose
+home page is `index.html`). An existing site folder is overwritten file by file and never
+emptied; empty it first for a clean site.
+
 Report at least:
 
 - schema and structural health;

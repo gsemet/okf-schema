@@ -199,6 +199,8 @@ def test_validate_and_report_expose_gaps_and_drift_before_delivery(
     _okfreq(installed_product, project, "update-coverage", ".")
     output_json = project / "dist" / "report.json"
     output_markdown = project / "dist" / "report.md"
+    html_single = project / "dist" / "report.html"
+    html_site = project / "dist" / "site"
 
     code, validated = _okfreq(installed_product, project, "validate", ".", check=False)
     _okfreq(
@@ -206,6 +208,7 @@ def test_validate_and_report_expose_gaps_and_drift_before_delivery(
         project,
         *("generate-report", ".", "--output-json", str(output_json)),
         *("--output-summary-md", str(output_markdown)),
+        *("--html-single", str(html_single), "--html-site", str(html_site)),
     )
 
     assert code == 0, validated
@@ -233,3 +236,10 @@ def test_validate_and_report_expose_gaps_and_drift_before_delivery(
         "| default | SwRS | SwRS-default-002 | import rows | ❌ missing | ❌ missing | S1, S2 |"
         in markdown
     )
+    page = html_single.read_text(encoding="utf-8")
+    assert "StRS-default-002" in page
+    assert "<script" not in page
+    home = (html_site / "index.html").read_text(encoding="utf-8")
+    assert "StRS-default-001" in home
+    assert (html_site / "default" / "StRS-default-001" / "index.html").is_file()
+    assert (html_site / "search-index.js").is_file()

@@ -42,6 +42,7 @@ from okf_schema.okfreq.core import (
     write_markdown_report,
     write_report_schema,
 )
+from okf_schema.okfreq.html_report import build_html_reports, check_targets, write_html_reports
 from okf_schema.skill_cli import _register_install_skills
 
 
@@ -653,6 +654,7 @@ def graph_command(path: str, as_json: bool) -> None:
         raise click.exceptions.Exit(1)
 
 
+# @implements_req SwRS-OKFSCHEMA-OKFREQ-016
 @okfreq.command("generate-report")
 @click.argument("path", default=".", type=click.Path())
 @click.option(
@@ -661,12 +663,24 @@ def graph_command(path: str, as_json: bool) -> None:
 @click.option(
     "--output-summary-md", type=click.Path(), help="Write the Markdown summary to this path."
 )
+@click.option(
+    "--html-single",
+    type=click.Path(),
+    help="Write the one-page, self-contained HTML report to this file.",
+)
+@click.option(
+    "--html-site",
+    type=click.Path(),
+    help="Write the multi-page HTML site to this folder (its home page is index.html).",
+)
 def generate_report(
     path: str,
     output_json: str | None,
     output_summary_md: str | None,
+    html_single: str | None,
+    html_site: str | None,
 ) -> None:
-    """Generate detailed JSON and summary Markdown traceability reports.
+    """Generate JSON and Markdown traceability reports, and optional HTML reports.
 
     .. versionchanged:: 0.18.0
         In mode ``linked-swrs-and-acceptance-paths`` the reports add the StRS path
@@ -675,7 +689,9 @@ def generate_report(
 
     .. versionchanged:: 0.20.0
         ``format_version`` is 3: ``superseded_by`` is one ID or ``null`` and
-        ``replaced_by`` lists IDs.
+        ``replaced_by`` lists IDs. ``--html-single`` and ``--html-site`` write a
+        one-page report and a multi-page site; naming either one, or the JSON or
+        Markdown options, writes only the files named.
 
     Args:
         path:
@@ -684,6 +700,11 @@ def generate_report(
             Optional path for the detailed JSON report.
         output_summary_md:
             Optional path for the Markdown summary.
+        html_single:
+            Optional file for the one-page HTML report.
+        html_site:
+            Optional folder for the HTML site. Its own files are overwritten without
+            warning; other files in it are kept.
 
     Examples:
         Write both report formats to explicit destinations::
@@ -691,8 +712,18 @@ def generate_report(
             okfreq generate-report requirements \
                 --output-json dist/requirements.json \
                 --output-summary-md dist/requirements.md
+
+        Write the one-page report and the site::
+
+            okfreq generate-report requirements \
+                --html-single dist/report.html \
+                --html-site dist/site
     """
     root = _root(path)
+    single_file = Path(html_single) if html_single else None
+    site_folder = Path(html_site) if html_site else None
+    reports = build_html_reports(root, single=single_file is not None, site=site_folder is not None)
+    check_targets(single_file, site_folder, reports)
     destinations = []
     if output_json:
         json_destination = Path(output_json)
@@ -703,7 +734,7 @@ def generate_report(
     if output_summary_md:
         destinations.append(Path(output_summary_md))
         write_markdown_report(root, Path(output_summary_md))
-    if not destinations:
+    if not destinations and single_file is None and site_folder is None:
         json_destination = root.parent / "dist" / "requirements-report.json"
         schema_destination = root.parent / "dist" / "requirements-report.schema.json"
         markdown_destination = root.parent / "dist" / "requirements-report.md"
@@ -712,6 +743,7 @@ def generate_report(
         write_json_report(root, json_destination)
         write_report_schema(schema_destination)
         write_markdown_report(root, markdown_destination)
+    destinations.extend(write_html_reports(reports, single_file, site_folder))
     click.echo("Generated: " + ", ".join(str(destination) for destination in destinations))
 
 

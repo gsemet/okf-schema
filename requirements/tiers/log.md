@@ -2,6 +2,20 @@
 
 ## 2026-12-15
 
+### Write HTML reports of the requirements
+
+- Why: `okfreq generate-report` only wrote JSON and Markdown; reviewers also need a page
+  they can open and a site they can browse (CR-107).
+- [SwRS-OKFSCHEMA-OKFREQ-016](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-016.md) is new, derived
+  from StRS-OKFSCHEMA-OKFREQ-001: `--html-single` writes one self-contained page and
+  `--html-site` writes a multi-page site. Scenarios S1-S10 state the pages, the update
+  of an existing folder, retired requirements kept out of the figures, other tiers,
+  escaping, an empty bundle, an unreadable bundle, refused targets and the tested state.
+- It stays `proposed`; none is approved. `scopes.okfreq.test_dirs` names the three new
+  test files.
+- Scenario S1 now says the one-page figure carries its counts and four named links, and that
+  the page ends with a short reading panel (review round 2 of CR-107).
+
 ### Target OKF 0.3 and keep reading 0.2
 
 - Why: the tool targets OKF 0.3 and must still read OKF 0.2, OKF 0.1 and unversioned

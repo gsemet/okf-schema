@@ -44,6 +44,8 @@ htmlcov/
 dist/requirements-report.json
 dist/requirements-report.schema.json
 dist/requirements-report.md
+dist/requirements-report.html
+dist/requirements-site/
 .coverage.*
 .cache
 nosetests.xml

@@ -542,6 +542,21 @@ Keep reports as generated review/CI artifacts and regenerate them rather than
 editing them. Choose whether to version or publish them according to the
 project's existing artifact policy.
 
+To read the same report in a browser, add `--html-single` for one self-contained
+page, or `--html-site` for a site with a page per area, use case and behaviour:
+
+```{code-block} bash
+:caption: Generate the HTML reports
+
+uv run okfreq generate-report requirements \
+  --html-single dist/requirements-report.html \
+  --html-site dist/requirements-site
+```
+
+Open `dist/requirements-report.html`, or `dist/requirements-site/index.html`. Naming
+an HTML option writes only the files you name. Running it again overwrites the site's
+own files and deletes nothing, so empty the folder first for a clean site.
+
 | Finding | What to inspect |
 |---|---|
 | No discovered marker | Use `scope` to check scan paths, then check the exact ID and marker spelling. |
