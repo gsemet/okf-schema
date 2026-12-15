@@ -10,8 +10,8 @@ description: >-
   (use Outcome).
 
   Mutable while active. When a better workflow is found, the old Playbook is
-  marked `kb_status: deprecated` or `superseded` with `superseded_by` pointing to
-  the replacement. Playbooks are experienced until proven false or obsolete.
+  marked `kb_status: deprecated` or `superseded` with `superseded_by` giving the
+  path of the replacement (and `replaced_by` the others). Playbooks are experienced until proven false or obsolete.
 
   Belongs to the Operational layer. References Concepts and Structures for
   context. May be referenced by Outcomes as execution paths.
@@ -28,7 +28,12 @@ allOf:
         type: string
         enum: [active, deprecated, superseded]
       superseded_by:
-        description: IDs of Playbooks that replace this one.
+        description: >-
+          Path of the Playbook that replaces this one, the main replacement,
+          with `status: deprecated`.
+        type: string
+      replaced_by:
+        description: IDs or paths of the other Playbooks that replace this one.
         type: array
         items: { type: string }
       estimated_duration:

@@ -5,9 +5,12 @@ description: "The minimal rules a coding agent must follow to maintain the OKF k
 
 # Knowledge Base Maintenance Guidelines
 
-`knowledge/` is an [OKF](https://github.com/gsemet/okf-schema) bundle. Each `.md`
-file has a `type` in its frontmatter that maps to a schema in `_schema/`. This
-document is the strict minimal rule set for maintaining it correctly.
+`knowledge/` is an [OKF](https://github.com/gsemet/okf-schema) 0.3 bundle
+(`okf_version: "0.3"` in its root `index.md`). Each concept `.md` file has a
+`type` in its frontmatter that maps to a schema in `_schema/`; a Markdown file
+with no frontmatter or no `type` is not a concept (an annex) and only gives the
+warning `W19`. This document is the strict minimal rule set for maintaining the
+bundle correctly.
 
 ## 1. Choose the right type
 
@@ -37,8 +40,9 @@ Rules of thumb:
 - Hypotheses are promoted to Concept or Structure by human decision, never
   automatically.
 - Falsified Hypotheses remain in the knowledge base with `kb_status: falsified`.
-- Playbooks are experienced until proven false; use `superseded_by` when a
-  better workflow emerges.
+- Playbooks are experienced until proven false; use `superseded_by` (the path of
+  the better workflow, with `status: deprecated`) and `replaced_by` (the others)
+  when a better workflow emerges.
 - Outcomes track progress and may reference Playbooks for execution.
 
 ## 2. Required frontmatter
@@ -77,8 +81,22 @@ the edges. Never hand-edit that section; it is not authored content.
 - To correct a Finding, write a NEW Finding with `contradicts: [<old-id>]` or
   `supersedes: [<old-id>]`.
 - The only permitted edits to an existing Finding are the lifecycle fields
-  `kb_status` (`contradicted|superseded`), `contradicted_by`, `superseded_by`,
-  appended by the `okfkb-distill` review.
+  `kb_status` (`contradicted|superseded`), `status: deprecated`,
+  `contradicted_by`, `superseded_by` and `replaced_by`, appended by the
+  `okfkb-distill` review.
+- `kb_status: superseded` is the knowledge-base state and is always written
+  together with `status: deprecated`, the OKF 0.3 lifecycle state.
+- `superseded_by` is **one path** (a string): the document that replaces this one,
+  written from the bundle root (`/findings/new-finding.md`) or relative to the
+  file. When several documents replace it, `superseded_by` holds the most
+  important one (the one a reader who follows a link to the old document should
+  land on, because `okfkb update` rewrites links to it) and `replaced_by` holds
+  the others as a **list** of identifiers or paths. Never write a list in
+  `superseded_by`: `okf-schema lint` then gives `W23` with one block per item to
+  paste.
+- After editing verified content, update `generated.at` (a `verified` event older
+  than `generated.at` no longer counts) and expect the trust tier to drop until
+  the content is verified again.
 - Promotion of converged Findings into Concept/Structure/Principle is done by
   `okfkb-distill` with human confirmation — Principles are always
   agreed with humans.

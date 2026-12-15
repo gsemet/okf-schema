@@ -38,13 +38,23 @@ from okf_schema._internal.utils import (
     MARKDOWN_LINK_RE,
     RESERVED_FILES,
     _is_external_link,
+    collect_concept_files,
     collect_markdown_files,
+    ensure_self_contained,
     get_concept_info,
-    has_markdown_files,
+    has_concept_files,
     is_broken_link,
+    is_concept_file,
+    path_exists,
     resolve_link,
+    resolve_path_value,
 )
-from okf_schema._internal.yaml import extract_frontmatter, parse_yaml
+from okf_schema._internal.yaml import (
+    extract_frontmatter,
+    load_frontmatter,
+    parse_yaml,
+    write_text_keeping_newlines,
+)
 from okf_schema.file_links import FileLinkDiagnostic as FileLinkDiagnostic
 from okf_schema.file_links import FileLinkResult as FileLinkResult
 from okf_schema.file_links import check_file_links as check_file_links
@@ -54,6 +64,7 @@ from okf_schema.formatter import format_bundle as _format_bundle
 from okf_schema.formatter import lint_bundle as _lint_bundle
 from okf_schema.validator import (
     _derive_trust_tier,
+    _has_unparseable_stale_after,
     _is_stale,
     load_schema_database,
     load_schema_database_with_diagnostics,
@@ -106,6 +117,23 @@ def _resolve_bundle(bundle_path: str | Path) -> Path:
     if not path.is_dir():
         raise NotADirectoryError(f"Bundle path is not a directory: {path}")
     return path
+
+
+def _resolve_self_contained_bundle(bundle_path: str | Path) -> Path:
+    """Resolve *bundle_path* like :func:`_resolve_bundle`, then refuse a link to the outside.
+
+    Every command that walks a bundle starts here, before it reads anything
+    else (``_schema/`` included) or writes anything.
+
+    Raises:
+        BundleBoundaryError: When a file or directory below the root has a real
+            path outside the bundle. A :class:`FileNotFoundError`.
+        FileNotFoundError: When the path does not exist.
+        NotADirectoryError: When the path is not a directory.
+    """
+    bundle = _resolve_bundle(bundle_path)
+    ensure_self_contained(bundle)
+    return bundle
 
 
 def _real_path(path: Path) -> Path:
@@ -250,7 +278,7 @@ def validate_bundle(
         NotADirectoryError: When *bundle_path* is not a directory.
 
     """
-    bundle = _resolve_bundle(bundle_path)
+    bundle = _resolve_self_contained_bundle(bundle_path)
     schemas = None
     diagnostics: list[Finding] = []
     if schema_db is not None:
@@ -398,7 +426,7 @@ def format_bundle(
         >>> with TemporaryDirectory() as directory:
         ...     results = format_bundle(directory, check=True)
     """
-    bundle = _resolve_bundle(bundle_path)
+    bundle = _resolve_self_contained_bundle(bundle_path)
     return _format_bundle(bundle, check=check, diff=diff)
 
 
@@ -447,7 +475,7 @@ def lint_bundle(
         >>> with TemporaryDirectory() as directory:
         ...     results = lint_bundle(directory, check=True, links=True)
     """
-    bundle = _resolve_bundle(bundle_path)
+    bundle = _resolve_self_contained_bundle(bundle_path)
     return _lint_bundle(bundle, check=check, diff=diff, links=links, projection=projection)
 
 
@@ -460,30 +488,38 @@ def list_bundle(bundle_path: str | Path) -> list[ConceptSummary]:
             Path to the OKF bundle directory.
 
     Returns:
-        Sorted list of :class:`ConceptSummary` objects.
+        Sorted list of :class:`ConceptSummary` objects. Files that are not
+        concepts (no frontmatter, or no ``type``) are left out. ``stale`` is
+        ``True`` once ``stale_after`` has been reached, and ``stale_malformed``
+        when it cannot be read.
 
     Raises:
         FileNotFoundError: When *bundle_path* does not exist.
         NotADirectoryError: When *bundle_path* is not a directory.
 
     """
-    bundle = _resolve_bundle(bundle_path)
+    bundle = _resolve_self_contained_bundle(bundle_path)
     results: list[ConceptSummary] = []
 
-    for path in collect_markdown_files(bundle):
-        if path.name in RESERVED_FILES:
-            continue
+    for path in collect_concept_files(bundle):
         rel = path.relative_to(bundle).as_posix()
         info = get_concept_info(path)
-        # Determine staleness for OKF 0.2
         stale = False
-        text = path.read_text(encoding="utf-8")
-        fm_text, _body = extract_frontmatter(text)
-        if fm_text is not None:
-            fm = parse_yaml(fm_text)
-            if isinstance(fm, dict):
-                stale = _is_stale(fm)
-        results.append(ConceptSummary(path=rel, type=info.type, title=info.title, stale=stale))
+        stale_malformed = False
+        fm_text, _body = extract_frontmatter(path.read_text(encoding="utf-8"))
+        fm = load_frontmatter(fm_text) if fm_text is not None else None
+        if fm is not None:
+            stale = _is_stale(fm)
+            stale_malformed = _has_unparseable_stale_after(fm)
+        results.append(
+            ConceptSummary(
+                path=rel,
+                type=info.type,
+                title=info.title,
+                stale=stale,
+                stale_malformed=stale_malformed,
+            )
+        )
 
     results.sort(key=lambda c: c.path)
     return results
@@ -561,9 +597,15 @@ def show_bundle(bundle_path: str | Path, concept_path: str) -> ConceptDetail:
 
     trust_tier = _derive_trust_tier(frontmatter)
     stale = _is_stale(frontmatter)
+    stale_malformed = _has_unparseable_stale_after(frontmatter)
 
     return ConceptDetail(
-        frontmatter=frontmatter, body=body, trust_tier=trust_tier, stale=stale, raw=raw
+        frontmatter=frontmatter,
+        body=body,
+        trust_tier=trust_tier,
+        stale=stale,
+        raw=raw,
+        stale_malformed=stale_malformed,
     )
 
 
@@ -608,7 +650,7 @@ def index_bundle(bundle_path: str | Path) -> list[IndexUpdate]:
         FileNotFoundError: When *bundle_path* does not exist.
         NotADirectoryError: When *bundle_path* is not a directory.
     """
-    bundle = _resolve_bundle(bundle_path)
+    bundle = _resolve_self_contained_bundle(bundle_path)
     updates: list[IndexUpdate] = []
 
     # Load schema database if available
@@ -623,10 +665,12 @@ def index_bundle(bundle_path: str | Path) -> list[IndexUpdate]:
                 "x-okf-summary": schema.get("x-okf-summary", ""),
             }
 
-    # Collect all directories that contain markdown files
+    # Collect all directories that contain concepts (a file that is not a concept
+    # is in no index, and a directory that holds only such files needs none)
     dirs_with_md: set[Path] = set()
     for md_file in collect_markdown_files(bundle):
-        dirs_with_md.add(md_file.parent)
+        if md_file.name in RESERVED_FILES or is_concept_file(md_file):
+            dirs_with_md.add(md_file.parent)
     dirs_with_md.add(bundle)
 
     for dir_path in sorted(dirs_with_md):
@@ -668,7 +712,7 @@ def index_bundle(bundle_path: str | Path) -> list[IndexUpdate]:
 
         rel = index_path.relative_to(bundle).as_posix()
         action = "updated" if index_path.exists() else "created"
-        index_path.write_text(new_content, encoding="utf-8")
+        write_text_keeping_newlines(index_path, new_content)
         updates.append(IndexUpdate(path=rel, action=action))
 
     return updates
@@ -729,9 +773,11 @@ def rewrite_superseded_links(
 ) -> tuple[list[SupersededRewrite], list[DeferredRewrite]]:
     r"""Rewrite markdown body links pointing to superseded documents.
 
-    Scans all documents for ``status: superseded`` with a ``superseded_by``
-    field.  For each such document, every other document whose markdown body
-    links to it has that link rewritten to the first ``superseded_by`` path.
+    Scans all documents for ``status: deprecated`` with a ``superseded_by``
+    path (OKF 0.3). For each such document, every other document whose markdown
+    body links to it has that link rewritten to that path. ``replaced_by`` is
+    never used to rewrite a link, and a deprecated document with no
+    ``superseded_by`` is simply retired: its links stay and nothing is reported.
 
     The ``links`` / ``backlinks`` frontmatter fields are *not* updated here;
     they are refreshed by the subsequent :func:`lint_bundle` call that
@@ -746,7 +792,8 @@ def rewrite_superseded_links(
     Returns:
         A tuple ``(rewrites, deferred)`` where *rewrites* lists performed
         replacements and *deferred* lists superseded docs whose links could
-        not be automatically updated (missing or non-existent ``superseded_by``).
+        not be automatically updated: a ``superseded_by`` that is a list (the old
+        form), that names no file, or that leaves the bundle.
 
     Raises:
         FileNotFoundError: When *bundle_path* does not exist.
@@ -758,7 +805,7 @@ def rewrite_superseded_links(
         >>> from okf_schema.api import rewrite_superseded_links
         >>> with TemporaryDirectory() as directory:
         ...     bundle = Path(directory)
-        ...     old = "---\nstatus: superseded\nsuperseded_by: [new.md]\n---\n"
+        ...     old = "---\nstatus: deprecated\nsuperseded_by: /new.md\n---\n"
         ...     source = "---\ntype: concept\n---\nSee [old](old.md).\n"
         ...     _ = (bundle / "old.md").write_text(old)
         ...     _ = (bundle / "new.md").write_text("---\ntype: concept\n---\n")
@@ -767,7 +814,7 @@ def rewrite_superseded_links(
         ...     (len(rewrites), len(deferred))
         (1, 0)
     """
-    bundle = _resolve_bundle(bundle_path)
+    bundle = _resolve_self_contained_bundle(bundle_path)
     redirect_map: dict[Path, Path] = {}
     deferred: list[DeferredRewrite] = []
 
@@ -779,28 +826,39 @@ def rewrite_superseded_links(
         if fm_text is None:
             continue
         fm = parse_yaml(fm_text)
-        if not isinstance(fm, dict) or fm.get("status") != "superseded":
+        if not isinstance(fm, dict) or fm.get("status") != "deprecated":
             continue
 
         rel = path.relative_to(bundle).as_posix()
         superseded_by = fm.get("superseded_by")
 
-        if not superseded_by or not isinstance(superseded_by, list):
-            deferred.append(DeferredRewrite(superseded_doc=rel, reason="no_superseded_by"))
+        if superseded_by is None or superseded_by == "" or superseded_by == []:
+            continue  # retired, with no replacement: its links stay
+
+        if not isinstance(superseded_by, str):
+            deferred.append(DeferredRewrite(superseded_doc=rel, reason="superseded_by_is_a_list"))
             continue
 
-        replacement_rel = str(superseded_by[0])
-        replacement_abs = (bundle / replacement_rel).resolve()
-
-        if not replacement_abs.exists():
+        replacement_abs = resolve_path_value(superseded_by, path, bundle)
+        if replacement_abs is None:
             deferred.append(
                 DeferredRewrite(
                     superseded_doc=rel,
-                    reason=f"replacement_not_found:{replacement_rel}",
+                    reason=f"replacement_outside_bundle:{superseded_by}",
                 )
             )
             continue
 
+        if not path_exists(replacement_abs) or not replacement_abs.is_file():
+            deferred.append(
+                DeferredRewrite(
+                    superseded_doc=rel,
+                    reason=f"replacement_not_found:{superseded_by}",
+                )
+            )
+            continue
+
+        replacement_abs = replacement_abs.resolve()
         redirect_map[path.resolve()] = replacement_abs
 
     rewrites: list[SupersededRewrite] = []
@@ -827,11 +885,9 @@ def rewrite_superseded_links(
             )
 
         if not check:
-            if fm_text is not None:
-                new_text = f"---\n{fm_text.strip()}\n---\n{new_body}"
-            else:
-                new_text = new_body
-            source_path.write_text(new_text, encoding="utf-8")
+            # Only the body changes: the frontmatter keeps its bytes.
+            new_text = text[: len(text) - len(body)] + new_body if text.endswith(body) else text
+            write_text_keeping_newlines(source_path, new_text)
 
     return rewrites, deferred
 
@@ -876,7 +932,7 @@ def update_bundle(
         >>> with TemporaryDirectory() as directory:
         ...     result = update_bundle(directory, check=True, links=True)
     """
-    bundle = _resolve_bundle(bundle_path)
+    bundle = _resolve_self_contained_bundle(bundle_path)
     superseded_rewrites, deferred_rewrites = rewrite_superseded_links(bundle, check=check)
     index_updates = index_bundle(bundle)
     lint_results = lint_bundle(bundle, check=check, diff=diff, links=links)
@@ -907,14 +963,12 @@ def search_bundle(bundle_path: str | Path, query: str) -> list[SearchResult]:
         FileNotFoundError: When *bundle_path* does not exist.
         NotADirectoryError: When *bundle_path* is not a directory.
     """
-    bundle = _resolve_bundle(bundle_path)
+    bundle = _resolve_self_contained_bundle(bundle_path)
     query_lower = query.lower()
     results: list[SearchResult] = []
     seen: set[str] = set()
 
-    for path in collect_markdown_files(bundle):
-        if path.name in RESERVED_FILES:
-            continue
+    for path in collect_concept_files(bundle):
         rel = path.relative_to(bundle).as_posix()
         text = path.read_text(encoding="utf-8")
         fm_text, _body = extract_frontmatter(text)
@@ -943,6 +997,22 @@ def search_bundle(bundle_path: str | Path, query: str) -> list[SearchResult]:
     return results
 
 
+def _is_annex(path: Path) -> bool:
+    """Return whether *path* is an existing Markdown file that is not a concept.
+
+    Args:
+        path:
+            Resolved link target.
+
+    Returns:
+        ``True`` for an annex (not reserved, no ``type``); ``False`` for a
+        concept, a reserved file or a target that does not exist.
+    """
+    if path.name in RESERVED_FILES or path.suffix != ".md":
+        return False
+    return path.is_file() and not is_concept_file(path)
+
+
 def graph_bundle(bundle_path: str | Path) -> dict[str, list[str]]:
     """Build a concept link graph for an OKF bundle.
 
@@ -961,13 +1031,11 @@ def graph_bundle(bundle_path: str | Path) -> dict[str, list[str]]:
         FileNotFoundError: When *bundle_path* does not exist.
         NotADirectoryError: When *bundle_path* is not a directory.
     """
-    bundle = _resolve_bundle(bundle_path)
+    bundle = _resolve_self_contained_bundle(bundle_path)
     graph: dict[str, list[str]] = {}
     link_re = re.compile(r"!?\[([^\]]*)\]\(([^)]+)\)")
 
-    for path in collect_markdown_files(bundle):
-        if path.name in RESERVED_FILES:
-            continue
+    for path in collect_concept_files(bundle):
         rel = path.relative_to(bundle).as_posix()
         text = path.read_text(encoding="utf-8")
         _fm_text, body = extract_frontmatter(text)
@@ -982,6 +1050,8 @@ def graph_bundle(bundle_path: str | Path) -> dict[str, list[str]]:
                 resolved_rel = resolved.relative_to(bundle).as_posix()
             except ValueError:
                 continue  # link outside bundle
+            if _is_annex(resolved):
+                continue  # a file that is not a concept is left out of the relations
             if resolved_rel != rel and resolved_rel not in links:
                 links.append(resolved_rel)
 
@@ -1018,14 +1088,12 @@ def backlinks_bundle(
         FileNotFoundError: When *bundle_path* does not exist.
         NotADirectoryError: When *bundle_path* is not a directory.
     """
-    bundle = _resolve_bundle(bundle_path)
+    bundle = _resolve_self_contained_bundle(bundle_path)
     link_re = re.compile(r"!?\[([^\]]*)\]\(([^)]+)\)")
     target_set = {t if t.endswith(".md") else f"{t}.md" for t in targets}
     results: list[BacklinkResult] = []
 
-    for path in collect_markdown_files(bundle):
-        if path.name in RESERVED_FILES:
-            continue
+    for path in collect_concept_files(bundle):
         source_rel = path.relative_to(bundle).as_posix()
         text = path.read_text(encoding="utf-8")
         _fm_text, body = extract_frontmatter(text)
@@ -1038,8 +1106,8 @@ def backlinks_bundle(
                 resolved_rel = resolved.relative_to(bundle).as_posix()
             except ValueError:
                 continue  # link outside bundle
-            if resolved_rel == source_rel:
-                continue  # self-link
+            if resolved_rel == source_rel or _is_annex(resolved):
+                continue  # self-link, or a file that is not a concept
             if resolved_rel in target_set:
                 results.append(BacklinkResult(target=resolved_rel, source=source_rel))
 
@@ -1055,7 +1123,10 @@ def stats_bundle(bundle_path: str | Path) -> BundleStats:
         ``#...`` anchors are ignored and paths are percent-decoded.
 
     Links are counted in concept bodies only (``index.md``, ``log.md`` and
-    files without frontmatter are skipped).
+    files that are not concepts are skipped). A file with no frontmatter is
+    counted in ``files_without_frontmatter``; one with frontmatter but no
+    ``type`` is in no concept count either. A text ``tags`` value counts as one
+    tag.
 
     Args:
         bundle_path:
@@ -1069,7 +1140,7 @@ def stats_bundle(bundle_path: str | Path) -> BundleStats:
         FileNotFoundError: When *bundle_path* does not exist.
         NotADirectoryError: When *bundle_path* is not a directory.
     """
-    bundle = _resolve_bundle(bundle_path)
+    bundle = _resolve_self_contained_bundle(bundle_path)
     total_files = 0
     total_concepts = 0
     files_without_frontmatter = 0
@@ -1088,13 +1159,15 @@ def stats_bundle(bundle_path: str | Path) -> BundleStats:
         if path.name in RESERVED_FILES:
             continue
 
-        total_concepts += 1
         text = path.read_text(encoding="utf-8")
         fm_text, body = extract_frontmatter(text)
         if fm_text is None:
             files_without_frontmatter += 1
             continue
+        if not is_concept_file(path):
+            continue  # frontmatter with no type: not a concept
 
+        total_concepts += 1
         frontmatter = parse_yaml(fm_text)
         if frontmatter is not None:
             type_val = frontmatter.get("type")
@@ -1103,11 +1176,13 @@ def stats_bundle(bundle_path: str | Path) -> BundleStats:
                 types_distribution[type_str] = types_distribution.get(type_str, 0) + 1
 
             tags = frontmatter.get("tags")
-            if isinstance(tags, list):
-                for tag in tags:
-                    tag_str = str(tag).strip()
-                    if tag_str:
-                        tags_distribution[tag_str] = tags_distribution.get(tag_str, 0) + 1
+            # A text value is one tag, never split at commas.
+            for tag in tags if isinstance(tags, list) else [tags]:
+                if tag is None:
+                    continue
+                tag_str = str(tag).strip()
+                if tag_str:
+                    tags_distribution[tag_str] = tags_distribution.get(tag_str, 0) + 1
 
         # Count links
         for _text_part, target in MARKDOWN_LINK_RE.findall(body):
@@ -1137,7 +1212,12 @@ def _get_concept_files(dir_path: Path) -> list[Path]:
     """Return concept ``.md`` files directly in *dir_path* (non-reserved)."""
     concepts: list[Path] = []
     for item in sorted(dir_path.iterdir()):
-        if item.is_file() and item.suffix == ".md" and item.name not in RESERVED_FILES:
+        if (
+            item.is_file()
+            and item.suffix == ".md"
+            and not item.name.startswith(".")
+            and is_concept_file(item)
+        ):
             concepts.append(item)
     return concepts
 
@@ -1146,7 +1226,7 @@ def _get_immediate_subdirs_with_content(dir_path: Path) -> list[Path]:
     """Return immediate subdirectories that contain markdown files."""
     subdirs: list[Path] = []
     for item in sorted(dir_path.iterdir()):
-        if item.is_dir() and not item.name.startswith(".") and has_markdown_files(item):
+        if item.is_dir() and not item.name.startswith(".") and has_concept_files(item):
             subdirs.append(item)
     return subdirs
 

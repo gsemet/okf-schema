@@ -187,6 +187,9 @@ links: [findings/..., concepts/...]
 backlinks: []  # Auto-computed
 kb_status: active | contradicted | superseded
 contradicted_by: [findings/...]
+status: deprecated                     # written together with kb_status: superseded
+superseded_by: /findings/<new-name>.md # ONE path (OKF 0.3), the main replacement
+replaced_by: [findings/<other-name>]   # the other replacements, when there are several
 # knowledge graph fields generated automatically — do not edit manually
 derives_to: []
 ```
@@ -234,6 +237,8 @@ hypothesis: hypotheses/...
 steps: [Prepare the target, Run the measurement, Capture the signals]
 expected_signals: [Signal expected if true, Signal expected if false]
 kb_status: proposed | active | retired | superseded
+superseded_by: /experiments/<new-name>.md   # one path, with status: deprecated
+replaced_by: [experiments/<other-name>]     # the others, when there are several
 derived_from: [hypotheses/<extensionless-name>]
 # knowledge graph fields generated automatically — do not edit manually
 derives_to: []
@@ -308,11 +313,31 @@ type: Playbook
 title: How to do X
 description: Reproducible workflow that produces a result
 kb_status: active | deprecated | superseded
+superseded_by: /playbooks/<new-name>.md     # one path, with status: deprecated
+replaced_by: [playbooks/<other-name>]       # the others, when there are several
 derived_from: [concepts/<extensionless-name>]
 # knowledge graph fields generated automatically — do not edit manually
 derives_to: []
 links: []
 ```
+
+### Superseding a document
+
+OKF 0.3 gives `superseded_by` **one path** to the concept that replaces this one,
+written with `status: deprecated`. Write `kb_status: superseded` together with
+`status: deprecated`. The path is from the bundle root (`/findings/new.md`) or from
+the file's own directory. When several documents replace one, `superseded_by` holds
+the main one: the replacement a reader who follows a link to the old document should
+land on, because `okfkb update` rewrites links to it. The others go in `replaced_by`
+(a list of identifiers or paths, the form of `supersedes` and `contradicted_by`; an
+OKF-KB extension that is never used to rewrite a link). A `superseded_by` that is a
+list gives `W23`, with the title, description and state of each item and the two
+fields to paste for each choice. A project that copied older schemas, where
+`superseded_by` is declared as a list, gets `E4`: the message names the schema file
+and the properties to write there. Run `okfkb init` in an empty folder and copy the
+changed `superseded_by` and `replaced_by` properties into the project's schemas,
+keeping the project's own edits. Never use `okfkb init --force` for this: it
+overwrites `index.md` and `log.md`.
 
 ## Linking Your Documents
 
@@ -350,9 +375,14 @@ Verifies:
 - All `links:` point to existing files
 - `kb_status:` values match the type schema
 
+A `.md` file that is not a concept (no frontmatter, or no `type`: an annex, a
+`README.md`) is printed as `W19` and does not fail `okfkb validate`. Any other
+warning still fails it. A bundle that holds a link leaving it (a symbolic link or
+junction to the outside) is refused with exit code 2.
+
 ## Tips for Success
 
-1. **Findings are immutable** — once created, only update lifecycle fields (`kb_status`, `contradicted_by`, `superseded_by`)
+1. **Findings are immutable** — once created, only update lifecycle fields (`kb_status`, `status: deprecated`, `contradicted_by`, `superseded_by`, `replaced_by`), and update `generated.at` after editing verified content, because the trust tier drops until it is verified again
 2. **Link relevant evidence** — the surrounding sentence should explain the relationship
 3. **Index after batches** — run `okf-schema index` after each editing session
 4. **Use tags for filtering** — tags help agents search by domain

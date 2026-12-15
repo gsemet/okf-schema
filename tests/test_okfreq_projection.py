@@ -197,6 +197,8 @@ def test_a_malformed_links_section_is_a_domain_error(tmp_path: Path) -> None:
 # @tests_req SwRS-OKFSCHEMA-OKFREQ-014#S2
 def test_okf_errors_are_okfreq_errors(tmp_path: Path) -> None:
     root, _ = _family(tmp_path)
-    (tiers_path(root) / "strs" / "log.md").write_text("# Log\n", encoding="utf-8")
+    (tiers_path(root) / "strs" / "log.md").write_text(
+        "---\ntitle: Log\n---\n# Log\n", encoding="utf-8"
+    )
 
-    assert any(finding.startswith("E6 ") for finding in validate_requirements(root))
+    assert any(finding.startswith("E3 ") for finding in validate_requirements(root))

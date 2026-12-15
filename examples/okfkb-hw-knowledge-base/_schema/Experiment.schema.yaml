@@ -45,7 +45,14 @@ allOf:
         type: string
         enum: [proposed, active, retired, superseded]
       superseded_by:
-        description: IDs of documents that supersede this experiment.
+        description: >-
+          Path of the document that replaces this experiment, the main
+          replacement, with `status: deprecated`.
+        type: string
+      replaced_by:
+        description: >-
+          IDs or paths of the other documents that replace this experiment,
+          beside the main one in `superseded_by`.
         type: array
         items: { type: string }
     required: [type, hypothesis, steps]

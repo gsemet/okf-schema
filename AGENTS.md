@@ -2,8 +2,9 @@
 
 **okf-schema**: A CLI tool and Python library for working with OKF (Open Knowledge Format) bundles — validating frontmatter metadata against JSONSchema, formatting while preserving comments, and managing bundle structure.
 
-This implementation targets **OKF 0.2** (provenance/trust/lifecycle). The OKF 0.2 specification
-is summarized in `skills/okf-schema/references/okf-v0.2.md`.
+This implementation targets **OKF 0.3** and still reads 0.2 and 0.1 bundles. The OKF 0.3
+specification is in `skills/okf-schema/references/okf-v0.3.md`, and the guide to move an older bundle
+is `skills/okf-schema/references/migrate-to-okf-0.3.md`.
 
 Primary tech stack: Python 3.10+, Click, ruamel.yaml, jsonschema, UV
 
@@ -110,9 +111,9 @@ For the guideline bundled into new knowledge bases, see
 
 ## OKF Specification
 
-This tool is an opinionated implementation of Open Knowledge Format 0.2. Its
-current summary is at `skills/okf-schema/references/okf-v0.2.md`; the 0.1
-reference remains available for compatibility and migration context.
+This tool is an opinionated implementation of Open Knowledge Format 0.3. Its
+current text is at `skills/okf-schema/references/okf-v0.3.md`; the 0.2 and 0.1
+references remain available for compatibility and migration context.
 The OKF spec defines the structure, metadata, and validation rules for knowledge bundles.
 
 OKF-Schema adds structure and may enforce additional rules beyond the spec.

@@ -74,6 +74,6 @@ work against it.
 
 - Derived by:
   - [SwRS-OKFSCHEMA-CORE-001](../../swrs/core/SwRS-OKFSCHEMA-CORE-001.md): Validate generic OKF bundles
-  - [SwRS-OKFSCHEMA-CORE-006](../../swrs/core/SwRS-OKFSCHEMA-CORE-006.md): Validate OKF 0.2 provenance and lifecycle
+  - [SwRS-OKFSCHEMA-CORE-006](../../swrs/core/SwRS-OKFSCHEMA-CORE-006.md): Validate OKF 0.3 provenance and lifecycle
   - [SwRS-OKFSCHEMA-CORE-008](../../swrs/core/SwRS-OKFSCHEMA-CORE-008.md): Report schema files that yield no schema
 <!-- okf:links:end -->

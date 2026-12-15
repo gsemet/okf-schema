@@ -80,7 +80,7 @@ Requirement documents live only under `tiers/`.
   requirement) with `okfreq retire <ID> --yes`, not with `rm` or `git rm`. It
   deletes the file, records the ID in `retired_ids` and appends an entry to
   `tiers/log.md`. It refuses a requirement that is not a draft or that another
-  requirement (`derives_from`, `depends_on`, `relates_to`, `superseded_by`) or a
+  requirement (`derives_from`, `depends_on`, `relates_to`, `superseded_by`, `replaced_by`) or a
   marker still references: fix those first. Then run `okfreq update-coverage` and `okfreq lint`.
 - Deleting a requirement file by hand skips the record: the number stays free
   if it was the highest one. Never delete a file without `okfreq retire`.
@@ -99,8 +99,12 @@ Requirement documents live only under `tiers/`.
   comments and bodies.
 - Author parent relationships with `derives_from`. Retire a published requirement
   with `okfreq supersede OLD NEW [NEW...] --yes`, which writes the authored
-  `superseded_by` list (required, non-empty, on every `superseded` requirement and
-  only there). Link requirements that are merely connected with `relates_to`.
+  `superseded_by` path (one path, `/` is the bundle's `tiers/`, to the first
+  `NEW`, the main replacement; required on every `superseded` requirement and
+  only there) and the other replacements in `replaced_by` (a list of requirement
+  IDs, in the order given, only beside `superseded_by`), with `status:
+  deprecated`. Put the main replacement first. Link requirements that are merely
+  connected with `relates_to`.
   Never hand-edit generated `derived_by`, `supersedes`, `implemented_in_files`,
   `tested_in_files`, `accepted_in_files`, `default_owner_email`, `status` or
   `verified` fields, nor the
@@ -208,7 +212,8 @@ preserved and are not migrated by `okfreq init`.
 
 ## Native OKF bundle
 
-The `tiers/` folder is a plain OKF v0.2 bundle: a consumer that knows only OKF
+The `tiers/` folder is a plain OKF 0.3 bundle (`okf_version: "0.3"`; a bundle that
+declares 0.2 or 0.1 is still read): a consumer that knows only OKF
 reads lifecycle, trust and relations from fields okfreq generates as the schemas
 declare.
 
@@ -219,6 +224,12 @@ declare.
   (`project-relative`) cannot be projected.
 - `okfreq validate` also runs the base OKF checks on `tiers/` and reports a
   `status` that disagrees with the lifecycle and a malformed projection annotation.
+  It also reports a link on disk that leaves `tiers/` (exit code 2; any other
+  error gives 1).
+- A Markdown file under `tiers/` with no frontmatter or no `id` is an error, so a
+  requirement that loses its frontmatter does not silently drop out of coverage.
+  Put an annex (a README, a diagram note) outside `tiers/`, for example at the
+  bundle root, and never inside it.
 - `okfreq lint --check` and `okfreq update-coverage --check` fail on a stale Links
   section, `status` or `verified`.
 

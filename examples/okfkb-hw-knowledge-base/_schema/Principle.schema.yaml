@@ -12,7 +12,8 @@ description: >-
 
   Stable. Changed only through explicit human review. Principles are supported
   by Findings but are not dictated by them. Superseded Principles retain their
-  record with `superseded_by` linking to the replacement.
+  record with `superseded_by` giving the path of the replacement (`status:
+  deprecated`), and `replaced_by` the others when there are several.
 
   Belongs to the Governance layer. Supported by Findings. May reference
   Concepts and Structures for context.

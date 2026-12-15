@@ -4,8 +4,9 @@ id: SwRS-OKFSCHEMA-CORE-003
 uuid: f2a61c68-7d76-4d47-aef2-8b191e2ad003
 title: Normalize bundle formatting
 description: When formatting or linting is requested, okf-schema SHALL normalize
-  supported frontmatter and Markdown while preserving comments, semantic values,
-  and authored content.
+  supported frontmatter and Markdown while writing again only the lines it changes,
+  preserving comments, semantic values, nested lists and authored content, and
+  SHALL print every error and every warning it did not fix.
 project: okf-schema
 scope: core
 req_lifecycle: proposed
@@ -26,6 +27,7 @@ tested_in_files:
 - tests/test_api.py
 - tests/test_cli_core.py
 - tests/test_formatter.py
+- tests/test_okf03_lint_output.py
 owner: okf-schema maintainers
 verification_method: test
 verification_criteria: Focused regression tests and the complete project
@@ -35,6 +37,12 @@ scenarios:
   title: Normalize supported content
 - id: S2
   title: Preview without writing
+- id: S3
+  title: Unchanged values keep their bytes
+- id: S4
+  title: A nested list keeps its structure
+- id: S5
+  title: Lint prints what it leaves
 default_owner_email: gaetan@xeberon.net
 ---
 
@@ -42,7 +50,7 @@ default_owner_email: gaetan@xeberon.net
 
 ### Normative behavior
 
-When formatting or linting is requested, okf-schema SHALL normalize supported frontmatter and Markdown while preserving comments, semantic values, and authored content.
+When formatting or linting is requested, okf-schema SHALL normalize supported frontmatter and Markdown while writing again only the lines it changes, preserving comments, semantic values, nested lists and authored content, and SHALL print every error and every warning it did not fix.
 
 ### Scenario S1: Normalize supported content
 
@@ -57,11 +65,37 @@ When formatting or linting is requested, okf-schema SHALL normalize supported fr
 - WHEN the operation runs in check or diff mode
 - THEN the command reports the pending change and leaves the document unchanged
 
+### Scenario S3: Unchanged values keep their bytes
+
+- GIVEN a document whose frontmatter has quoted values, uneven spacing, folded
+  long texts, number and date forms, comments and a block list
+- WHEN `lint`, `okfkb update`, or `okfreq update-coverage` changes one key
+- THEN only the lines of that top-level key are written again, every other
+  frontmatter line keeps its exact bytes, and a second run changes nothing
+
+### Scenario S4: A nested list keeps its structure
+
+- GIVEN a list that holds lists, under any key including `tags`
+- WHEN formatting or linting is applied
+- THEN an inline list keeps its bytes, a block list becomes inline with the same
+  nesting, and no list is flattened
+
+### Scenario S5: Lint prints what it leaves
+
+- GIVEN a bundle with errors and warnings that normalization cannot fix
+- WHEN `okf-schema lint` or `okfkb update` runs, with or without `--check` or
+  `--diff`
+- THEN it prints every error and every warning of `validate` on the bundle it
+  leaves, or on the files as they are when nothing is written, each naming the
+  file, the field, the value, the rule and the change to make, and the exit codes
+  do not depend on what is printed except for the refusal of a bundle (exit 2)
+
 ### Verification notes
 
 - Method: formatter, API, and CLI regression tests.
 - Criteria: normalized output is idempotent, preservation-sensitive content is
-  retained, and preview modes perform no writes.
+  retained byte for byte outside the changed keys, preview modes perform no
+  writes, and the printed findings match `validate`.
 
 <!-- okf:links:start -->
 ### Links

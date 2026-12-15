@@ -19,8 +19,9 @@ matches the task:
 
 | Need | Read |
 |---|---|
-| Current OKF contract | [OKF v0.2](references/okf-v0.2.md) |
-| Legacy OKF compatibility | [OKF v0.1](references/okf-v0.1.md) |
+| Current OKF contract (0.3) | [OKF v0.3](references/okf-v0.3.md) |
+| Move an older bundle to 0.3 | [Migrate to OKF 0.3](references/migrate-to-okf-0.3.md) |
+| Older OKF contracts | [OKF v0.2](references/okf-v0.2.md), [OKF v0.1](references/okf-v0.1.md) |
 | Source-content conversion | [Conversions guide](references/conversions.md) |
 
 ## Agent configuration directory precedence
@@ -34,14 +35,16 @@ resolve the directory in this order:
 Never prefer `.github/` over an existing `.agents/` directory, and do not create
 both locations for the same configuration.
 
-[OKF (Open Knowledge Format)](./references/okf-v0.2.md) is a markdown-based knowledge format where each concept is a markdown file with YAML frontmatter. An OKF bundle is valid if it follows the structural rules defined in the OKF specification: reserved files (`index.md`, `log.md`), YAML frontmatter delimiters, relative markdown links, and so on.
+[OKF (Open Knowledge Format)](./references/okf-v0.3.md) is a markdown-based knowledge format where each concept is a markdown file with YAML frontmatter. An OKF bundle is valid if it follows the structural rules defined in the OKF specification: reserved files (`index.md`, `log.md`), YAML frontmatter delimiters, relative markdown links, and so on.
 
 `okf-schema` is a **validator and toolkit layered on top of OKF**. It does not change the OKF format; it adds:
 
 - **JSONSchema validation** of frontmatter via auto-discovered `_schema/` definitions
 - **Bundle integrity checks** (broken links, missing `index.md`, malformed `log.md`, reserved-file violations)
-- **Linting** of frontmatter: flattens nested lists and converts block-style to inline while preserving inline and block comments, key order, custom quotes, and unknown keys
-- **OKF 0.2 provenance/trust/lifecycle** validation (E7-E9, W8-W13)
+- **Linting** of frontmatter: converts block-style lists to inline while preserving inline and block comments, key order, custom quotes, nested lists and unknown keys, and rewriting only the lines of the keys it changes. It prints every error and warning it could not fix, with the change to make
+- **OKF 0.3 provenance/trust/lifecycle** validation (W3, W8-W13, W16, W20-W24)
+- **Version policy**: 0.3 is the target. Bundles that declare `okf_version: "0.2"`, `"0.1"` or nothing are still read with the 0.3 rules (three differences: a `sources[].resource` path is also tried from the bundle root, the other path fields are not checked, no `W22` and no unreadable-`at` part of `W21`). An unknown version (`"0.2.1"`, `"1.0"`, a typo) gives `W24`; the bundle is never refused. To move an older bundle to 0.3, follow the [migration guide](./references/migrate-to-okf-0.3.md)
+- **Bundle boundary**: a file or directory below the bundle root whose real path is outside it (a symbolic link or junction, `_schema/` included) is refused by every command that reads the bundle: `Error: Concept path is outside the bundle: PATH (bundle: BUNDLE)`, exit code **2**, nothing written, nothing outside read. Copy the content into the bundle or remove the link
 - **Bundle management** via CLI and Python API: init, list, show, trust, stats, index
 
 In other words: **all `okf-schema` bundles are OKF bundles, but not all OKF bundles need `okf-schema`.** You can author plain OKF without schemas, then opt into validation later by adding a `_schema/` directory.
@@ -55,15 +58,19 @@ If you are new to OKF, here are the essentials:
 - **Reserved files** — `index.md` (directory listing, no frontmatter except at bundle root) and `log.md` (change history, bundle root only).
 - **Links** — Standard markdown links between concepts. Broken links are permitted by the spec.
 
-The three conformance rules every OKF bundle must satisfy:
-1. Every non-reserved `.md` file has parseable YAML frontmatter.
-2. Every frontmatter has a non-empty `type` field.
-3. Reserved files follow their defined structure when present.
+The conformance rules every OKF bundle must satisfy:
+1. Every concept has parseable YAML frontmatter with a non-empty `type` field. A `.md` file with no frontmatter or no `type` is not a concept (an annex, a `README.md`): it gets `W19` and is left out of the bundle's relations.
+2. Reserved files follow their defined structure when present.
+3. A link that leaves the bundle is not followed.
 
 For current lifecycle, provenance, and trust details, see
-[OKF v0.2](./references/okf-v0.2.md). The
-[OKF v0.1 reference](./references/okf-v0.1.md) documents the foundational
-bundle rules and legacy metadata used during migration.
+[OKF v0.3](./references/okf-v0.3.md). The
+[OKF v0.2](./references/okf-v0.2.md) and [OKF v0.1](./references/okf-v0.1.md)
+references document the older rules and the legacy metadata used during migration.
+Trust uses only current `verified` events (an event with `by`, a readable `at`, not
+older than `generated.at`); a date alone is the start of that day in UTC; a
+`stale_after` that cannot be read is never shown as fresh (`stale: malformed`,
+`[STALE?]`).
 
 ## Installation
 
@@ -130,7 +137,7 @@ okf-schema validate --path my-bundle --strict
 | `new --path <dir> --name <name>` | Create a new concept file with frontmatter template |
 | `validate --path <bundle>` | Validate bundle structure and frontmatter |
 | `validate --path <bundle> --strict` | Validate and treat warnings as errors |
-| `lint --path <bundle>` | Lint frontmatter: flatten nested lists and convert block-style to inline |
+| `lint --path <bundle>` | Lint frontmatter: convert block-style lists to inline (nested lists are never flattened, unchanged lines keep their bytes), then print every error and warning left, as `validate` would |
 | `list --path <bundle>` | List all concepts in a bundle |
 | `show --path <bundle> <concept>` | Print a concept file exactly as stored (not reformatted, not validated, no trust line); `.md` is optional; names start from the bundle root (a leading `/` is allowed); paths and symlinks leaving the bundle are refused (exit 2) |
 | `trust --path <bundle> <concept>` | Print `trust: <tier>` (`unverified`, `machine-confirmed`, `human-reviewed`, from `verified`) and `stale: true` once `stale_after` is reached; exit 0 for every tier; a file that is not valid UTF-8 is refused (exit 2); writes nothing |
@@ -320,7 +327,7 @@ print(f"Conformant: {report.is_conformant}")
 for err in report.errors:
     print(f"ERROR [{err.code}] {err.message}")
 
-# Lint (flatten nested lists and convert block lists to inline)
+# Lint (convert block lists to inline; nothing else is rewritten)
 results = lint_bundle("path/to/bundle", check=True)
 for r in results:
     if r.changed:
@@ -334,46 +341,49 @@ for c in concepts:
 
 ## Validation Rules
 
-### Errors (E0–E10)
+### Errors (E0, E1, E3, E4, E8, E10, E11)
+
+E2, E5, E6, E7 and E9 are retired in OKF 0.3 (no current code uses them): a file with no frontmatter or no `type` is `W19`, a nested list is accepted (as is a `log.md` below the root), a missing `generated.at` is `W3`, an incomplete `verified` entry is `W21`.
 
 | Code | Rule | Description |
 |------|------|-------------|
 | E0 | Bundle path | Bundle validation target is not a directory |
-| E1 | Parseable frontmatter | Every concept file must have valid YAML frontmatter |
-| E2 | Non-empty `type` field | Frontmatter must contain a non-empty `type` field |
+| E1 | Parseable frontmatter | Frontmatter that is present must be valid YAML |
 | E3 | Reserved file frontmatter | Only bundle-root `index.md` may have frontmatter; `log.md` must not |
 | E4 | Schema validation | Frontmatter must validate against its type's JSONSchema |
-| E5 | Flat lists | Frontmatter lists must not be nested (e.g. `tags: [[a], b]`) |
-| E6 | Reserved file location | `log.md` must exist only at bundle root |
-| E7 | Generated provenance | `generated` is not a mapping with a valid `at` value |
-| E8 | Source metadata | A source lacks `resource` or duplicates another source ID |
-| E9 | Trust/lifecycle metadata | Verification or lifecycle date structure is invalid |
+| E8 | Duplicate source id | Two entries of `sources` share an `id` (a source with no `resource` is `W20`) |
 | E10 | Annotated file link | Opt-in file target or annotation is invalid, ambiguous, or escapes its declared root |
 | E11 | Projection annotation | A `link-projection` is empty or leaves the bundle, or an `x-okf-status-projection` maps to a non-OKF status or misses an `enum` value |
 
-### Warnings (W0–W18)
+### Warnings (W0–W24)
 
 | Code | Rule | Description |
 |------|------|-------------|
 | W0 | Standalone input | A `validate-md` input path is not a file |
 | W1 | Missing recommended fields | `title` or `description` is missing or empty |
 | W2 | Broken cross-links | Internal markdown link in a concept, an `index.md` or `log.md` points to a non-existent file. `#...` anchors are ignored (not verified) and the path is percent-decoded before the check; the target is reported as written |
-| W3 | Missing provenance timestamp | No `generated.at` (or legacy `timestamp`) in frontmatter |
+| W3 | Missing provenance timestamp | No readable `generated.at` (or legacy `timestamp`) in frontmatter; the only code for this |
 | W4 | Missing `index.md` | Directory with markdown files has no `index.md` |
 | W5 | Non-ISO date heading | `log.md` date heading is not exactly `YYYY-MM-DD`; put a topic in a `### Topic` sub-heading |
 | W6 | Missing schema | No schema found for the concept's `type` |
-| W7 | Block-style lists | Frontmatter lists should use inline notation (e.g. `tags: [a, b]`) to keep frontmatter compact |
+| W7 | Block-style lists | Frontmatter lists should use inline notation (e.g. `tags: [a, b]`) to keep frontmatter compact; nested lists are left as they are |
 | W8 | Legacy timestamp | Migrate `timestamp` to `generated.at` with `okf-schema lint` |
 | W9 | Legacy citations section | Move citations into `sources` and use footnotes |
-| W10 | Actor syntax | A `verified[].by` actor is not `<producer>/<version>`, `human:<id>`, `process:<id>` or `<prefix>:<identifier>`; it still counts as machine-confirmed |
+| W10 | Actor syntax | A `verified[].by` actor is not `<producer>/<version>`, `human:<id>`, `process:<id>`, `team:<id>` or `<prefix>:<identifier>`; it still counts as machine-confirmed |
 | W11 | Stale content | `stale_after` (ISO 8601 datetime with UTC offset, or bare date) is in the past |
 | W12 | Source footnote | A body footnote has no matching `sources[].id` |
-| W13 | Source resource | A local `sources[].resource` path does not resolve |
+| W13 | Path field | A path field (`sources[].resource`, and in 0.3 bundles `resource`, `computation`, `executor.resource`, `attester.resource`, `superseded_by`) names a file that does not exist; `/` starts at the bundle root, any other path at the file's directory; a path leaving the bundle is never tested |
 | W14 | KB derivation graph | Authored derivation paths are invalid or computed `derives_to` is stale |
 | W15 | Skipped file-link check | Opt-in target checking lacks a root or filesystem access prevents inspection |
 | W16 | Unparseable `stale_after` | Value is not an ISO 8601 datetime with UTC offset (or bare date), so W11 cannot run; fix or remove it |
 | W17 | Unusable schema file | `schema file '<name>' cannot be parsed: <reason>`: syntax error, unreadable, or not a mapping; the type has no schema |
 | W18 | Log order | `log.md` date headings repeat or are not newest first; `lint --check` fails on W5 and W18 |
+| W19 | Not a concept | A `.md` file has no frontmatter, or no `type`: an annex (`README.md`, notes); it is left out of the relations. Not a failure for `okfkb validate` |
+| W20 | Source without resource | A `sources` entry has no `resource` |
+| W21 | Incomplete `verified` entry | A `verified` entry has no `by` or no `at` (in 0.3 bundles also an `at` that cannot be read); the event is ignored by the trust tier |
+| W22 | Incomplete `generated` | 0.3 bundles only: `generated` has no `by`, or an `at` that cannot be read (a missing `at` is `W3`) |
+| W23 | `superseded_by` misused | `superseded_by` is a list or an old single ID, or is set without `status: deprecated`. For a list the message shows each item (title, description, state) and the `superseded_by` / `replaced_by` lines to paste for each choice; never pick the main replacement without the user when the items differ in kind |
+| W24 | Unknown `okf_version` | The root `index.md` declares a version that is not `0.1`, `0.2` or `0.3`; reported once; the bundle is still read as 0.3 |
 
 ### Informational (I1)
 
@@ -434,10 +444,12 @@ my-bundle/
 │   └── metric.schema.json
 └── metrics/
     ├── mrr.md
+    ├── notes.md
     └── churn.md
 
-Validation: 2 errors, 1 warning
-- E2: metrics/mrr.md — missing 'type' field
+Validation: 1 error, 3 warnings
+- E4: metrics/mrr.md — schema validation failed
+- W19: metrics/notes.md — not a concept (no frontmatter)
 - W2: metrics/churn.md — broken link to a missing attachment
 - W4: metrics/ — directory missing index.md
 ```

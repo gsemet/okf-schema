@@ -394,7 +394,7 @@ def test_validate_valid_bundle_exits_0() -> None:
 def test_validate_invalid_bundle_exits_1() -> None:
     """validate exits 1 for a non-conformant bundle."""
     runner = CliRunner()
-    invalid = BUNDLE_FIXTURES / "invalid" / "e1-no-frontmatter"
+    invalid = BUNDLE_FIXTURES / "invalid" / "e1-unparseable-yaml"
     result = runner.invoke(cli, ["validate", "--path", str(invalid)])
     assert result.exit_code == 1
     assert "E1" in result.output

@@ -29,6 +29,8 @@ scopes:
         tests/test_cli_remaining.py, tests/test_edge_cases.py,
         tests/test_file_links.py, tests/test_formatter.py,
         tests/test_integration.py, tests/test_internal.py,
+        tests/test_okf03_boundary.py, tests/test_okf03_lint_output.py,
+        tests/test_okf03_rules.py,
         tests/test_okf2_compliance.py, tests/test_package.py,
         tests/test_validator.py, tests/test_examples.py,
         tests/test_projection.py]
@@ -41,7 +43,8 @@ scopes:
         tests/test_kb_finding.py, tests/test_kb_install.py,
         tests/test_kb_navigate.py, tests/test_kb_patterns.py,
         tests/test_kb_scaffold.py, tests/test_skill_installer.py,
-        tests/test_skill_resources.py, tests/test_tutorial_okfkb.py]
+        tests/test_shipped_files.py, tests/test_skill_resources.py,
+        tests/test_tutorial_okfkb.py]
   okfreq:
     id_token: OKFREQ
     folder: okfreq
@@ -52,5 +55,7 @@ scopes:
         tests/test_acceptance_okfreq.py, tests/test_okfreq_acceptance_paths.py,
         tests/test_okfreq_acceptance_paths_cli.py, tests/test_okfreq_docs.py,
         tests/test_examples.py, tests/test_skill_resources.py,
-        tests/test_okfreq_cli.py, tests/test_requirement_indexes.py,
-        tests/test_tutorial_okfreq.py, tests/test_okfreq_projection.py]
+        tests/test_okfreq_boundary.py, tests/test_okfreq_cli.py,
+        tests/test_requirement_indexes.py,
+        tests/test_tutorial_okfreq.py, tests/test_okfreq_projection.py,
+        tests/test_shipped_files.py]

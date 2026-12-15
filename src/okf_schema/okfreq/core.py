@@ -36,7 +36,29 @@ from jsonschema import Draft202012Validator, FormatChecker
 from ruamel.yaml.comments import CommentedMap
 from ruamel.yaml.scalarstring import LiteralScalarString
 
-from okf_schema._internal.yaml import dump_yaml, extract_frontmatter, make_yaml, parse_yaml
+from okf_schema._internal.supersession import (
+    LIST_MARKER,
+    Match,
+    bundle_lookup,
+    describe,
+    list_message,
+    schema_hint_text,
+    slash_path,
+)
+from okf_schema._internal.utils import (
+    BOUNDARY_REFUSAL,
+    BundleBoundaryError,
+    resolve_path_value,
+    root_relative,
+)
+from okf_schema._internal.yaml import (
+    dump_yaml,
+    extract_frontmatter,
+    make_yaml,
+    newline_of,
+    parse_yaml,
+    rewrite_frontmatter,
+)
 from okf_schema.api import check_file_links
 from okf_schema.file_links import _FileLinkContext
 from okf_schema.projection import (
@@ -86,6 +108,7 @@ LINK_PROJECTION_LABELS = {
     "derived_by": "Derived by",
     "depends_on": "Depends on",
     "superseded_by": "Superseded by",
+    "replaced_by": "Replaced by",
     "supersedes": "Supersedes",
     "relates_to": "Relates to",
 }
@@ -103,7 +126,8 @@ LIFECYCLE_DESCRIPTION = """Explicit, human-controlled lifecycle state.
   agreement. Allowed only where approval_lock is true for the requirement's tier
   and scope.
 - deprecated: no longer in force and not replaced; kept for history.
-- superseded: replaced by the requirements listed in superseded_by; kept for history.
+- superseded: replaced by the requirement at superseded_by (the main replacement),
+  and by those in replaced_by when there are several; kept for history.
 OKF consumers read the generated status mapped by x-okf-status-projection.
 """
 GUIDELINE_NAME = "requirements.guidelines.md"
@@ -393,8 +417,12 @@ def _atomic_write(path: Path, text: str) -> None:  # pragma: no cover - OS failu
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as stream:
-            stream.write(text)
+        # Bytes, not text: a text-mode write turns "\n" into "\r\n" on Windows.
+        data = text.replace("\r\n", "\n")
+        if newline_of(path) == "\r\n":
+            data = data.replace("\n", "\r\n")
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(data.encode("utf-8"))
             stream.flush()
             os.fsync(stream.fileno())
         for attempt in range(5):
@@ -468,7 +496,7 @@ def initialize_bundle(path: Path, force: bool = False) -> tuple[Path, str]:
     tiers = root / "tiers"
     for folder in (root / "guidelines", tiers / "_schema", tiers / "strs", tiers / "swrs"):
         folder.mkdir(parents=True, exist_ok=True)
-    index = "---\nokf_version: '0.2'\nrequirements_layer: okfreq\n---\n\n# Requirements\n"
+    index = "---\nokf_version: '0.3'\nrequirements_layer: okfreq\n---\n\n# Requirements\n"
 
     def schema_text(level: str) -> str:
         """Return a valid generated schema for the requested level."""
@@ -628,6 +656,20 @@ def initialize_bundle(path: Path, force: bool = False) -> tuple[Path, str]:
                     "description": "Other requirement IDs this one depends on.",
                 },
                 "superseded_by": {
+                    "type": "string",
+                    "x-okf-link": {
+                        "resolution": "path-field",
+                        "syntax": "plain",
+                        "tooltip_shows_fields": ["description"],
+                        "preview_shows_fields": ["description"],
+                    },
+                    "description": (
+                        "Path of the requirement that replaces this one, the main replacement, "
+                        "written from tiers/ as in /swrs/core/SwRS-EXAMPLE-CORE-002.md; "
+                        "required when the lifecycle is superseded and forbidden otherwise."
+                    ),
+                },
+                "replaced_by": {
                     "type": "array",
                     "items": {
                         "type": "string",
@@ -640,8 +682,8 @@ def initialize_bundle(path: Path, force: bool = False) -> tuple[Path, str]:
                         },
                     },
                     "description": (
-                        "Requirement IDs that replace this one; required when the lifecycle "
-                        "is superseded and forbidden otherwise."
+                        "IDs of the other requirements that replace this one, besides the "
+                        "main one at superseded_by; allowed only beside superseded_by."
                     ),
                 },
                 "supersedes": {
@@ -710,7 +752,9 @@ def initialize_bundle(path: Path, force: bool = False) -> tuple[Path, str]:
         }
         base_properties = cast("dict[str, dict[str, Any]]", base["properties"])
         for name, label in LINK_PROJECTION_LABELS.items():
-            base_properties[name]["items"]["x-okf-link"]["link-projection"] = label
+            prop = base_properties[name]
+            annotated = prop if "x-okf-link" in prop else prop["items"]
+            annotated["x-okf-link"]["link-projection"] = label
         if level == "base":
             return dump_yaml(base) + "\n"
         tier = "StRS" if level == "strs" else "SwRS"
@@ -1488,6 +1532,13 @@ def merge_config(root: Path, source: Path) -> list[str]:
     return conflicts
 
 
+_WAYS_OUT = (
+    ". Every .md file under tiers/ is a requirement. Restore the requirement's frontmatter "
+    "(a mapping with its id), or, if the file is an annex, move it outside tiers/"
+)
+"""Tail of the error for a ``.md`` under ``tiers/`` that is not a requirement."""
+
+
 def load_requirements(root: Path) -> dict[str, tuple[Path, dict[str, Any], str]]:
     """Load requirement Markdown documents keyed by stable ID.
 
@@ -1527,10 +1578,10 @@ def load_requirements(root: Path) -> dict[str, tuple[Path, dict[str, Any], str]]
         frontmatter, _ = extract_frontmatter(text)
         data = parse_yaml(frontmatter) if frontmatter is not None else None
         if not isinstance(data, dict):
-            raise RequirementError(f"{file}: missing or invalid mapping frontmatter")
+            raise RequirementError(f"{file}: missing or invalid mapping frontmatter{_WAYS_OUT}")
         identifier = data.get("id")
         if not isinstance(identifier, str) or not identifier.strip():
-            raise RequirementError(f"{file}: missing or invalid requirement ID")
+            raise RequirementError(f"{file}: missing or invalid requirement ID{_WAYS_OUT}")
         if identifier in result:
             raise RequirementError(f"duplicate requirement ID: {identifier}")
         result[identifier] = (file, data, text)
@@ -1791,6 +1842,7 @@ def retire_requirement(root: Path, identifier: str, *, reason: str | None = None
             f"{identifier} is {data.get(field)}, not draft; "
             "use archive or supersede to retire a published requirement"
         )
+    replacements = _replacement_ids(root, requirements)
     references = sorted(
         other
         for other, (_, other_data, _) in requirements.items()
@@ -1799,7 +1851,7 @@ def retire_requirement(root: Path, identifier: str, *, reason: str | None = None
             identifier in (other_data.get("derives_from") or [])
             or identifier in (other_data.get("depends_on") or [])
             or identifier in _listed_ids(other_data.get("relates_to"))
-            or identifier in _superseded_by_ids(other_data)
+            or identifier in replacements[other]
         )
     )
     if references:
@@ -1839,11 +1891,17 @@ def retire_requirement(root: Path, identifier: str, *, reason: str | None = None
 def supersede_requirement(root: Path, target: str, replacements: list[str]) -> Path:
     """Mark ``target`` superseded by one or more replacement requirements.
 
-    Sets ``lifecycle: superseded`` and writes ``superseded_by`` as a list,
-    replacing any previous value (including the legacy scalar form). The body,
-    UUID and other metadata are preserved. Nothing is written when a check fails.
+    Sets ``lifecycle: superseded``. The first replacement is the main one: its path
+    from ``tiers/`` goes to ``superseded_by``, and the others, in the order given,
+    go to ``replaced_by``. Any previous value of both fields is replaced, so
+    ``replaced_by`` is removed when there is one replacement. The body, UUID and
+    other metadata are preserved. Nothing is written when a check fails.
 
     .. versionadded:: 0.15.0
+
+    .. versionchanged:: 0.20.0
+        ``superseded_by`` is the path of the first replacement and ``replaced_by``
+        lists the others.
 
     Args:
         root:
@@ -1851,7 +1909,7 @@ def supersede_requirement(root: Path, target: str, replacements: list[str]) -> P
         target:
             ID of the requirement to supersede.
         replacements:
-            IDs of the requirements that replace it, in the order to record.
+            IDs of the requirements that replace it. The first is the main one.
 
     Returns:
         The path of the updated requirement document.
@@ -1860,7 +1918,7 @@ def supersede_requirement(root: Path, target: str, replacements: list[str]) -> P
         RequirementError:
             If the target or a replacement is unknown, a replacement is the
             target itself or is listed twice, no replacement is given, or the
-            replacements would make ``superseded_by`` cyclic.
+            replacements would make the supersession cyclic.
 
     Examples:
         >>> from tempfile import TemporaryDirectory
@@ -1885,34 +1943,48 @@ def supersede_requirement(root: Path, target: str, replacements: list[str]) -> P
     if len(set(replacements)) != len(replacements):
         raise RequirementError("duplicate replacement requirement")
     edges = {
-        identifier: [item for item in _superseded_by_ids(data) if item in requirements]
-        for identifier, (_, data, _) in requirements.items()
+        identifier: [item for item in ids if item in requirements]
+        for identifier, ids in _replacement_ids(root, requirements).items()
     }
     edges[target] = list(replacements)
     for cycle in _supersession_cycles(edges):
         if target in cycle:
-            raise RequirementError(f"superseded_by would form a cycle: {' -> '.join(cycle)}")
+            raise RequirementError(f"the supersession would form a cycle: {' -> '.join(cycle)}")
     file, _, text = requirements[target]
     field = lifecycle_field(load_config(root))
-    rendered = _render_frontmatter(text, {field: "superseded", "superseded_by": replacements})
+    main_path = slash_path(root_relative(requirements[replacements[0]][0], tiers_path(root)))
+    rendered = _render_frontmatter(
+        text,
+        {
+            field: "superseded",
+            "superseded_by": main_path,
+            "replaced_by": list(replacements[1:]) or None,
+        },
+    )
     _atomic_write(file, _projected(root, file, rendered))
     return file
 
 
 def _render_frontmatter(text: str, updates: dict[str, Any]) -> str:
-    """Update selected generated fields while preserving the body."""
-    frontmatter, body = extract_frontmatter(text)
+    """Update selected generated fields, writing again only the keys that change.
+
+    Every other frontmatter line and the whole body keep their exact bytes. A value
+    of ``None`` removes the key. *text* itself is returned when nothing changes.
+    """
+    frontmatter, _ = extract_frontmatter(text)
     if frontmatter is None:
         raise RequirementError("requirement has no frontmatter")
-    data = make_yaml().load(frontmatter)
+    yaml = make_yaml()
+    data = yaml.load(frontmatter)
     if not isinstance(data, dict):
         raise RequirementError("requirement frontmatter is not a mapping")
+    before = yaml.load(frontmatter)
     for key, value in updates.items():
         if value is None:
             data.pop(key, None)
-        else:
+        elif key not in data or data[key] != value:
             data[key] = value
-    return f"---\n{dump_yaml(data)}---\n{body}"
+    return rewrite_frontmatter(text, frontmatter, before, data, yaml)
 
 
 def marker_scan(root: Path) -> dict[str, Any]:
@@ -2398,25 +2470,65 @@ def _listed_ids(value: Any) -> list[str]:
     return []
 
 
-def _superseded_by_ids(data: dict[str, Any]) -> list[str]:
-    """Return the IDs in ``superseded_by``, reading the legacy scalar form as one ID."""
-    return _listed_ids(data.get("superseded_by"))
+def _path_key(path: Path) -> str:
+    """Return the key under which a requirement file is compared with a resolved path."""
+    return os.path.normcase(os.path.abspath(path))
+
+
+def _replacements(
+    root: Path,
+    requirements: dict[str, tuple[Path, dict[str, Any], str]],
+) -> dict[str, tuple[str | None, list[str]]]:
+    """Return, for each requirement, its main replacement and its other replacements.
+
+    The main replacement is the ID of the requirement whose path ``superseded_by``
+    holds, ``None`` when there is none or it names no requirement. The others are
+    the IDs of ``replaced_by``.
+    """
+    tiers = tiers_path(root)
+    by_path = {_path_key(file): identifier for identifier, (file, _, _) in requirements.items()}
+    result: dict[str, tuple[str | None, list[str]]] = {}
+    for identifier, (file, data, _) in requirements.items():
+        main: str | None = None
+        value = data.get("superseded_by")
+        if isinstance(value, str) and value.strip():
+            found = resolve_path_value(value, file, tiers)
+            if found is not None:
+                main = by_path.get(_path_key(found))
+        others = data.get("replaced_by")
+        result[identifier] = (main, _listed_ids(others) if isinstance(others, list) else [])
+    return result
+
+
+def _replacement_ids(
+    root: Path,
+    requirements: dict[str, tuple[Path, dict[str, Any], str]],
+) -> dict[str, list[str]]:
+    """Return, for each requirement, the IDs of every replacement: the main one, then the others."""
+    return {
+        identifier: ([main] if main else []) + others
+        for identifier, (main, others) in _replacements(root, requirements).items()
+    }
 
 
 def _supersession_reverse(
     requirements: dict[str, tuple[Path, dict[str, Any], str]],
+    replacements: dict[str, list[str]],
 ) -> dict[str, list[str]]:
-    """Return, for each requirement, the sorted IDs of those it replaces (``supersedes``)."""
+    """Return, for each requirement, the sorted IDs of those it replaces (``supersedes``).
+
+    Both ``superseded_by`` and ``replaced_by`` count, as *replacements* holds them.
+    """
     reverse: dict[str, list[str]] = {identifier: [] for identifier in requirements}
-    for identifier, (_, data, _) in requirements.items():
-        for replacement in dict.fromkeys(_superseded_by_ids(data)):
+    for identifier in requirements:
+        for replacement in dict.fromkeys(replacements[identifier]):
             if replacement in reverse and replacement != identifier:
                 reverse[replacement].append(identifier)
     return {identifier: sorted(values) for identifier, values in reverse.items()}
 
 
 def _supersession_cycles(edges: dict[str, list[str]]) -> list[list[str]]:
-    """Return each cycle of the ``superseded_by`` graph once, as a closed ID path.
+    """Return each cycle of the supersession graph once, as a closed ID path.
 
     Args:
         edges:
@@ -2454,54 +2566,144 @@ def _supersession_cycles(edges: dict[str, list[str]]) -> list[list[str]]:
     return [cycles[key] for key in sorted(cycles)]
 
 
+def _requirement_lookup(
+    root: Path,
+    requirements: dict[str, tuple[Path, dict[str, Any], str]],
+    file: Path,
+) -> Any:
+    """Return the lookup of the items of a ``superseded_by`` list of *file*.
+
+    An item is a requirement ID, else it is looked up as a path in ``tiers/``.
+    """
+    tiers = tiers_path(root)
+    by_path = bundle_lookup(file, tiers)
+
+    def lookup(item: str) -> Match:
+        if item in requirements:
+            found_file, data, _ = requirements[item]
+            return Match(describe(data, slash_path(root_relative(found_file, tiers))))
+        return by_path(item)
+
+    return lookup
+
+
+def _schema_hint(root: Path) -> str:
+    """Return the text for a ``tiers/_schema`` that still declares ``superseded_by`` as a list."""
+    schema_dir = tiers_path(root) / "_schema"
+    for candidate in sorted(schema_dir.glob("*.schema.y*ml")):
+        try:
+            text = candidate.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        data = parse_yaml(text)
+        declared = (data or {}).get("properties", {}).get("superseded_by")
+        if isinstance(declared, dict) and declared.get("type") == "array":
+            return schema_hint_text(f"_schema/{candidate.name}", "requirement")
+    return ""
+
+
 def _relation_findings(
     requirements: dict[str, tuple[Path, dict[str, Any], str]],
     lifecycle_key: str = "lifecycle",
+    root: Path | None = None,
 ) -> list[str]:
-    """Check ``superseded_by`` and ``relates_to`` authoring rules.
+    """Check ``superseded_by``, ``replaced_by`` and ``relates_to`` authoring rules.
+
+    ``superseded_by`` is the path of the main replacement; ``replaced_by`` lists the
+    IDs of the others. A list, or an ID in place of the path, is an error with the
+    text of the first case of W23.
 
     Returns:
-        Error findings (no code prefix) plus ``I2`` informational findings for the
-        legacy scalar ``superseded_by`` form, which is still accepted.
+        Error findings (no code prefix).
     """
     # @implements_req SwRS-OKFSCHEMA-OKFREQ-012
     findings: list[str] = []
     edges: dict[str, list[str]] = {}
+    replacements = _replacements(root, requirements) if root is not None else {}
+    hint = _schema_hint(root) if root is not None else ""
     for identifier, (file, data, _) in requirements.items():
-        for field in ("superseded_by", "relates_to"):
-            value = data.get(field)
-            if value is None or isinstance(value, list):
-                shaped = value is None or all(isinstance(item, str) for item in value)
-            else:
-                shaped = field == "superseded_by" and isinstance(value, str)
-            if not shaped:
-                findings.append(f"{file}: {field} must be a list of requirement IDs")
-                continue
-            if isinstance(value, str) and value.strip():
+        value = data.get("relates_to")
+        if value is not None and not (
+            isinstance(value, list) and all(isinstance(item, str) for item in value)
+        ):
+            findings.append(f"{file}: relates_to must be a list of requirement IDs")
+        ids = _listed_ids(value)
+        findings.extend(
+            f"{file}: relates_to must not reference the requirement itself"
+            for target in ids
+            if target == identifier
+        )
+        findings.extend(
+            f"{file}: duplicate relates_to target {target}"
+            for target in sorted({item for item in ids if ids.count(item) > 1})
+        )
+
+        main_value = data.get("superseded_by")
+        has_main = not (
+            main_value is None
+            or (isinstance(main_value, (str, list)) and not main_value)
+            or (isinstance(main_value, str) and not main_value.strip())
+        )
+        if has_main:
+            if root is not None and isinstance(main_value, list):
                 findings.append(
-                    f"I2 {file}: superseded_by is a single ID; write a list "
-                    f"([{value}]) - the scalar form is still accepted"
+                    list_message(
+                        file,
+                        list(main_value),
+                        _requirement_lookup(root, requirements, file),
+                        schema_hint=hint,
+                        subject="Requirement",
+                    )
                 )
-            ids = _listed_ids(value)
-            for target in ids:
-                if target == identifier:
-                    findings.append(f"{file}: {field} must not reference the requirement itself")
-            for target in sorted({item for item in ids if ids.count(item) > 1}):
-                findings.append(f"{file}: duplicate {field} target {target}")
-            if field == "superseded_by":
-                edges[identifier] = [
-                    target
-                    for target in dict.fromkeys(ids)
-                    if target in requirements and target != identifier
-                ]
-        replaced_by = _superseded_by_ids(data)
+            elif root is not None and isinstance(main_value, str) and main_value in requirements:
+                findings.append(
+                    list_message(
+                        file,
+                        [main_value],
+                        _requirement_lookup(root, requirements, file),
+                        schema_hint=hint,
+                        subject="Requirement",
+                        lead=f"superseded_by is the ID '{main_value}', not a path",
+                    )
+                )
+            elif not isinstance(main_value, str):
+                findings.append(f"{file}: superseded_by must be the path of one requirement")
+        others = data.get("replaced_by")
+        if others is not None and not (
+            isinstance(others, list) and all(isinstance(item, str) for item in others)
+        ):
+            findings.append(f"{file}: replaced_by must be a list of requirement IDs")
+        main, listed = replacements.get(identifier, (None, _listed_ids(others)))
+        everything = ([main] if main else []) + listed
+        findings.extend(
+            f"{file}: a requirement must not be replaced by itself ({target})"
+            for target in dict.fromkeys(everything)
+            if target == identifier
+        )
+        findings.extend(
+            f"{file}: duplicate replacement {target}"
+            for target in sorted({item for item in everything if everything.count(item) > 1})
+        )
+        edges[identifier] = [
+            target
+            for target in dict.fromkeys(everything)
+            if target in requirements and target != identifier
+        ]
         lifecycle = data.get(lifecycle_key)
-        if lifecycle == "superseded" and not replaced_by:
-            findings.append(f"{file}: lifecycle superseded requires a non-empty superseded_by")
-        if lifecycle != "superseded" and replaced_by:
+        if lifecycle == "superseded" and not has_main:
+            findings.append(
+                f"{file}: lifecycle superseded requires superseded_by, "
+                "the path of the main replacement, such as /swrs/core/SwRS-EXAMPLE-CORE-002.md"
+            )
+        if lifecycle != "superseded" and has_main:
             findings.append(f"{file}: superseded_by is only valid when lifecycle is superseded")
+        if others and not has_main:
+            findings.append(f"{file}: replaced_by is only valid beside superseded_by")
     for cycle in _supersession_cycles(edges):
-        findings.append(f"{requirements[cycle[0]][0]}: superseded_by cycle {' -> '.join(cycle)}")
+        findings.append(
+            f"{requirements[cycle[0]][0]}: supersession cycle {' -> '.join(cycle)} "
+            "(superseded_by and replaced_by)"
+        )
     return findings
 
 
@@ -2511,16 +2713,22 @@ def graph(root: Path) -> dict[str, Any]:
     .. versionchanged:: 0.15.0
         Also return ``superseded_by``, the computed ``supersedes`` and ``relates_to``.
 
+    .. versionchanged:: 0.20.0
+        ``superseded_by`` is one ID (``None`` when there is none), the requirement at
+        the path of the field, and ``replaced_by`` lists the IDs of the others;
+        ``supersedes`` covers both.
+
     Args:
         root:
             Bundle root containing the requirement documents.
 
     Returns:
         Authored parent edges (``derives_from``), computed child edges
-        (``derived_by``), authored replacements (``superseded_by``), their computed
-        inverse (``supersedes``), authored lateral links (``relates_to``) and graph
-        errors, including unknown ``derives_from``, ``superseded_by`` or
-        ``relates_to`` targets.
+        (``derived_by``), the main replacement (``superseded_by``), the other
+        replacements (``replaced_by``), their computed inverse (``supersedes``),
+        authored lateral links (``relates_to``) and graph errors, including unknown
+        ``derives_from``, ``superseded_by``, ``replaced_by`` or ``relates_to``
+        targets.
 
     Examples:
         >>> from tempfile import TemporaryDirectory
@@ -2538,21 +2746,35 @@ def graph(root: Path) -> dict[str, Any]:
                 errors.append(f"{file}: unknown derives_from target {parent}")
             else:
                 reverse[parent].append(identifier)
-    for file, data, _ in requirements.values():
-        for field in ("superseded_by", "relates_to"):
-            for target in _listed_ids(data.get(field)):
-                if target not in requirements:
-                    errors.append(f"{file}: unknown {field} target {target}")
+    replacements = _replacements(root, requirements)
+    for identifier, (file, data, _) in requirements.items():
+        for target in _listed_ids(data.get("relates_to")):
+            if target not in requirements:
+                errors.append(f"{file}: unknown relates_to target {target}")
+        for target in replacements[identifier][1]:
+            if target not in requirements:
+                errors.append(f"{file}: unknown replaced_by target {target}")
+        value = data.get("superseded_by")
+        if (
+            isinstance(value, str)
+            and value.strip()
+            and value not in requirements
+            and replacements[identifier][0] is None
+        ):
+            errors.append(f"{file}: unknown superseded_by target {value}")
+    every = {
+        identifier: ([main] if main else []) + others
+        for identifier, (main, others) in replacements.items()
+    }
     return {
         "derives_from": {
             identifier: data[1].get("derives_from", []) or []
             for identifier, data in requirements.items()
         },
         "derived_by": {identifier: sorted(values) for identifier, values in reverse.items()},
-        "superseded_by": {
-            identifier: _superseded_by_ids(data[1]) for identifier, data in requirements.items()
-        },
-        "supersedes": _supersession_reverse(requirements),
+        "superseded_by": {identifier: main for identifier, (main, _) in replacements.items()},
+        "replaced_by": {identifier: others for identifier, (_, others) in replacements.items()},
+        "supersedes": _supersession_reverse(requirements, every),
         "relates_to": {
             identifier: _listed_ids(data[1].get("relates_to"))
             for identifier, data in requirements.items()
@@ -2694,7 +2916,12 @@ def validate_requirements(
                         for m in accepted_markers[identifier]
                     )
                 else:
-                    errors.append(f"{file}: {error.message}")
+                    message = error.message
+                    if list(error.absolute_path)[:1] in (["superseded_by"], ["replaced_by"]):
+                        hint = _schema_hint(root)
+                        if hint:
+                            message = f"{message}. {hint}"
+                    errors.append(f"{file}: {message}")
             projection = projections.setdefault(level, schema_projection(schema_data))
             if projection.status_field not in (None, "status"):
                 expected = projected_status(data, projection)
@@ -2709,7 +2936,7 @@ def validate_requirements(
                     data,
                     schema_data,
                     file,
-                    bundle_root=root,
+                    bundle_root=tiers_path(root),
                     project_root=project_root,
                     _context=link_context,
                 ):
@@ -2769,7 +2996,7 @@ def validate_requirements(
             if not state[identifier]["accepts"] and _acceptance_waiver(data) is None:
                 errors.append(_acceptance_warning(config, identifier, file))
     errors.extend(graph(root)["errors"])
-    errors.extend(_relation_findings(requirements, lifecycle_key))
+    errors.extend(_relation_findings(requirements, lifecycle_key, root))
     errors.extend(_okf_findings(root))
     return errors
 
@@ -2806,14 +3033,43 @@ def _swrs_schema_refusal_findings(
     ]
 
 
+def is_boundary_finding(finding: str) -> bool:
+    """Return whether a :func:`validate_requirements` finding is the boundary refusal.
+
+    .. versionadded:: 0.20.0
+
+    A link inside ``tiers/`` that leaves the bundle is reported as one error, next
+    to the others. ``okfreq validate`` and ``okfreq lint`` exit 2 when it is there.
+
+    Args:
+        finding:
+            One finding string returned by :func:`validate_requirements`.
+
+    Returns:
+        ``True`` when the finding is the refusal of a link leaving ``tiers/``.
+
+    Examples:
+        >>> is_boundary_finding("W3 index.md: no timestamp")
+        False
+        >>> is_boundary_finding("tiers: Concept path is outside the bundle: a.md (bundle: tiers)")
+        True
+    """
+    return f"{BOUNDARY_REFUSAL}: " in finding
+
+
 def _okf_findings(root: Path) -> list[str]:
     """Run the base OKF checks of ``okf-schema validate`` on the tiers folder."""
     # @implements_req SwRS-OKFSCHEMA-OKFREQ-014
-    report = validate_okf_bundle(tiers_path(root))
+    try:
+        report = validate_okf_bundle(tiers_path(root))
+    except BundleBoundaryError as exc:
+        return [f"{tiers_path(root)}: {exc}"]
     return [
         f"{finding.code} {finding.path}: {finding.message}"
         for finding in [*report.errors, *report.warnings, *report.infos]
         if finding.code not in _OKF_IGNORED_CODES
+        # okfreq reports a list in superseded_by itself, as an error with the same text
+        and not (finding.code == "W23" and LIST_MARKER in finding.message)
     ]
 
 
@@ -2884,7 +3140,7 @@ def update_coverage(
         for parent in data.get("derives_from", []) or []:
             if parent in reverse:
                 reverse[parent].append(str(data.get("id")))
-    supersedes = _supersession_reverse(requirements)
+    supersedes = _supersession_reverse(requirements, _replacement_ids(root, requirements))
     projector = requirement_projector(root, config)
     changed: list[str] = []
     for identifier, (file, _, text) in requirements.items():
@@ -2925,15 +3181,10 @@ def update_coverage(
         }
         rendered = _render_frontmatter(text, updates)
         if str(requirements[identifier][1].get("type")) == "StRS":
-            frontmatter, body = extract_frontmatter(rendered)
-            if frontmatter is not None:
-                data = make_yaml().load(frontmatter)
-                if isinstance(data, dict):
-                    data.pop("implemented_in_files", None)
-                    if not acceptance_mode:
-                        data.pop("tested_in_files", None)
-                        data.pop("accepted_in_files", None)
-                    rendered = f"---\n{dump_yaml(data)}---\n{body}"
+            removed: dict[str, Any] = {"implemented_in_files": None}
+            if not acceptance_mode:
+                removed.update({"tested_in_files": None, "accepted_in_files": None})
+            rendered = _render_frontmatter(rendered, removed)
         try:
             rendered = projector.project(file, rendered)
         except ProjectionError as exc:
@@ -3131,6 +3382,7 @@ def report(root: Path) -> dict[str, Any]:
             "tier": data.get("tier", data.get("type")),
             "derives_from": data.get("derives_from", []) or [],
             "superseded_by": graph_result["superseded_by"][identifier],
+            "replaced_by": graph_result["replaced_by"][identifier],
             "supersedes": graph_result["supersedes"][identifier],
             "relates_to": graph_result["relates_to"][identifier],
             "coverage_target": coverage_target,
@@ -3176,7 +3428,7 @@ def report(root: Path) -> dict[str, Any]:
         package_version = "unknown"
     detailed = {
         "report_format": "okfreq-requirements-report",
-        "format_version": 2,
+        "format_version": 3,
         "generated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "generated_by": {
             "tool": "okfreq",
@@ -3367,7 +3619,7 @@ def report_schema() -> dict[str, Any]:
         ],
         "properties": {
             "report_format": {"const": "okfreq-requirements-report"},
-            "format_version": {"type": "integer", "const": 2},
+            "format_version": {"type": "integer", "const": 3},
             "generated_at": {"type": "string", "format": "date-time"},
             "generated_by": {
                 "type": "object",
@@ -3480,7 +3732,8 @@ def report_schema() -> dict[str, Any]:
                     "scope": {"type": ["string", "null"]},
                     "tier": {"type": ["string", "null"]},
                     "derives_from": {"type": "array", "items": {"type": "string"}},
-                    "superseded_by": {"type": "array", "items": {"type": "string"}},
+                    "superseded_by": {"type": ["string", "null"]},
+                    "replaced_by": {"type": "array", "items": {"type": "string"}},
                     "supersedes": {"type": "array", "items": {"type": "string"}},
                     "relates_to": {"type": "array", "items": {"type": "string"}},
                     "coverage_target": {"type": "boolean"},

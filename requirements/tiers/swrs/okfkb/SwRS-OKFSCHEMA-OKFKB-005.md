@@ -35,6 +35,8 @@ scenarios:
   title: Propose a supported consolidation
 - id: S2
   title: Encounter contradictory evidence
+- id: S3
+  title: Record a replacement with one main path
 default_owner_email: gaetan@xeberon.net
 ---
 
@@ -59,6 +61,14 @@ confirmation before promoting a synthesized conclusion.
 - WHEN consolidation is attempted
 - THEN the workflow reports the contradiction and does not silently promote or
   discard either finding
+
+### Scenario S3: Record a replacement with one main path
+
+- GIVEN a Finding replaced by several newer Findings
+- WHEN the workflow records the replacement after human confirmation
+- THEN the older Finding gets `status: deprecated`, `kb_status: superseded`, one
+  `superseded_by` path to the replacement a reader should land on, and the others in
+  `replaced_by`; the body is unchanged
 
 ### Verification notes
 

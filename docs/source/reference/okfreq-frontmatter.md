@@ -21,7 +21,8 @@ notes. Unknown properties are allowed and must be preserved.
 | `origin` | yes | authored | Source of the requirement, such as `native`, `imported`, or a tool name. |
 | `derives_from` | conditional | authored | IDs of higher-level requirements, with case-sensitive Markdown filename-stem navigation hints. Native `SwRS` requirements need at least one `StRS` ID. |
 | `depends_on` | no | authored | Semantic prerequisite or dependency IDs. This is not generated coverage. |
-| `superseded_by` | when `req_lifecycle: superseded` | authored | List of one or more requirement IDs that replace this requirement. Required and non-empty exactly when the lifecycle is `superseded`; written by `okfreq supersede`. A single ID written by earlier releases (`superseded_by: SwRS-new-001`) is still read as a one-item list. |
+| `superseded_by` | when `req_lifecycle: superseded` | authored | One path to the requirement that replaces this one, the main replacement, written from the root of `tiers/` (`/swrs/core/SwRS-new-001.md`) or from the file's own directory. Required exactly when the lifecycle is `superseded`; written by `okfreq supersede`. It goes with the generated `status: deprecated`. |
+| `replaced_by` | no | authored | List of the IDs of the other requirements that replace this one, besides the main one in `superseded_by`. Allowed only beside `superseded_by`; absent when there is a single replacement. An OKF-KB extension: OKF 0.3 has no such field. Written by `okfreq supersede`. |
 | `relates_to` | no | authored | List of requirement IDs related to this one laterally, at any level or scope, for example a sibling feature or a requirement from another release. It has no derivation, supersession or coverage meaning and no generated inverse. |
 | `verification_method` | no | authored | Controlled method used to verify the requirement, for example `test`, `analysis`, `inspection`, or `demonstration`. |
 | `verification_criteria` | no | authored | Optional pass criteria that make verification concrete. |
@@ -50,7 +51,7 @@ through the commands below or an explicit edit; okfreq never infers it.
 | `proposed` | Implemented and in force, but not frozen. | Changes through the project's usual plan and review, with no explicit owner agreement. |
 | `approved` | Frozen by its owner. | Any significant change (normative statement, scenarios, verification criteria, deprecation or supersession) needs the owner's explicit, justified agreement, recorded in `approved_by` and `approved_at`. Editorial fixes that keep the meaning are free, and so is an edit that only adds `scenarios:` to the frontmatter: it leaves `approved_by` and `approved_at` unchanged unless the owner gives a new approval, and is logged in `tiers/log.md` naming the agreement. Allowed only where `approval_lock` is true for the tier and scope. |
 | `deprecated` | No longer in force, without replacement (`okfreq archive`). | Kept for history; its ID is never reused. |
-| `superseded` | Replaced by the requirements in `superseded_by` (`okfreq supersede`). | Kept for history. |
+| `superseded` | Replaced by the requirement at `superseded_by`, and those in `replaced_by` (`okfreq supersede`). | Kept for history. |
 
 Which requirements can be frozen, and by whom, is set per tier and per scope in
 `config.yml` ({ref}`okfreq-ownership-and-approval`):
@@ -95,7 +96,7 @@ verified:                                        # generated from the approval
 
 ## Native OKF projection
 
-The `tiers/` folder is a plain OKF v0.2 bundle. okfreq keeps its own vocabulary
+The `tiers/` folder is a plain OKF 0.3 bundle (`okf_version: "0.3"`; 0.2 and 0.1 are still read). okfreq keeps its own vocabulary
 and generates, as the schemas declare, the fields a consumer that knows only OKF
 reads:
 
@@ -103,7 +104,7 @@ reads:
 |---|---|---|
 | `req_lifecycle` | `status` (section 5.4) | `x-okf-status-projection` on the lifecycle property |
 | `approved_by`, `approved_at` | `verified` (section 5.2), by a `human:` actor | built in, when `verified` is in `generated_fields` |
-| `derives_from`, `derived_by`, `depends_on`, `superseded_by`, `supersedes`, `relates_to` | Markdown links in the body (section 6.1) | `link-projection` in each field's `x-okf-link` |
+| `derives_from`, `derived_by`, `depends_on`, `superseded_by`, `replaced_by`, `supersedes`, `relates_to` | Markdown links in the body (section 6.1) | `link-projection` in each field's `x-okf-link` (`superseded_by` uses the `path-field` resolution: it is a path, not an ID) |
 
 | `req_lifecycle` | `status` | Read as |
 |---|---|---|
@@ -325,7 +326,12 @@ and the [reference](okfreq-acceptance-paths.md).
 ## Supersession and related requirements
 
 A superseded requirement keeps its document, ID and UUID and names its
-replacements. `okfreq supersede` writes both fields in one step:
+replacements: one path in `superseded_by`, the main replacement (OKF 0.3, §5.4),
+and the IDs of the others in `replaced_by` (our extension). `okfreq supersede`
+writes both fields in one step. **The first replacement you give is the main one**:
+it is the one a reader who follows a link to the old requirement should land on.
+The others are written to `replaced_by` in the order given. Any previous value of
+both fields is replaced, so `replaced_by` goes when there is a single replacement.
 
 ```bash
 okfreq supersede SwRS-export-001 SwRS-export-010 SwRS-export-011 --path requirements --yes
@@ -335,9 +341,9 @@ okfreq update-coverage requirements
 ```yaml
 # SwRS-export-001.md (authored)
 req_lifecycle: superseded
-superseded_by:
-  - SwRS-export-010
-  - SwRS-export-011
+status: deprecated                 # generated from the lifecycle
+superseded_by: /swrs/export/SwRS-export-010.md
+replaced_by: [SwRS-export-011]
 # SwRS-export-010.md and SwRS-export-011.md (generated)
 supersedes:
   - SwRS-export-001
@@ -346,12 +352,23 @@ supersedes:
 `okfreq validate` and `okfreq lint` fail, naming the file, when:
 
 - `req_lifecycle` is `superseded` and `superseded_by` is absent or empty;
-- `superseded_by` is set while the lifecycle is anything else (clear it, or
-  restore `superseded`);
-- a `superseded_by` or `relates_to` target is unknown, is the requirement itself
-  or is listed twice, or the field is not a list of IDs;
-- `superseded_by` forms a cycle (`A -> B -> A`). Chains (`A` replaced by `B`,
-  `B` replaced by `C`) are allowed.
+- `superseded_by` or `replaced_by` is set while the lifecycle is anything else
+  (clear it, or restore `superseded`), or `replaced_by` is set without
+  `superseded_by`;
+- a `superseded_by`, `replaced_by` or `relates_to` target is unknown, is the
+  requirement itself or is listed twice, or `replaced_by` or `relates_to` is not a
+  list of IDs;
+- `superseded_by` is a list, or an ID where a path is expected: the message is the
+  one of OKF warning `W23`, with one block per replacement (title, description,
+  state, and the `superseded_by` and `replaced_by` lines to write for each choice),
+  and no `W23` is added;
+- `superseded_by` and `replaced_by` form a cycle (`A -> B -> A`). Chains (`A`
+  replaced by `B`, `B` replaced by `C`) are allowed.
+
+`okfreq retire` refuses a requirement that either field names. `supersedes`, the
+generated inverse, stays a list of IDs and covers both fields. `okfreq graph` and
+`okfreq generate-report` give `superseded_by` as one requirement ID (`null` when
+there is none) and `replaced_by` as a list of IDs.
 
 `relates_to` is deliberately one-directional and undirected in meaning: declare
 it on one side, and read it from both. No inverse field is generated, because a
@@ -361,12 +378,15 @@ hierarchy; `relates_to` states only that two requirements concern each other.
 
 ### Existing bundles
 
-The scalar form `superseded_by: SwRS-new-001` stays valid input. Validation
-passes and adds the informational finding `I2` suggesting the list form; nothing
-is rewritten for you. Convert by editing the field to `[SwRS-new-001]` or by
-running `okfreq supersede OLD NEW --yes` again. A requirement already marked
-`superseded` without `superseded_by` now fails validation: add the replacement.
-To maintain `supersedes`, add it to `generated_fields` in `config.yml`; bundles
+The list form of `superseded_by` and the older single ID (`superseded_by:
+SwRS-new-001`) are no longer read. There is no informational finding any more
+(`I2` is retired): validation fails with the message above. Nothing is rewritten
+for you. Convert by running `okfreq supersede OLD NEW [NEW...] --yes` again, putting
+the main replacement first, or by editing the two fields by hand. When the
+project's own `tiers/_schema/base.schema.yaml` still declares `superseded_by` as a
+list, the error also names that file and the two properties to write in it (see
+below). A requirement already marked `superseded` without `superseded_by` fails
+validation: add the replacement. To maintain `supersedes`, add it to `generated_fields` in `config.yml`; bundles
 that list the fields explicitly keep their current set until you do.
 
 ## Generated and externally maintained fields
@@ -458,13 +478,30 @@ derives_from:
       preview_shows_fields: [description]
 ```
 
-`superseded_by`, `supersedes` and `relates_to` use the same array-of-strings
+`supersedes`, `replaced_by` and `relates_to` use the same array-of-strings
 definition as `derives_from`, each with the `filename-stem` annotation shown
-above. The scaffold written by `okfreq init` contains them. An existing project's
-`tiers/_schema/base.schema.yaml` is never rewritten: copy the three property
-blocks from a freshly initialized bundle when you want editor navigation for
-them, after converting any scalar `superseded_by` to a list (the array schema
-rejects a scalar).
+above. `superseded_by` is a single string, annotated as a path:
+
+```yaml
+superseded_by:
+  type: string
+  x-okf-link:
+    resolution: path-field
+    syntax: plain
+    link-projection: Superseded by
+replaced_by:
+  type: array
+  items:
+    type: string
+    x-okf-link: {resolution: filename-stem, syntax: plain}
+```
+
+The scaffold written by `okfreq init` contains them. An existing project's
+`tiers/_schema/base.schema.yaml` is never rewritten, not even by `okfreq init
+--force`, which only replaces the guideline: copy the changed property blocks
+(`superseded_by` as a string, `replaced_by` as an array) from a freshly initialized
+bundle (`okfreq init` in an empty folder), keeping the project's own edits. A schema
+that still declares `superseded_by` as an array rejects the new form.
 
 With a project containing `src/report/export.py`, `tests/test_export.py`, and
 a requirement file named `StRS-demo-001.md`, the first two values resolve to

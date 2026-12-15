@@ -282,7 +282,7 @@ def run_showcase(project: Path) -> dict[str, str]:
         f"verifies {swrs}#S2",
     )
     payload = report(root)
-    assert payload["format_version"] == 2
+    assert payload["format_version"] == 3
     assert payload["stakeholder_test_coverage"]["paths"] == {"total": 2, "tested": 0, "accepted": 2}
     Draft202012Validator(report_schema()).validate(payload)
     outcomes["acceptance_paths"] = (
@@ -392,9 +392,10 @@ def run_showcase(project: Path) -> dict[str, str]:
     assert load_requirements(root)[swrs][1]["status"] == "deprecated"
     command("supersede", swrs, replacement, "--path", str(root), "--yes")
     after = load_requirements(root)[swrs]
-    assert after[1]["superseded_by"] == [replacement]
+    assert after[1]["superseded_by"].endswith(f"/{replacement}.md")
+    assert "replaced_by" not in after[1]
     assert strip_links_section(extract_frontmatter(after[2])[1]) == strip_links_section(body_before)
-    assert f"- Superseded by:\n  - [{replacement}]" in after[2]
+    assert f"- Superseded by:\n  - [{replacement}]({replacement}.md)" in after[2]
     assert after[1]["uuid"] == records[swrs][1]["uuid"]
     outcomes["exemptions_and_lifecycle"] = (
         "explicit exemption, confirmation, supersession and stable UUID/body"
@@ -416,7 +417,9 @@ def run_showcase(project: Path) -> dict[str, str]:
 
     second_replacement = "SwRS-DELIVERY-004"
     command("supersede", swrs, replacement, second_replacement, "--path", str(root), "--yes")
-    assert load_requirements(root)[swrs][1]["superseded_by"] == [replacement, second_replacement]
+    main_path = load_requirements(root)[swrs][1]["superseded_by"]
+    assert main_path.endswith(f"/{replacement}.md")
+    assert load_requirements(root)[swrs][1]["replaced_by"] == [second_replacement]
     assert "supersedes" not in load_requirements(root)[replacement][1]
     command("update-coverage", str(root), "--check", expected=1)
     command("update-coverage", str(root))
@@ -431,9 +434,7 @@ def run_showcase(project: Path) -> dict[str, str]:
     command("supersede", replacement, swrs, "--path", str(root), "--yes", expected=1)
     unreplaced = records[swrs][0].parent / f"{second_replacement}.md"
     edit(unreplaced, {"req_lifecycle": "superseded"})
-    assert "requires a non-empty superseded_by" in command(
-        "validate", str(root), "--json", expected=1
-    )
+    assert "requires superseded_by" in command("validate", str(root), "--json", expected=1)
     edit(unreplaced, {"req_lifecycle": "draft"})
     command("validate", str(root))
     outcomes["supersession_and_relations"] = (

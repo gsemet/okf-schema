@@ -108,6 +108,17 @@ skipped-check `W15` warnings fail validation. Custom project-relative evidence
 fields can use `--project-root .`; use the `okf-schema` skill for the full
 annotation contract and parser API.
 
+`okfkb validate` prints `W19` (a `.md` file with no frontmatter or no `type`, such as an
+annex or a `README.md`) without failing: the file is not a concept. Supersession in
+OKF 0.3: `superseded_by` is **one path** to the main replacement (with `status:
+deprecated` and `kb_status: superseded`) and `replaced_by` lists the other
+replacements. A list in `superseded_by` gives `W23` (it shows how to split it);
+`E4` on `superseded_by` or `replaced_by` means the project's own `_schema/` still
+declares the old list: run `okfkb init` in an empty folder and copy those properties
+into the project's schemas. Never use `okfkb init --force` for this: it overwrites
+`index.md` and `log.md`. A link that leaves the bundle (`_schema/` included) is refused
+with exit code 2.
+
 Do not migrate existing bundles or overwrite local schemas to add annotations.
 New scaffolds include the metadata; existing values and normal validation stay
 unchanged. Continue authoring `derived_from` and leave `derives_to` generated.

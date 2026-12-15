@@ -1,5 +1,74 @@
 # Update Log
 
+## 2026-12-15
+
+### Target OKF 0.3 and keep reading 0.2
+
+- Why: the tool targets OKF 0.3 and must still read OKF 0.2, OKF 0.1 and unversioned
+  bundles (CR-106). This is the first part: version policy, code table, files that are
+  not concepts, bundle boundary, path fields, trust tier and dates.
+- [SwRS-OKFSCHEMA-CORE-001](swrs/core/SwRS-OKFSCHEMA-CORE-001.md) gained S5 (declared
+  version, W24), S6 (files that are not concepts, W19), S7 (single-item and empty
+  values) and S8 (one rule set for `validate` and `validate-md`).
+- [SwRS-OKFSCHEMA-CORE-002](swrs/core/SwRS-OKFSCHEMA-CORE-002.md) gained S3: `init`
+  declares `okf_version: "0.3"`; so do OKFKB-002 S3 and OKFREQ-001 S5.
+- [SwRS-OKFSCHEMA-CORE-006](swrs/core/SwRS-OKFSCHEMA-CORE-006.md) now names OKF 0.3;
+  S2 and S3 changed for dates alone in UTC and the malformed stale marker; it gained S9
+  (current verification events only), S10 (worked example, fixed clock) and S11 (path
+  fields).
+- [SwRS-OKFSCHEMA-CORE-010](swrs/core/SwRS-OKFSCHEMA-CORE-010.md) now covers every
+  command that walks the bundle (S4); the known issue is removed.
+- [SwRS-OKFSCHEMA-OKFREQ-014](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-014.md) gained S4
+  (a link leaving `tiers/` gives exit 2) and S5 (an annex under `tiers/`); S2 names
+  `E3` instead of the retired `E6`.
+- All stay `proposed`; none is approved. Supersession, lint output, the formatter,
+  documentation and skills belong to the next parts of the change.
+
+### Single replacement path, findings that say what to change, unchanged bytes
+
+- Why: OKF 0.3 takes one path in `superseded_by`; findings must say how to fix them;
+  a rewrite must not touch what it does not change (CR-106, second part).
+- [SwRS-OKFSCHEMA-OKFREQ-012](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-012.md): `superseded_by`
+  is the path of the main replacement (the first one given to `supersede`) and
+  `replaced_by` lists the others; S5 (the older single ID read with `I2`) is replaced
+  by the error that gives the two fields to write. OKFREQ-004 (graph and report,
+  `format_version` 3), OKFREQ-007 and OKFREQ-011 (retire refuses a requirement named in
+  either field) follow.
+- [SwRS-OKFSCHEMA-CORE-004](swrs/core/SwRS-OKFSCHEMA-CORE-004.md) gained S4 (links are
+  rewritten to the single `superseded_by` path, never to `replaced_by`) and S5 (files
+  that are not concepts are not indexed).
+- [SwRS-OKFSCHEMA-CORE-003](swrs/core/SwRS-OKFSCHEMA-CORE-003.md) gained S3 (unchanged
+  values keep their bytes), S4 (a nested list keeps its structure; flattening is
+  removed) and S5 (`lint` prints every error and warning it leaves).
+- [SwRS-OKFSCHEMA-CORE-001](swrs/core/SwRS-OKFSCHEMA-CORE-001.md) gained S9 (each
+  finding says what to change) and
+  [SwRS-OKFSCHEMA-CORE-006](swrs/core/SwRS-OKFSCHEMA-CORE-006.md) S12 (the two cases of
+  W23).
+- All stay `proposed`; none is approved. Documentation, skills, examples and the
+  installed requirements guideline belong to the next part of the change.
+
+### Documentation, skills, examples and the knowledge-base requirements
+
+- Why: close CR-106 (third part): the human documentation, the packaged skills, the
+  examples and the requirements must say what the tool now does.
+- [SwRS-OKFSCHEMA-OKFKB-002](swrs/okfkb/SwRS-OKFSCHEMA-OKFKB-002.md) gained S4 (the
+  shipped schemas declare `superseded_by` as a path and `replaced_by` as a list, and
+  need neither `by` nor `at`),
+  [SwRS-OKFSCHEMA-OKFKB-004](swrs/okfkb/SwRS-OKFSCHEMA-OKFKB-004.md) S3 (`okfkb validate`
+  prints `W19` and does not fail) and
+  [SwRS-OKFSCHEMA-OKFKB-005](swrs/okfkb/SwRS-OKFSCHEMA-OKFKB-005.md) S3 (a replacement
+  is recorded as one main path plus `replaced_by`).
+- [SwRS-OKFSCHEMA-OKFREQ-005](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-005.md) S2 now says
+  that a file under `tiers/` with no frontmatter stays an error, while
+  `okf-schema validate` only warns (`W19`). This repository's own `_schema/base.schema.yaml`
+  and `tiers/index.md` follow `okfreq init`: `superseded_by` is a path, `replaced_by` a
+  list of IDs, `okf_version: "0.3"`.
+- Reviewed and left as they are, because no statement in them became untrue:
+  [SwRS-OKFSCHEMA-CORE-005](swrs/core/SwRS-OKFSCHEMA-CORE-005.md),
+  [SwRS-OKFSCHEMA-CORE-009](swrs/core/SwRS-OKFSCHEMA-CORE-009.md) and
+  [SwRS-OKFSCHEMA-OKFREQ-015](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-015.md).
+- All stay `proposed`; none is approved.
+
 ## 2026-11-25
 
 ### Show prints the stored file, and a trust command

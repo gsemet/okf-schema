@@ -26,6 +26,8 @@ tested_in_files:
 - tests/test_api.py
 - tests/test_cli_core.py
 - tests/test_internal.py
+- tests/test_okf03_lint_output.py
+- tests/test_okf03_rules.py
 - tests/test_validator.py
 owner: okf-schema maintainers
 verification_method: test
@@ -40,6 +42,16 @@ scenarios:
   title: Accept portable bundle contents
 - id: S4
   title: Report broken links in index and log files
+- id: S5
+  title: Apply the declared OKF version
+- id: S6
+  title: Leave files that are not concepts out of the relations
+- id: S7
+  title: Accept the single-item and empty forms of a value
+- id: S8
+  title: Apply one rule set to every validation command
+- id: S9
+  title: Say what to change in every finding
 default_owner_email: gaetan@xeberon.net
 ---
 
@@ -49,7 +61,8 @@ default_owner_email: gaetan@xeberon.net
 
 When a user invokes a generic `okf-schema` validation or management command, the
 CLI SHALL apply the configured OKF schemas and bundle rules deterministically and
-report actionable results without silently changing authored content.
+report actionable results without silently changing authored content. The tool
+targets OKF 0.3 and still reads bundles of OKF 0.2, OKF 0.1 and no declared version.
 
 ### Scenario S1: Validate a conforming bundle
 
@@ -78,6 +91,61 @@ report actionable results without silently changing authored content.
 - WHEN the user runs the validation command
 - THEN a W2 warning names the index link and the log link as written, and neither
   the anchored nor the percent-encoded link is reported
+
+### Scenario S5: Apply the declared OKF version
+
+- GIVEN a bundle whose root `index.md` declares `okf_version` `"0.3"`, `"0.2"`,
+  `"0.1"`, no version, or a version the tool does not know (`0.4`, `1.0`, `banana`)
+- WHEN the user runs `validate`, or `validate-md` with `--bundle-root`
+- THEN a `0.3` bundle gets the 0.3 rules; an older bundle or one with no version
+  differs in three ways only (a `sources[].resource` is also looked for from the bundle
+  root without a finding, the other path fields are not checked, and W21 and W22 do
+  not cover an unreadable date or a generated block without `by`); an unknown version
+  gets the 0.3 rules and one W24 on the root `index.md` that names the value, the known
+  versions and the suggestion `okf_version: "0.3"`; W24 alone exits 0, and exits 1 with
+  `--strict`; an unquoted `okf_version: 0.3` is the version `"0.3"`
+
+### Scenario S6: Leave files that are not concepts out of the relations
+
+- GIVEN a Markdown file with no frontmatter, or whose frontmatter has no `type`, such
+  as a README, an `AGENTS.md` or a changelog kept in the bundle
+- WHEN the user runs `validate`, `list`, `search`, `graph`, `backlinks`, `index`,
+  `lint`, `stats` or `okfkb validate`
+- THEN `validate` gives it warning W19 and no other check (so no W2, W4 or schema
+  finding), the other commands leave it out of their results, `lint` and `okfkb update`
+  leave its bytes unchanged and add no link to it, a concept may link to it, `show`
+  still prints it, `okf-schema validate --strict` fails on W19 and `okfkb validate` prints
+  it without failing
+
+### Scenario S7: Accept the single-item and empty forms of a value
+
+- GIVEN a `sources`, `verified` or `tags` value written as one mapping or one text
+  instead of a list, or a `null`, `""` or `[]` value for an optional field
+- WHEN the user runs the validation command
+- THEN the single item counts as a list of one (a text `tags` is one tag, never split
+  at commas), a null, empty text or empty list counts as an absent value, and a
+  nested list in the frontmatter is accepted
+
+### Scenario S8: Apply one rule set to every validation command
+
+- GIVEN documents that are unparseable or not a mapping (E1), have no frontmatter or no
+  `type` (W19), a `sources` item with no resource (W20), two `sources` items with the
+  same id (E8), a `verified` event with no `by` or `at` (W21), or a `generated` block
+  with no `at` (W3) or no `by` (W22)
+- WHEN the user runs `validate` or `validate-md`
+- THEN both commands give the same codes; E2, E5, E6, E7 and E9 are never reported
+
+### Scenario S9: Say what to change in every finding
+
+- GIVEN a concept that fails its schema (E4), has no `title` (W1), a broken link (W2),
+  no schema file for its `type` (W6), a block list `lint` leaves alone (W7), a
+  directory with no `index.md` (W4), a `sources` id that is not a `source_id` (W12) or
+  an actor in no valid form (W10)
+- WHEN the user runs `validate`, `validate-md`, `lint` or `okfkb update`
+- THEN each finding names the field, the value found, the rule, and the change to make
+  (an E4 reads `[field] message. Found: VALUE. Rule (schema 'T'): ... Fix: ...`), a W7
+  on `sources`, `verified` or `parameters` gives the inline form to write by hand, and
+  `lint` and `okfkb update` print every error and warning they did not fix
 
 ### Verification notes
 

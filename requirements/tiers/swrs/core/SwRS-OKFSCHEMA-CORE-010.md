@@ -3,9 +3,9 @@ type: SwRS
 id: SwRS-OKFSCHEMA-CORE-010
 uuid: ed4105d8-1145-4f3a-94cf-0a41aa80c5ca
 title: Stay inside the bundle
-description: When a user shows a concept or prints its trust tier, okf-schema
-  SHALL refuse, without reading it, a concept path whose real path, symbolic
-  links followed, is outside the bundle.
+description: When a user shows a concept, prints its trust tier or runs a
+  command that walks the bundle, okf-schema SHALL refuse, without reading it, a
+  concept path whose real path, symbolic links followed, is outside the bundle.
 project: okf-schema
 scope: core
 req_lifecycle: proposed
@@ -31,13 +31,17 @@ scenarios:
   title: Refuse a symbolic link that leaves the bundle
 - id: S3
   title: Keep paths that stay inside
+- id: S4
+  title: Refuse a bundle that links outside itself
 derived_by: []
 implemented_in_files:
+- src/okf_schema/_internal/utils.py
 - src/okf_schema/api.py
 tested_in_files:
 - tests/test_api.py
 - tests/test_cli_remaining.py
 - tests/test_edge_cases.py
+- tests/test_okf03_boundary.py
 default_owner_email: gaetan@xeberon.net
 ---
 
@@ -45,7 +49,7 @@ default_owner_email: gaetan@xeberon.net
 
 ### Normative behavior
 
-When a user shows a concept or prints its trust tier, okf-schema SHALL refuse, without reading it, a concept path whose real path, symbolic links followed, is outside the bundle.
+When a user shows a concept, prints its trust tier or runs a command that walks the bundle, okf-schema SHALL refuse, without reading it, a concept path whose real path, symbolic links followed, is outside the bundle.
 
 ### Scenario S1: Refuse a concept path that leaves the bundle
 
@@ -73,10 +77,25 @@ When a user shows a concept or prints its trust tier, okf-schema SHALL refuse, w
 - WHEN the user shows it or prints its trust tier
 - THEN the concept is shown as before
 
+### Scenario S4: Refuse a bundle that links outside itself
+
+- GIVEN a bundle in which a symbolic link, or on Windows a junction, in any folder
+  (`_schema/` included) leads outside the bundle, and a link that leads to a folder
+  inside the bundle
+- WHEN the user runs `validate` (also `--strict`), `list`, `index`, `backlinks`, `lint`
+  (also `--check` and `--diff`), `stats`, or `okfkb` `update`, `validate`, `search`, `get`,
+  `read` or `query` (also as `okf-schema kb ...`)
+- THEN the command scans the whole bundle first, writes
+  `Concept path is outside the bundle: PATH (bundle: BUNDLE). Copy the content into the
+  bundle, or remove the link.`, exits 2, prints no traceback, reads nothing behind the
+  link and leaves every file unchanged; in the API it raises a `FileNotFoundError`;
+  the link that stays inside is followed as before
+
 ### Boundaries and known issues
 
-- Known issue: `validate`, `list`, `index`, `backlinks` and `lint` still follow
-  symbolic links whose target is outside the bundle.
+- `show`, `trust` and `validate-md` read the named files only and keep their own
+  checks. `okfreq validate` and `okfreq lint` report this refusal from their OKF checks
+  (SwRS-OKFSCHEMA-OKFREQ-014) and still load the requirements under `tiers/`.
 - An absolute concept path is recognized as a disk path inside the bundle when
   one of its folders, symbolic links followed, is the real path of `--path`,
   symbolic links followed. On a case-insensitive file system such as macOS,
@@ -91,7 +110,8 @@ When a user shows a concept or prints its trust tier, okf-schema SHALL refuse, w
 
 ### Verification notes
 
-- Method: public API and CLI tests of `show` and `trust`.
+- Method: public API and CLI tests of `show`, `trust` and every command that walks the
+  bundle (`tests/test_okf03_boundary.py`).
 - Criteria: a path, Windows drive path or symlink whose real path is outside the
   bundle is refused without being read; a POSIX absolute path outside the bundle
   is searched in the bundle and never read; a `..` path, an absolute disk path or

@@ -8,7 +8,6 @@ from parametrization import Parametrization
 
 from okf_schema.validator import (
     _has_block_lists,
-    _has_nested_lists,
     load_schema_database,
     load_schema_database_with_diagnostics,
     validate_against_schema,
@@ -26,6 +25,11 @@ SCHEMA_FIXTURES = FIXTURES / "schema"
 # ---------------------------------------------------------------------------
 # load_schema_database
 # ---------------------------------------------------------------------------
+
+W2_FIX = (
+    ": no such file in the bundle. "
+    "Fix: point the link at an existing file of the bundle, or remove the link."
+)
 
 
 def test_load_schema_database_loads_json_schema() -> None:
@@ -339,42 +343,6 @@ def test_validate_against_schema_validator_exception() -> None:
 
 
 # ---------------------------------------------------------------------------
-# _has_nested_lists
-# ---------------------------------------------------------------------------
-
-
-def test_has_nested_lists_flat_list() -> None:
-    """Flat list is not nested."""
-    assert _has_nested_lists(["a", "b", "c"]) is False
-
-
-def test_has_nested_lists_nested_list() -> None:
-    """Nested list is detected."""
-    assert _has_nested_lists([["a", "b"], "c"]) is True
-
-
-def test_has_nested_lists_deeply_nested() -> None:
-    """Deeply nested list is detected."""
-    assert _has_nested_lists({"tags": [["a"], "b"]}) is True
-
-
-def test_has_nested_lists_dict_without_lists() -> None:
-    """Dict with scalar values is fine."""
-    assert _has_nested_lists({"title": "Test", "count": 5}) is False
-
-
-def test_has_nested_lists_dict_with_flat_list() -> None:
-    """Dict with flat list is fine."""
-    assert _has_nested_lists({"tags": ["a", "b"]}) is False
-
-
-def test_has_nested_lists_scalar() -> None:
-    """Scalar values are fine."""
-    assert _has_nested_lists("hello") is False
-    assert _has_nested_lists(42) is False
-
-
-# ---------------------------------------------------------------------------
 # _has_block_lists
 # ---------------------------------------------------------------------------
 
@@ -436,15 +404,17 @@ def test_validate_concept_valid_concept_no_warnings(tmp_path: Path) -> None:
     assert report.warnings == []
 
 
-def test_validate_concept_e1_no_frontmatter(tmp_path: Path) -> None:
-    """E1: file without frontmatter."""
+# @tests_req SwRS-OKFSCHEMA-CORE-001#S2
+def test_validate_concept_w19_no_frontmatter(tmp_path: Path) -> None:
+    """W19: a file without frontmatter is not a concept; nothing else is checked."""
     from okf_schema._internal.models import Report
 
     path = tmp_path / "concept.md"
     path.write_text("# No Frontmatter\n")
     report = Report()
     validate_concept(path, report, tmp_path, None)
-    assert any(f.code == "E1" for f in report.errors)
+    assert report.errors == []
+    assert [f.code for f in report.warnings] == ["W19"]
 
 
 def test_validate_concept_e1_unparseable_yaml(tmp_path: Path) -> None:
@@ -458,26 +428,29 @@ def test_validate_concept_e1_unparseable_yaml(tmp_path: Path) -> None:
     assert any(f.code == "E1" for f in report.errors)
 
 
-def test_validate_concept_e2_missing_type(tmp_path: Path) -> None:
-    """E2: missing type field."""
+# @tests_req SwRS-OKFSCHEMA-CORE-001#S2
+def test_validate_concept_w19_missing_type(tmp_path: Path) -> None:
+    """W19: a file with frontmatter and no type is not a concept."""
     from okf_schema._internal.models import Report
 
     path = tmp_path / "concept.md"
     path.write_text("---\ntitle: Test\n---\n\n# Body\n")
     report = Report()
     validate_concept(path, report, tmp_path, None)
-    assert any(f.code == "E2" for f in report.errors)
+    assert report.errors == []
+    assert [f.code for f in report.warnings] == ["W19"]
 
 
-def test_validate_concept_e2_empty_type(tmp_path: Path) -> None:
-    """E2: empty type field."""
+def test_validate_concept_w19_empty_type(tmp_path: Path) -> None:
+    """W19: an empty type counts as no type."""
     from okf_schema._internal.models import Report
 
     path = tmp_path / "concept.md"
     path.write_text('---\ntitle: Test\ntype: ""\n---\n\n# Body\n')
     report = Report()
     validate_concept(path, report, tmp_path, None)
-    assert any(f.code == "E2" for f in report.errors)
+    assert report.errors == []
+    assert [f.code for f in report.warnings] == ["W19"]
 
 
 def test_validate_concept_e4_schema_validation_failure(tmp_path: Path) -> None:
@@ -501,15 +474,16 @@ def test_validate_concept_e4_schema_validation_failure(tmp_path: Path) -> None:
     assert any(f.code == "E4" for f in report.errors)
 
 
-def test_validate_concept_e5_unflatten_list(tmp_path: Path) -> None:
-    """E5: nested lists in frontmatter."""
+def test_validate_concept_nested_lists_are_accepted(tmp_path: Path) -> None:
+    """A nested list in frontmatter is valid OKF 0.3: no E5, no other error."""
     from okf_schema._internal.models import Report
 
     path = tmp_path / "concept.md"
     path.write_text("---\ntitle: Test\ntype: concept\ntags:\n  - [a, b]\n  - c\n---\n\n# Body\n")
     report = Report()
     validate_concept(path, report, tmp_path, None)
-    assert any(f.code == "E5" for f in report.errors)
+    assert report.errors == []
+    assert not any(f.code == "E5" for f in report.warnings)
 
 
 def test_validate_concept_w1_missing_title(tmp_path: Path) -> None:
@@ -809,13 +783,13 @@ def test_validate_index_reports_broken_link(tmp_path: Path, relative: str, heade
     path = _write_linking_document(tmp_path, relative, "[gone](missing.md)")
     if header:
         text = path.read_text(encoding="utf-8")
-        path.write_text(f"---\nokf_version: '0.2'\n---\n\n{text}", encoding="utf-8")
+        path.write_text(f"---\nokf_version: '0.3'\n---\n\n{text}", encoding="utf-8")
     report = Report()
 
     validate_index(path, report, tmp_path)
 
     assert [(f.code, f.message, f.path) for f in report.warnings] == [
-        ("W2", f"Broken cross-link 'missing.md' in '{path}'", path)
+        ("W2", f"Broken cross-link 'missing.md' in '{path}'{W2_FIX}", path)
     ]
     assert report.errors == []
 
@@ -862,7 +836,7 @@ def test_validate_bundle_w2_ignores_anchors(tmp_path: Path, relative: str) -> No
         tmp_path, relative, "[a](other.md#part) [t](#top) [m](missing.md#part)"
     )
 
-    assert _w2_messages(tmp_path) == [f"Broken cross-link 'missing.md#part' in '{path}'"]
+    assert _w2_messages(tmp_path) == [f"Broken cross-link 'missing.md#part' in '{path}'{W2_FIX}"]
 
 
 # @tests_req SwRS-OKFSCHEMA-CORE-001#S4
@@ -877,7 +851,7 @@ def test_validate_bundle_w2_decodes_percent_encoded_paths(tmp_path: Path, relati
         tmp_path, relative, "[a](my%20file.md) [b](caf%C3%A9.md#x) [c](missing%20x.md)"
     )
 
-    assert _w2_messages(tmp_path) == [f"Broken cross-link 'missing%20x.md' in '{path}'"]
+    assert _w2_messages(tmp_path) == [f"Broken cross-link 'missing%20x.md' in '{path}'{W2_FIX}"]
 
 
 # @tests_req SwRS-OKFSCHEMA-CORE-001#S4
@@ -891,9 +865,9 @@ def test_validate_log_reports_link_to_a_deleted_file(tmp_path: Path) -> None:
     validate_log(path, report, tmp_path)
 
     assert [(f.code, f.message) for f in report.warnings] == [
-        ("W2", f"Broken cross-link 'deleted.md' in '{path}'")
+        ("W2", f"Broken cross-link 'deleted.md' in '{path}'{W2_FIX}")
     ]
-    assert _w2_messages(tmp_path) == [f"Broken cross-link 'deleted.md' in '{path}'"]
+    assert _w2_messages(tmp_path) == [f"Broken cross-link 'deleted.md' in '{path}'{W2_FIX}"]
     assert [f.path for f in validate_bundle(tmp_path).warnings if f.code == "W2"] == [path]
 
 
@@ -926,11 +900,12 @@ def test_validate_bundle_valid_valid_bundle_is_conformant() -> None:
     assert report.warnings == []
 
 
-def test_validate_bundle_e1_e1_no_frontmatter() -> None:
-    """E1 triggered when concept has no frontmatter."""
+def test_validate_bundle_w19_no_frontmatter() -> None:
+    """W19 (not E1) when a file has no frontmatter: it is not a concept."""
     bundle = BUNDLE_FIXTURES / "invalid" / "e1-no-frontmatter"
     report = validate_bundle(bundle)
-    assert any(f.code == "E1" for f in report.errors)
+    assert report.errors == []
+    assert any(f.code == "W19" for f in report.warnings)
 
 
 def test_validate_bundle_e1_e1_unparseable_yaml() -> None:
@@ -941,18 +916,20 @@ def test_validate_bundle_e1_e1_unparseable_yaml() -> None:
 
 
 # @tests_req SwRS-OKFSCHEMA-CORE-001#S2
-def test_validate_bundle_e2_e2_missing_type() -> None:
-    """E2 triggered when type field is missing."""
+def test_validate_bundle_w19_missing_type() -> None:
+    """W19 (not E2) when the type field is missing: the file is not a concept."""
     bundle = BUNDLE_FIXTURES / "invalid" / "e2-missing-type"
     report = validate_bundle(bundle)
-    assert any(f.code == "E2" for f in report.errors)
+    assert report.errors == []
+    assert any(f.code == "W19" for f in report.warnings)
 
 
-def test_validate_bundle_e2_e2_empty_type() -> None:
-    """E2 triggered when type field is empty."""
+def test_validate_bundle_w19_empty_type() -> None:
+    """W19 (not E2) when the type field is empty."""
     bundle = BUNDLE_FIXTURES / "invalid" / "e2-empty-type"
     report = validate_bundle(bundle)
-    assert any(f.code == "E2" for f in report.errors)
+    assert report.errors == []
+    assert any(f.code == "W19" for f in report.warnings)
 
 
 def test_validate_bundle_e3_e3_index_frontmatter() -> None:
@@ -977,18 +954,20 @@ def test_validate_bundle_e4_e4_schema_fail() -> None:
     assert any(f.code == "E4" for f in report.errors)
 
 
-def test_validate_bundle_e5_e5_unflatten_list() -> None:
-    """E5 triggered when frontmatter has nested lists."""
+def test_validate_bundle_nested_lists_accepted() -> None:
+    """A nested list in frontmatter is accepted: E5 is retired."""
     bundle = BUNDLE_FIXTURES / "invalid" / "e5-unflatten-list"
     report = validate_bundle(bundle)
-    assert any(f.code == "E5" for f in report.errors)
+    assert not any(f.code == "E5" for f in [*report.errors, *report.warnings])
+    assert report.errors == []
 
 
-def test_validate_bundle_e6_e6_log_outside_root() -> None:
-    """E6 triggered when log.md is not at bundle root."""
+def test_validate_bundle_nested_log_accepted() -> None:
+    """A log.md below the bundle root is accepted: E6 is retired."""
     bundle = BUNDLE_FIXTURES / "invalid" / "e6-log-outside-root"
     report = validate_bundle(bundle)
-    assert any(f.code == "E6" for f in report.errors)
+    assert not any(f.code == "E6" for f in [*report.errors, *report.warnings])
+    assert report.errors == []
 
 
 def test_validate_bundle_w1_w1_missing_title() -> None:

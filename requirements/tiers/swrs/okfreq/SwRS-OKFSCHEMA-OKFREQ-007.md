@@ -57,13 +57,14 @@ When a confirmed archive or supersede operation is requested, okfreq SHALL apply
 - WHEN archive or supersede is requested with one or more valid replacements where
   required
 - THEN `okfreq` updates the lifecycle metadata (a superseded requirement records
-  every replacement in its `superseded_by` list) while preserving the requirement
-  document and stable UUID
+  its first replacement as the path in `superseded_by` and every other one in its
+  `replaced_by` list) while preserving the requirement document and stable UUID
 
 ### Scenario S2: Reject an unsafe transition
 
 - GIVEN confirmation is absent, a requirement or replacement target is unknown, or a
-  replacement is the target itself, is repeated or would make `superseded_by` cyclic
+  replacement is the target itself, is repeated or would make the supersession
+  (`superseded_by` and `replaced_by`) cyclic
 - WHEN a lifecycle command is invoked
 - THEN the command exits unsuccessfully and leaves every requirement unchanged
 

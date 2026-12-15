@@ -56,8 +56,13 @@ allowed by the local schema:
   that produced the Finding. The CLI computes reciprocal `derives_to` links.
 
 Consolidation appends reciprocal lifecycle metadata to the older Finding, such
-as `kb_status: contradicted`, `contradicted_by`, `kb_status: superseded`, or
-`superseded_by`. Appending lifecycle metadata is not permission to alter prose.
+as `kb_status: contradicted`, `contradicted_by`, `kb_status: superseded` with
+`status: deprecated`, `superseded_by`, or `replaced_by`. `superseded_by` is **one path**
+(OKF 0.3) to the replacement a reader who follows a link to the old Finding should land
+on; the other replacements go in `replaced_by`, a list. A `superseded_by` that is a list
+gives `W23`: its message shows the title, description and state of each item and the
+lines to paste for each choice; ask which one is the main replacement when you cannot
+tell. Appending lifecycle metadata is not permission to alter prose.
 
 ## Before finishing
 

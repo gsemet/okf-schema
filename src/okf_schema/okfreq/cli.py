@@ -26,6 +26,7 @@ from okf_schema.okfreq.core import (
     create_requirement,
     graph,
     initialize_bundle,
+    is_boundary_finding,
     is_info_finding,
     lifecycle_field,
     load_config,
@@ -247,7 +248,12 @@ def validate(
     """Validate requirements, configuration, and derivation graph.
 
     Advisory prose warnings are reported separately and never change the exit
-    status; only structural errors do.
+    status; only structural errors do. The exit code is 1 for an error, and 2 when
+    one of the errors is a link inside ``tiers/`` that leaves the bundle.
+
+    .. versionchanged:: 0.20.0
+        Runs the OKF 0.3 checks of ``okf-schema validate`` on ``tiers/``, prints each
+        error, and exits 2 for a link that leaves the bundle.
 
     .. versionchanged:: 0.18.0
         In mode ``linked-swrs-and-acceptance-paths``, also scans the markers and
@@ -301,8 +307,16 @@ def validate(
             click.echo(warning)
         for info in infos:
             click.echo(info)
+        for error in errors:
+            click.echo(f"Error: {error}", err=True)
     if errors:
-        raise click.exceptions.Exit(1)
+        raise click.exceptions.Exit(_error_exit_code(errors))
+
+
+# @implements_req SwRS-OKFSCHEMA-OKFREQ-014
+def _error_exit_code(errors: list[str]) -> int:
+    """Return the exit code for *errors*: 2 when a link leaves ``tiers/``, else 1."""
+    return 2 if any(is_boundary_finding(error) for error in errors) else 1
 
 
 def _run_validation(
@@ -332,6 +346,10 @@ def _run_validation(
         click.echo(finding)
     errors = [finding for finding in findings if finding not in notes]
     if errors:
+        if _error_exit_code(errors) == 2:
+            for error in errors:
+                click.echo(f"Error: {error}", err=True)
+            raise click.exceptions.Exit(2)
         raise click.ClickException("\n".join(errors))
     return notes
 
@@ -615,8 +633,8 @@ def graph_command(path: str, as_json: bool) -> None:
     """Show authored and computed derivation, supersession and relation links.
 
     The plain output lists ``derived_by`` per requirement; ``--json`` adds
-    ``derives_from``, ``superseded_by``, ``supersedes``, ``relates_to`` and the
-    graph errors.
+    ``derives_from``, ``superseded_by`` (one ID, or ``null``), ``replaced_by``
+    (a list of IDs), ``supersedes``, ``relates_to`` and the graph errors.
 
     .. versionchanged:: 0.15.0
         ``--json`` includes supersession and ``relates_to`` edges.
@@ -651,9 +669,13 @@ def generate_report(
     """Generate detailed JSON and summary Markdown traceability reports.
 
     .. versionchanged:: 0.18.0
-        ``format_version`` is 2. In mode ``linked-swrs-and-acceptance-paths`` the
-        reports add the StRS path counters, acceptance tests, SwRS transitions and
-        the ``Tested``, ``Accepted`` and ``Missing transitions`` columns.
+        In mode ``linked-swrs-and-acceptance-paths`` the reports add the StRS path
+        counters, acceptance tests, SwRS transitions and the ``Tested``,
+        ``Accepted`` and ``Missing transitions`` columns.
+
+    .. versionchanged:: 0.20.0
+        ``format_version`` is 3: ``superseded_by`` is one ID or ``null`` and
+        ``replaced_by`` lists IDs.
 
     Args:
         path:
@@ -783,21 +805,27 @@ def supersede(
 ) -> None:
     """Mark TARGET superseded by one or more REPLACEMENTS.
 
-    Sets ``lifecycle: superseded`` and records the replacements as the
-    ``superseded_by`` list, replacing any previous value (a legacy single ID
-    becomes a one-item list). Refused, with nothing written, when an ID is
-    unknown, a replacement is TARGET itself or is repeated, or the
-    replacements would make ``superseded_by`` cyclic. Run
+    The first replacement is the main one: its path from ``tiers/`` is written to
+    ``superseded_by``, and the others, in the order given, to ``replaced_by``.
+    Both fields replace any previous value, so ``replaced_by`` is removed when
+    there is one replacement. Sets ``lifecycle: superseded``. Refused, with
+    nothing written, when an ID is unknown, a replacement is TARGET itself or is
+    repeated, or the replacements would make the supersession cyclic. Run
     ``okfreq update-coverage`` afterwards to refresh ``supersedes``.
 
     .. versionchanged:: 0.15.0
         Accepts several replacements and writes ``superseded_by`` as a list.
 
+    .. versionchanged:: 0.20.0
+        The first replacement goes to ``superseded_by`` as a path; the others go
+        to ``replaced_by`` as IDs.
+
     Args:
         target:
             Stable ID of the requirement to supersede.
         replacements:
-            Stable IDs of the requirements that replace it.
+            Stable IDs of the requirements that replace it; the first is the
+            main replacement.
         path:
             Project or requirements-bundle path.
         yes:
@@ -816,6 +844,9 @@ def supersede(
     except RequirementError as exc:
         raise _fail(exc) from exc
     click.echo(f"Updated {target}")
+    click.echo(f"Main replacement (superseded_by): {replacements[0]}")
+    if len(replacements) > 1:
+        click.echo(f"Other replacements (replaced_by): {', '.join(replacements[1:])}")
     click.echo("Run okfreq update-coverage to refresh supersedes.")
 
 

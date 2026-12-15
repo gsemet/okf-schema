@@ -140,14 +140,15 @@ def test_index_md_content_index_frontmatter_is_valid_yaml(tmp_path: Path) -> Non
     assert "okf_version" in fm
 
 
+# @tests_req SwRS-OKFSCHEMA-OKFKB-002#S3
 def test_index_md_content_index_okf_version_value(tmp_path: Path) -> None:
-    """index.md okf_version is '0.2'."""
+    """index.md okf_version is '0.3'."""
     target = tmp_path / "kb"
     scaffold_kb(target)
     content = (target / "index.md").read_text(encoding="utf-8")
     parts = content.split("---")
     fm = yaml.safe_load(parts[1])
-    assert fm["okf_version"] == "0.2"
+    assert fm["okf_version"] == "0.3"
 
 
 # ---------------------------------------------------------------------------
@@ -199,8 +200,8 @@ def test_schema_files_are_valid_yaml_schema_file_is_valid_yaml(
     assert result is not None, f"{schema_name} parsed to None (empty file?)"
 
 
-def test_shipped_base_schema_teaches_okf02_actor_forms() -> None:
-    """The shipped `generated.by` description teaches OKF 0.2 forms, and the example matches it."""
+def test_shipped_base_schema_teaches_okf03_actor_forms() -> None:
+    """The shipped `generated.by` description teaches OKF 0.3 forms, and the example matches it."""
     shipped = files("okf_schema.data.kb").joinpath("_schema/Base.schema.yaml")
     example = (
         Path(__file__).parents[1]

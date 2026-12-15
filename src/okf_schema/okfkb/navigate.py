@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from okf_schema._internal.utils import RESERVED_FILES, collect_markdown_files
+from okf_schema._internal.utils import RESERVED_FILES, collect_markdown_files, is_concept_file
 from okf_schema._internal.yaml import extract_frontmatter, parse_yaml
 
 # Ordinal ranking for confidence comparisons (low < medium < high < confirmed).
@@ -135,7 +135,11 @@ def normalize_tier(label: str) -> str:
 
 
 def _load_node(path: Path, bundle: Path) -> KbNode | None:
-    """Load a single :class:`KbNode` from *path*, or ``None`` to skip it."""
+    """Load a single :class:`KbNode` from *path*, or ``None`` to skip it.
+
+    Reserved files, documents in ``_schema/`` and files that are not concepts
+    (no frontmatter, or no ``type``) are skipped.
+    """
     if path.name in RESERVED_FILES:
         return None
     rel = path.relative_to(bundle).as_posix()
@@ -144,6 +148,8 @@ def _load_node(path: Path, bundle: Path) -> KbNode | None:
         return None
     tier = parts[0] if len(parts) > 1 else ""
 
+    if not is_concept_file(path):
+        return None
     text = path.read_text(encoding="utf-8")
     fm_text, body = extract_frontmatter(text)
     frontmatter: dict[str, Any] = {}
@@ -448,7 +454,7 @@ def _compare(node: KbNode, cond: _Condition) -> bool:
         return stamp >= value if key == "since" else stamp <= value
 
     # ``status`` is the query/output alias for KB lifecycle state. Prefer the
-    # namespaced OKF 0.2 field while retaining legacy bundle compatibility.
+    # namespaced OKF 0.3 field while retaining legacy bundle compatibility.
     raw = (
         node.frontmatter.get("kb_status") or node.frontmatter.get("status")
         if key == "status"

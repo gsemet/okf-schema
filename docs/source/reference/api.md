@@ -115,6 +115,32 @@ such files silently.
 .. autofunction:: okf_schema.validator.load_schema_database_with_diagnostics
 ```
 
+## Bundle boundary, versions and staleness
+
+The target is OKF 0.3, and bundles that declare `"0.2"`, `"0.1"` or no version are
+still read; an unknown `okf_version` adds the warning `W24` to the report (see
+[validation codes](validation-codes.md)). Frontmatter is never flattened:
+`format_bundle` only moves a legacy `timestamp` to `generated.at`, and
+`lint_bundle` also makes block lists inline. Only the keys that change are written
+again, so other lines keep their bytes.
+
+Every function that walks a bundle (`validate_bundle`, `list_bundle`,
+`index_bundle`, `backlinks_bundle`, `format_bundle`, `lint_bundle`, `stats_bundle`,
+`graph_bundle`, `search_bundle`, `update_bundle`) raises `FileNotFoundError`
+(a `BundleBoundaryError` subclass, which carries the first offending `link`) when
+the bundle holds a file or directory whose real path is outside it (a symbolic link, a Windows
+junction, `_schema/` included). The message is `Concept path is outside the bundle:
+PATH (bundle: BUNDLE)`; the CLI prints it and exits with 2. Nothing is written and
+nothing outside the bundle is read.
+
+`ConceptSummary` and `ConceptDetail` carry `stale` (`stale_after` reached) and
+`stale_malformed` (`stale_after` present but unreadable, so the concept is not
+considered fresh; `stale` stays `False`). Files that are not concepts (`W19`) are
+left out of `list_bundle`, `search_bundle`, `graph_bundle`, `backlinks_bundle` and
+the concept counts of `stats_bundle`. `rewrite_superseded_links` acts on a concept
+with `status: deprecated` and a `superseded_by` path; a list, a missing path or one
+outside the bundle is reported as deferred, and `replaced_by` is never used.
+
 ## Bundle operations
 
 ```{eval-rst}

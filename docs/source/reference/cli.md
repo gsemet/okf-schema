@@ -181,9 +181,12 @@ locations or test execution.
 
 ## `okf-schema lint`
 
-Lint frontmatter: flatten nested lists, convert block-style to inline,
-auto-update `links` and `backlinks` fields from markdown body content, and
-maintain the projections the schemas declare for plain OKF consumers.
+Lint frontmatter: convert block-style lists to inline, move a legacy `timestamp`
+to `generated.at`, auto-update `links` and `backlinks` fields from markdown body
+content, and maintain the projections the schemas declare for plain OKF consumers.
+Only the lines of the keys it changes are written again: quotes, spacing, comments,
+key order and every nested list keep their exact bytes, and a second run changes
+nothing. A nested list is never flattened.
 
 ```bash
 okf-schema lint --path BUNDLE [--check] [--diff] [--links|--no-links] \
@@ -200,10 +203,19 @@ okf-schema lint --path BUNDLE [--check] [--diff] [--links|--no-links] \
 | `--no-link-projection` | Leave the generated section and `status` untouched. |
 
 The `--links` body scan ignores the generated section, so `links`/`backlinks`
-reflect authored links only. Every `log.md` heading must be exactly
+reflect authored links only. After its changes, `lint` prints every error and every
+warning it did not fix, with the same codes and text as `okf-schema validate` run
+without options on the bundle it leaves (schema errors `E4`, broken links `W2`,
+missing fields `W1`, missing indexes `W4`, and the others), each with the change to
+make. `--check` and `--diff` write nothing, so they print what `validate` reports on
+the files as they are. `sources`, `verified` and `parameters` stay in block form, so
+`W7` can still be printed for them, with the inline form to write by hand. Files
+that are not concepts (`W19`) are never written. Every `log.md` heading must be exactly
 `## YYYY-MM-DD`, newest first, one per date: lint prints `W5`/`W18` warnings and
 `--check` exits 1 on them, as it does on files that would change. An incomplete or
-repeated generated section fails with an error and nothing is written. See
+repeated generated section fails with an error and nothing is written. A bundle that
+holds a link leaving it (see Exit codes below) is refused with exit code 2
+before anything is read or written. See
 {doc}`../how-to/write-custom-schema`.
 
 ---
@@ -216,7 +228,9 @@ List all concepts in an OKF bundle.
 okf-schema list --path BUNDLE
 ```
 
-Output format: `path  type  title`
+Output format: `path  type  title`. A concept whose `stale_after` has been reached is
+marked `[STALE]`; one whose `stale_after` cannot be read is marked `[STALE?]`, so it
+is never presented as fresh. Files that are not concepts (W19) are not listed.
 
 ---
 
@@ -334,8 +348,13 @@ The first line is `trust: <tier>`. The tier is one of `unverified`,
 see W10 in the [validation codes](validation-codes.md).
 
 A second line, `stale: true`, follows when `stale_after` has been reached: an
-instant with its offset, or a bare date from that day on. There is no such line
-when `stale_after` is absent or unparseable (`okf-schema validate` reports W16).
+instant with its offset, or a bare date from that day on (UTC). There is no such
+line when `stale_after` is absent (an empty value counts as absent).
+
+An unreadable `stale_after` prints `stale: malformed` instead. A bare date is the
+start of that day in UTC, and the result does not depend on the time zone of the
+machine. Only current `verified` events count: an event dated before
+`generated.at`, or without `by` or a readable `at`, is ignored (W21).
 
 No score is printed.
 
@@ -488,7 +507,25 @@ command.
 |------|---------|
 | `0` | Success. |
 | `1` | Validation or lint failure. |
-| `2` | Runtime error (file not found, etc.). |
+| `2` | Runtime error (file not found, etc.), or a bundle that holds a link leaving it (below). |
+
+### A link that leaves the bundle
+
+`validate`, `list`, `index`, `backlinks`, `lint`, `stats` and the `okfkb` commands
+refuse a bundle that holds a file or directory below its root whose real path is
+outside it (a symbolic link, a Windows junction), `_schema/` and the schema files in
+it included:
+
+```text
+Error: Concept path is outside the bundle: PATH (bundle: BUNDLE)
+```
+
+`PATH` is the link as seen from the bundle root. The command prints no other
+result, writes no file, reads nothing outside the bundle, and exits with 2 whatever
+the options (`--strict`, `--check` and `--diff` included). Copy the content into
+the bundle, or remove the link; to share schemas between bundles, copy them into
+each one or name their directory with `--schema-db`. Names that start with `.`
+(`.venv`) are skipped. `validate-md` takes the files it is given and does not change.
 
 ## See also
 

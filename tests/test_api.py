@@ -57,11 +57,17 @@ def test_validate_bundle_returns_report_for_valid_bundle() -> None:
 # @tests_req SwRS-OKFSCHEMA-CORE-001#S2
 def test_validate_bundle_returns_report_for_invalid_bundle() -> None:
     """Returns a non-conformant Report for an invalid bundle."""
-    invalid = BUNDLE_FIXTURES / "invalid" / "e1-no-frontmatter"
+    invalid = BUNDLE_FIXTURES / "invalid" / "e1-unparseable-yaml"
     report = validate_bundle(invalid)
     assert isinstance(report, Report)
     assert report.is_conformant is False
     assert any(f.code == "E1" for f in report.errors)
+
+
+W2_FIX = (
+    ": no such file in the bundle. "
+    "Fix: point the link at an existing file of the bundle, or remove the link."
+)
 
 
 def test_validate_bundle_with_schema_db() -> None:
@@ -158,25 +164,27 @@ def test_validate_markdown_files_glob_pattern_support(tmp_path: Path) -> None:
 
 
 def test_validate_markdown_files_error_detection_no_frontmatter(tmp_path: Path) -> None:
-    """Detects missing frontmatter (E1 error)."""
+    """A file with no frontmatter is not a concept: W19 and no error."""
 
     test_file = tmp_path / "test.md"
     test_file.write_text("# No Frontmatter\n\nContent without YAML.\n", encoding="utf-8")
 
     report = validate_markdown_files([str(test_file)])
     assert isinstance(report, Report)
-    assert any(f.code == "E1" for f in report.errors)
+    assert report.errors == []
+    assert [f.code for f in report.warnings] == ["W19"]
 
 
 def test_validate_markdown_files_error_detection_missing_type(tmp_path: Path) -> None:
-    """Detects missing type field (E2 error)."""
+    """A file with no type is not a concept: W19 and no error."""
 
     test_file = tmp_path / "test.md"
     test_file.write_text("---\ntitle: Test\n---\n\n# Test\n", encoding="utf-8")
 
     report = validate_markdown_files([str(test_file)])
     assert isinstance(report, Report)
-    assert any(f.code == "E2" for f in report.errors)
+    assert report.errors == []
+    assert [f.code for f in report.warnings] == ["W19"]
 
 
 def test_validate_markdown_files_no_files_found_returns_empty_report() -> None:
@@ -2238,13 +2246,13 @@ def test_stats_bundle_not_a_directory_raises() -> None:
 
 
 def test_stats_bundle_counts_files_without_frontmatter(tmp_path: Path) -> None:
-    """Counts files without frontmatter correctly."""
+    """Counts files without frontmatter; they are not concepts."""
     bundle = tmp_path / "bundle"
     bundle.mkdir()
     (bundle / "no-fm.md").write_text("# No FM\n\nBody.\n", encoding="utf-8")
     stats = stats_bundle(bundle)
     assert stats.total_files == 1
-    assert stats.total_concepts == 1
+    assert stats.total_concepts == 0
     assert stats.files_without_frontmatter == 1
 
 
@@ -2303,8 +2311,8 @@ def test_stats_bundle_counts_broken_links_like_w2(tmp_path: Path) -> None:
     assert stats.total_links == 6
     assert stats.broken_links == 2
     assert sorted(_broken_link_warnings(bundle)) == [
-        f"Broken cross-link 'missing%20x.md' in '{source.resolve()}'",
-        f"Broken cross-link 'missing.md#part' in '{source.resolve()}'",
+        f"Broken cross-link 'missing%20x.md' in '{source.resolve()}'{W2_FIX}",
+        f"Broken cross-link 'missing.md#part' in '{source.resolve()}'{W2_FIX}",
     ]
 
 
@@ -2457,6 +2465,7 @@ def test_rewrite_superseded_links_no_superseded_docs_returns_empty(tmp_path: Pat
     assert deferred == []
 
 
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S4
 def test_rewrite_superseded_links_rewrites_link_to_superseded_doc(tmp_path: Path) -> None:
     """Rewrites a body link from superseded doc to its replacement."""
     from okf_schema.api import rewrite_superseded_links
@@ -2464,8 +2473,8 @@ def test_rewrite_superseded_links_rewrites_link_to_superseded_doc(tmp_path: Path
     bundle = tmp_path / "bundle"
     bundle.mkdir()
     (bundle / "old.md").write_text(
-        "---\ntype: Finding\ntitle: Old\nstatus: superseded\n"
-        "superseded_by: [new.md]\n---\n\n# Old\n",
+        "---\ntype: Finding\ntitle: Old\nstatus: deprecated\n"
+        "superseded_by: /new.md\n---\n\n# Old\n",
         encoding="utf-8",
     )
     (bundle / "new.md").write_text(
@@ -2487,22 +2496,86 @@ def test_rewrite_superseded_links_rewrites_link_to_superseded_doc(tmp_path: Path
 
 
 # @tests_req SwRS-OKFSCHEMA-CORE-004#S2
-def test_rewrite_superseded_links_deferred_when_no_superseded_by(tmp_path: Path) -> None:
-    """Defers superseded doc without superseded_by field."""
-    from okf_schema.api import DeferredRewrite, rewrite_superseded_links
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S4
+def test_rewrite_superseded_links_a_deprecated_concept_without_superseded_by_is_silent(
+    tmp_path: Path,
+) -> None:
+    """A deprecated concept with no superseded_by is retired: links stay, nothing is reported."""
+    from okf_schema.api import rewrite_superseded_links
 
     bundle = tmp_path / "bundle"
     bundle.mkdir()
     (bundle / "old.md").write_text(
-        "---\ntype: Finding\ntitle: Old\nstatus: superseded\n---\n\n# Old\n",
+        "---\ntype: Finding\ntitle: Old\nstatus: deprecated\n---\n\n# Old\n",
+        encoding="utf-8",
+    )
+    (bundle / "source.md").write_text(
+        "---\ntype: Finding\ntitle: Source\n---\n\nSee [old](old.md).\n", encoding="utf-8"
+    )
+    rewrites, deferred = rewrite_superseded_links(bundle)
+    assert rewrites == []
+    assert deferred == []
+    assert "[old](old.md)" in (bundle / "source.md").read_text(encoding="utf-8")
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S2
+def test_rewrite_superseded_links_defers_a_list_and_an_outside_path(tmp_path: Path) -> None:
+    """A list, or a path that leaves the bundle, leaves the links and is deferred with a reason."""
+    from okf_schema.api import DeferredRewrite, rewrite_superseded_links
+
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    (bundle / "new.md").write_text("---\ntype: Finding\n---\n", encoding="utf-8")
+    (bundle / "listed.md").write_text(
+        "---\ntype: Finding\nstatus: deprecated\nsuperseded_by: [new.md]\n---\n",
+        encoding="utf-8",
+    )
+    (bundle / "outside.md").write_text(
+        "---\ntype: Finding\nstatus: deprecated\nsuperseded_by: ../elsewhere.md\n---\n",
+        encoding="utf-8",
+    )
+    (bundle / "source.md").write_text(
+        "---\ntype: Finding\n---\n\nSee [a](listed.md) and [b](outside.md).\n",
         encoding="utf-8",
     )
     rewrites, deferred = rewrite_superseded_links(bundle)
     assert rewrites == []
-    assert len(deferred) == 1
-    assert isinstance(deferred[0], DeferredRewrite)
-    assert deferred[0].superseded_doc == "old.md"
-    assert deferred[0].reason == "no_superseded_by"
+    assert all(isinstance(item, DeferredRewrite) for item in deferred)
+    reasons = {item.superseded_doc: item.reason for item in deferred}
+    assert reasons["listed.md"] == "superseded_by_is_a_list"
+    assert reasons["outside.md"] == "replacement_outside_bundle:../elsewhere.md"
+    assert "[a](listed.md) and [b](outside.md)" in (bundle / "source.md").read_text(
+        encoding="utf-8"
+    )
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S2
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S4
+def test_rewrite_superseded_links_ignores_replaced_by_and_the_old_form(tmp_path: Path) -> None:
+    """replaced_by never rewrites a link, and status: superseded with a list is not read."""
+    from okf_schema.api import rewrite_superseded_links
+
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    (bundle / "new.md").write_text("---\ntype: Finding\n---\n", encoding="utf-8")
+    (bundle / "other.md").write_text("---\ntype: Finding\n---\n", encoding="utf-8")
+    (bundle / "old.md").write_text(
+        "---\ntype: Finding\nstatus: deprecated\nsuperseded_by: /new.md\n"
+        "replaced_by: [other]\n---\n",
+        encoding="utf-8",
+    )
+    (bundle / "legacy.md").write_text(
+        "---\ntype: Finding\nstatus: superseded\nsuperseded_by: [new.md]\n---\n",
+        encoding="utf-8",
+    )
+    (bundle / "source.md").write_text(
+        "---\ntype: Finding\n---\n\nSee [o](old.md) and [l](legacy.md).\n", encoding="utf-8"
+    )
+    rewrites, deferred = rewrite_superseded_links(bundle)
+    assert [(r.old_target, r.new_target) for r in rewrites] == [("old.md", "new.md")]
+    assert deferred == []
+    text = (bundle / "source.md").read_text(encoding="utf-8")
+    assert "[o](new.md)" in text and "[l](legacy.md)" in text
 
 
 # @tests_req SwRS-OKFSCHEMA-CORE-004#S2
@@ -2513,8 +2586,8 @@ def test_rewrite_superseded_links_deferred_when_replacement_missing(tmp_path: Pa
     bundle = tmp_path / "bundle"
     bundle.mkdir()
     (bundle / "old.md").write_text(
-        "---\ntype: Finding\ntitle: Old\nstatus: superseded\n"
-        "superseded_by: [nonexistent.md]\n---\n\n# Old\n",
+        "---\ntype: Finding\ntitle: Old\nstatus: deprecated\n"
+        "superseded_by: /nonexistent.md\n---\n\n# Old\n",
         encoding="utf-8",
     )
     rewrites, deferred = rewrite_superseded_links(bundle)
@@ -2523,6 +2596,7 @@ def test_rewrite_superseded_links_deferred_when_replacement_missing(tmp_path: Pa
     assert "replacement_not_found" in deferred[0].reason
 
 
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S4
 def test_rewrite_superseded_links_check_mode_does_not_modify_files(tmp_path: Path) -> None:
     """check=True reports rewrites without modifying files."""
     from okf_schema.api import rewrite_superseded_links
@@ -2531,8 +2605,8 @@ def test_rewrite_superseded_links_check_mode_does_not_modify_files(tmp_path: Pat
     bundle.mkdir()
     original = "---\ntype: Finding\ntitle: Source\n---\n\n# Source\n\nSee [Old](old.md).\n"
     (bundle / "old.md").write_text(
-        "---\ntype: Finding\ntitle: Old\nstatus: superseded\n"
-        "superseded_by: [new.md]\n---\n\n# Old\n",
+        "---\ntype: Finding\ntitle: Old\nstatus: deprecated\n"
+        "superseded_by: /new.md\n---\n\n# Old\n",
         encoding="utf-8",
     )
     (bundle / "new.md").write_text(
@@ -2545,6 +2619,7 @@ def test_rewrite_superseded_links_check_mode_does_not_modify_files(tmp_path: Pat
     assert (bundle / "source.md").read_text(encoding="utf-8") == original
 
 
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S4
 def test_rewrite_superseded_links_rewrites_link_in_subdirectory(tmp_path: Path) -> None:
     """Computes correct relative path for cross-directory links."""
     from okf_schema.api import rewrite_superseded_links
@@ -2556,8 +2631,8 @@ def test_rewrite_superseded_links_rewrites_link_in_subdirectory(tmp_path: Path) 
     concepts = bundle / "concepts"
     concepts.mkdir()
     (findings / "old.md").write_text(
-        "---\ntype: Finding\ntitle: Old\nstatus: superseded\n"
-        "superseded_by: [findings/new.md]\n---\n\n# Old\n",
+        "---\ntype: Finding\ntitle: Old\nstatus: deprecated\n"
+        "superseded_by: /findings/new.md\n---\n\n# Old\n",
         encoding="utf-8",
     )
     (findings / "new.md").write_text(
@@ -2609,6 +2684,7 @@ def test_update_bundle_superseded_update_result_includes_rewrite_fields(tmp_path
     assert isinstance(result.deferred_rewrites, list)
 
 
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S4
 def test_update_bundle_superseded_update_rewrites_superseded_then_lints(tmp_path: Path) -> None:
     """update_bundle rewrites superseded links before linting."""
     from okf_schema.api import update_bundle
@@ -2616,8 +2692,8 @@ def test_update_bundle_superseded_update_rewrites_superseded_then_lints(tmp_path
     bundle = tmp_path / "bundle"
     bundle.mkdir()
     (bundle / "old.md").write_text(
-        "---\ntype: Finding\ntitle: Old\nstatus: superseded\n"
-        "superseded_by: [new.md]\n---\n\n# Old\n",
+        "---\ntype: Finding\ntitle: Old\nstatus: deprecated\n"
+        "superseded_by: /new.md\n---\n\n# Old\n",
         encoding="utf-8",
     )
     (bundle / "new.md").write_text(
@@ -2642,8 +2718,8 @@ def test_update_bundle_superseded_rewrite_skips_reserved_files_as_source(tmp_pat
     bundle = tmp_path / "bundle"
     bundle.mkdir()
     (bundle / "old.md").write_text(
-        "---\ntype: Finding\ntitle: Old\nstatus: superseded\n"
-        "superseded_by: [new.md]\n---\n\n# Old\n",
+        "---\ntype: Finding\ntitle: Old\nstatus: deprecated\n"
+        "superseded_by: /new.md\n---\n\n# Old\n",
         encoding="utf-8",
     )
     (bundle / "new.md").write_text(
@@ -2668,8 +2744,8 @@ def test_update_bundle_superseded_rewrite_source_without_frontmatter(tmp_path: P
     bundle = tmp_path / "bundle"
     bundle.mkdir()
     (bundle / "old.md").write_text(
-        "---\ntype: Finding\ntitle: Old\nstatus: superseded\n"
-        "superseded_by: [new.md]\n---\n\n# Old\n",
+        "---\ntype: Finding\ntitle: Old\nstatus: deprecated\n"
+        "superseded_by: /new.md\n---\n\n# Old\n",
         encoding="utf-8",
     )
     (bundle / "new.md").write_text(
@@ -2694,8 +2770,8 @@ def test_update_bundle_superseded_rewrite_body_with_non_matching_links(tmp_path:
     bundle = tmp_path / "bundle"
     bundle.mkdir()
     (bundle / "old.md").write_text(
-        "---\ntype: Finding\ntitle: Old\nstatus: superseded\n"
-        "superseded_by: [new.md]\n---\n\n# Old\n",
+        "---\ntype: Finding\ntitle: Old\nstatus: deprecated\n"
+        "superseded_by: /new.md\n---\n\n# Old\n",
         encoding="utf-8",
     )
     (bundle / "new.md").write_text(

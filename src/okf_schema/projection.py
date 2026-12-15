@@ -1,4 +1,4 @@
-"""Project schema-declared metadata onto the fields every OKF v0.2 consumer reads.
+"""Project schema-declared metadata onto the fields every OKF v0.3 consumer reads.
 
 A plain OKF consumer reads lifecycle from ``status`` and relations from
 Markdown links in the body. Bundles that keep richer metadata declare, in their
@@ -40,13 +40,14 @@ from pathlib import Path
 from typing import Any
 
 from ruamel.yaml.comments import CommentedMap
+from ruamel.yaml.error import YAMLError
 
 from okf_schema._internal.yaml import (
     _normalize_yaml_value,
-    dump_yaml,
     extract_frontmatter,
     make_yaml,
     parse_yaml,
+    rewrite_frontmatter,
 )
 from okf_schema.file_links import (
     PROJECTABLE_RESOLUTIONS,
@@ -170,7 +171,7 @@ def projection_problems(schema: Any) -> list[str]:
     Examples:
         >>> projection_problems({"properties": {"files": {"items": {"x-okf-link": {
         ...     "resolution": "project-relative", "link-projection": "Files"}}}}})
-        ['files: x-okf-link link-projection needs a resolution inside the bundle (bundle-relative, bundle-relative-stem, filename-stem), not project-relative']
+        ['files: x-okf-link link-projection needs a resolution inside the bundle (bundle-relative, bundle-relative-stem, filename-stem, path-field), not project-relative']
     """  # noqa: E501
     # @implements_req SwRS-OKFSCHEMA-CORE-009
     problems: list[str] = []
@@ -364,7 +365,10 @@ class LinkResolver:
             return f"`{value}`"
         relative = os.path.relpath(target, document.resolve().parent).replace(os.sep, "/")
         title = _escape(self.title(target))
-        return f"[{_escape(value)}]({relative})" + (f": {title}" if title else "")
+        # A path is not a readable label: name the document by its file name, which is its
+        # identifier in a requirements bundle, as the other relations do.
+        label = target.stem if link.resolution == "path-field" else value
+        return f"[{_escape(label)}]({relative})" + (f": {title}" if title else "")
 
 
 def project_text(
@@ -408,9 +412,14 @@ def project_text(
     frontmatter, body = extract_frontmatter(text)
     if frontmatter is None:
         return text
-    data = make_yaml().load(frontmatter)
+    yaml = make_yaml()
+    try:
+        data = yaml.load(frontmatter)
+    except YAMLError:  # unparseable frontmatter is E1, reported by validation
+        return text
     if not isinstance(data, CommentedMap):
         return text
+    before = yaml.load(frontmatter)
     changed = False
     if status and projection.status_field not in (None, "status"):
         changed |= set_field(
@@ -430,8 +439,8 @@ def project_text(
     new_body = replace_links_section(body, render_links_section(groups))
     if not changed and new_body == body:
         return text
-    head = f"---\n{dump_yaml(data)}---\n" if changed else text[: len(text) - len(body)]
-    return head + new_body
+    rewritten = rewrite_frontmatter(text, frontmatter, before, data, yaml) if changed else text
+    return rewritten[: len(rewritten) - len(body)] + new_body
 
 
 class BundleProjector:

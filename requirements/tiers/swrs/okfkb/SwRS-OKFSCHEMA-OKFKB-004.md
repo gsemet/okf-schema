@@ -21,6 +21,7 @@ implemented_in_files:
 - src/okf_schema/okfkb/navigate.py
 tested_in_files:
 - tests/test_kb_navigate.py
+- tests/test_shipped_files.py
 - tests/test_tutorial_okfkb.py
 owner: okf-schema maintainers
 verification_method: test
@@ -41,6 +42,8 @@ scenarios:
   title: Locate matching knowledge
 - id: S2
   title: Query an absent target
+- id: S3
+  title: Print files that are not concepts without failing
 default_owner_email: gaetan@xeberon.net
 ---
 
@@ -63,6 +66,14 @@ knowledge and evidence.
 - GIVEN a query that matches no known document or relationship
 - WHEN the navigation command runs
 - THEN the CLI reports an empty or not-found result without modifying the bundle
+
+### Scenario S3: Print files that are not concepts without failing
+
+- GIVEN a knowledge base that holds a Markdown annex with no frontmatter
+- WHEN the user runs `okfkb validate`
+- THEN the annex is reported as `W19`, the command exits 0 and the annex is left out
+  of the indexes and relations; links to a deprecated document are rewritten by
+  `okfkb update` to its `superseded_by` path, never to `replaced_by`
 
 ### Verification notes
 
