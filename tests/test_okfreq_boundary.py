@@ -124,6 +124,10 @@ def test_okfreq_status_and_generate_report_count_the_refusal_and_keep_their_exit
         okfreq, ["generate-report", str(root), "--output-summary-md", str(tmp_path / "report.md")]
     )
     assert report.exit_code == 0, report.output
+    html = runner.invoke(
+        okfreq, ["generate-report", str(root), "--html-single", str(tmp_path / "report.html")]
+    )
+    assert html.exit_code == 0, html.output
 
 
 # @tests_req SwRS-OKFSCHEMA-OKFREQ-014#S4

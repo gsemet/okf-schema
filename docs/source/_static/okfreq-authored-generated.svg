@@ -26,7 +26,7 @@
       <text x="562" y="220" font-weight="700">lint</text>
       <text x="562" y="245">Marked index blocks; outside text is preserved</text>
       <text x="562" y="285" font-weight="700">generate-report</text>
-      <text x="562" y="310">JSON, JSON Schema and Markdown summary</text>
+      <text x="562" y="310">JSON, Schema, Markdown, HTML page and site</text>
     </g>
     <path d="M466 209 H533" fill="none" stroke="#566b8f" stroke-width="3" marker-end="url(#arrow)"/>
     <rect x="30" y="359" width="940" height="85" rx="12" fill="#e3eee6" stroke="#566b8f" stroke-width="2"/>

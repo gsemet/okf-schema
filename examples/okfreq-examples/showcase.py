@@ -335,12 +335,25 @@ def run_showcase(project: Path) -> dict[str, str]:
         "--output-summary-md",
         str(destination.with_suffix(".md")),
     )
+    html_single = project / "dist/requirements-report.html"
+    html_site = project / "dist/requirements-site"
+    command(
+        "generate-report",
+        str(root),
+        "--html-single",
+        str(html_single),
+        "--html-site",
+        str(html_site),
+    )
+    assert "<script" not in html_single.read_text(encoding="utf-8")
+    assert (html_site / "index.html").is_file()
     payload = json.loads(destination.read_text())
     schema = json.loads(destination.with_suffix(".schema.json").read_text())
     Draft202012Validator(schema).validate(payload)
     assert payload["execution_evidence"]["status"] == "not_collected"
     outcomes["reports"] = (
-        "JSON validates against emitted schema; Markdown emitted; execution unclaimed"
+        "JSON validates against emitted schema; Markdown and both HTML reports emitted; execution "
+        "unclaimed"
     )
 
     def link(mode: str, syntax: str = "plain") -> dict:

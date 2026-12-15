@@ -352,6 +352,15 @@ def test_report_and_cli_surface(tmp_path: Path) -> None:
         == 0
     )
     assert "Requirements report" in markdown.read_text(encoding="utf-8")
+    single = tmp_path / "report.html"
+    site = tmp_path / "site"
+    html = runner.invoke(
+        okfreq,
+        ["generate-report", str(root), "--html-single", str(single), "--html-site", str(site)],
+    )
+    assert html.exit_code == 0, html.output
+    assert "StRS-default-001" in single.read_text(encoding="utf-8")
+    assert (site / "index.html").is_file()
 
 
 def test_report_defines_marker_coverage_and_preserves_requirement_text(tmp_path: Path) -> None:

@@ -73,7 +73,9 @@ requirements-report:
     mkdir -p dist
     {{ uv_run }} okfreq generate-report requirements \
         --output-json dist/requirements-report.json \
-        --output-summary-md dist/requirements-report.md
+        --output-summary-md dist/requirements-report.md \
+        --html-single dist/requirements-report.html \
+        --html-site dist/requirements-site
 
 # Run type checkers (ty + mypy)
 [group("typecheck")]

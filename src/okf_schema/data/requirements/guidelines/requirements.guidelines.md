@@ -273,7 +273,9 @@ declare.
   before applying them.
 - Write generated reports to the project's designated output directory with
   `--output-json` and `--output-summary-md`, never into `tiers/`. Use a
-  project-relative `dist/` directory when no output policy is defined.
+  project-relative `dist/` directory when no output policy is defined. For a
+  report people read in a browser, add `--html-single FILE` (one page) or
+  `--html-site DIR` (a site); an existing site folder is overwritten, not emptied.
 - Missing or malformed requirement frontmatter and missing IDs fail explicitly;
   repair the document instead of dropping it from the reported inventory.
 - Treat `draft`, `proposed`, and `approved` as distinct lifecycle states (see

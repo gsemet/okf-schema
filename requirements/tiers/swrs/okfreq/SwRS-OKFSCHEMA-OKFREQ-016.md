@@ -1,0 +1,165 @@
+---
+type: SwRS
+id: SwRS-OKFSCHEMA-OKFREQ-016
+uuid: 61d97bee-2d01-496f-9893-b81920f44b3a
+title: Write HTML reports of the requirements
+description: When okfreq generate-report receives --html-single or --html-site,
+  okfreq SHALL write a self-contained one-page HTML report, or a multi-page HTML
+  site with one page per area, use case and behaviour, built from the active
+  requirements and the live markers, without changing any other output.
+project: okf-schema
+scope: okfreq
+req_lifecycle: proposed
+status: stable
+origin: native
+tier: SwRS
+derives_from:
+- StRS-OKFSCHEMA-OKFREQ-001
+annotation_exemption: false
+exemption_reason:
+documentation_files:
+- docs/source/reference/okfreq-cli.md
+- docs/source/tutorials/okfreq-traceability.md
+- README.md
+agent_skill_files:
+- skills/okfreq/references/operations.md
+- skills/okfreq-gardening/SKILL.md
+example_files:
+- examples/okfreq-examples/showcase.py
+scenarios:
+- id: S1
+  title: Write the one-page report
+- id: S2
+  title: Write the multi-page site
+- id: S3
+  title: Update an existing site folder
+- id: S4
+  title: Keep retired requirements out of the figures
+- id: S5
+  title: Show other tiers and steps with no behaviour
+- id: S6
+  title: Escape the text of the requirements
+- id: S7
+  title: Report an empty bundle
+- id: S8
+  title: Write nothing from an unreadable bundle
+- id: S9
+  title: Refuse a target that cannot be written
+- id: S10
+  title: Read tested state like the coverage mode
+derived_by: []
+implemented_in_files:
+- src/okf_schema/okfreq/cli.py
+- src/okf_schema/okfreq/html_metro.py
+- src/okf_schema/okfreq/html_model.py
+- src/okf_schema/okfreq/html_pages.py
+- src/okf_schema/okfreq/html_report.py
+- src/okf_schema/okfreq/html_single.py
+tested_in_files:
+- tests/test_okfreq_html_cli.py
+- tests/test_okfreq_html_metro.py
+- tests/test_okfreq_html_report.py
+default_owner_email: gaetan@xeberon.net
+---
+
+## Write HTML reports of the requirements
+
+### Normative behavior
+
+When okfreq generate-report receives --html-single or --html-site, okfreq SHALL write a self-contained one-page HTML report, or a multi-page HTML site with one page per area, use case and behaviour, built from the active requirements and the live markers, without changing any other output.
+
+### Scenario S1: Write the one-page report
+
+- GIVEN a bundle with use cases, behaviours, markers and a retired requirement
+- WHEN `okfreq generate-report --html-single FILE` runs
+- THEN FILE is one self-contained page, with no script and no link to another
+  file, holding the figure with its counts and its four named links, a sentence per
+  box, the figures per area, one line per active requirement (a use case followed by
+  its behaviours, each behaviour once), a sentence on the retired ones and a short
+  panel on how to read the page, and no JSON or Markdown report is written
+
+### Scenario S2: Write the multi-page site
+
+- GIVEN a bundle whose use cases carry main paths, some citing behaviours and some
+  not, and one use case with a `### Use case diagram` fence
+- WHEN `okfreq generate-report --html-site DIR` runs
+- THEN DIR holds `index.html`, one page per area, use case and behaviour, the
+  stylesheet, the script, the search data and, only because a diagram exists,
+  `mermaid.min.js`; every link is relative, ends in `index.html` and reaches a file
+  the run wrote
+
+### Scenario S3: Update an existing site folder
+
+- GIVEN a DIR from an earlier run, a file of another origin in it, and a
+  requirement that has since gone
+- WHEN `okfreq generate-report --html-site DIR` runs again
+- THEN the files of the site are overwritten without a warning, the foreign file and
+  the page of the gone requirement stay byte for byte, and no new page links to it
+
+### Scenario S4: Keep retired requirements out of the figures
+
+- GIVEN requirements that are deprecated, superseded or withdrawn
+- WHEN either HTML report is written
+- THEN they are counted by lifecycle in a retired table, shown only behind the
+  History button, listed in the search with their replacement, and never counted in
+  the implemented, tested or covered figures
+
+### Scenario S5: Show other tiers and steps with no behaviour
+
+- GIVEN a tier besides StRS and SwRS, and a main path whose step cites no behaviour
+- WHEN `okfreq generate-report --html-site DIR` runs
+- THEN the other tier has pages, a list on its area page, a line on the home page
+  and a place in the search, and the step is drawn as a plain line joined to its
+  neighbours that Play still walks
+
+### Scenario S6: Escape the text of the requirements
+
+- GIVEN titles, scopes, state names and file names holding markup and quotes
+- WHEN either HTML report is written
+- THEN the markup is shown as text, in HTML, in the figures and in the search data,
+  and the output holds no owner e-mail and no absolute path
+
+### Scenario S7: Report an empty bundle
+
+- GIVEN a bundle with no requirement
+- WHEN either HTML report is written
+- THEN the pages exist, every figure reads `0` or `n/a`, and no figure divides by
+  zero
+
+### Scenario S8: Write nothing from an unreadable bundle
+
+- GIVEN a bundle that `report` cannot read, and an earlier HTML file
+- WHEN `okfreq generate-report` runs with an HTML option
+- THEN the command prints the usual error, exits 1, writes no HTML and leaves the
+  earlier file as it was
+
+### Scenario S9: Refuse a target that cannot be written
+
+- GIVEN a FILE that is a folder, a DIR that is a file, or a scope or ID that is not a
+  plain folder name
+- WHEN `okfreq generate-report` runs with an HTML option
+- THEN the command names the path or the requirement, exits 1, and writes nothing
+
+### Scenario S10: Read tested state like the coverage mode
+
+- GIVEN a use case with a retired behaviour, in each coverage mode
+- WHEN either HTML report is written
+- THEN the use case reads tested by the rule of its mode applied to its active
+  behaviours only, which can differ from the JSON and Markdown reports
+
+### Verification notes
+
+- Method: test
+- Criteria: `tests/test_okfreq_html_report.py`, `tests/test_okfreq_html_metro.py`,
+  `tests/test_okfreq_html_cli.py` and `tests/test_acceptance_okfreq.py` cover every
+  scenario against the library and the command, and the showcase writes both
+  reports in a disposable project.
+
+<!-- okf:links:start -->
+### Links
+
+<!-- Generated from the frontmatter relations; edit them instead. -->
+
+- Derives from:
+  - [StRS-OKFSCHEMA-OKFREQ-001](../../strs/okfreq/StRS-OKFSCHEMA-OKFREQ-001.md): Maintain auditable software requirements
+<!-- okf:links:end -->

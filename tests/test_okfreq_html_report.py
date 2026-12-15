@@ -1,0 +1,1196 @@
+"""Tests of the HTML reports of ``okfreq generate-report``: the model, the one page and the site."""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+import posixpath
+import re
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+from click.testing import CliRunner
+from parametrization import Parametrization
+
+from okf_schema.okfreq import html_model, html_report
+from okf_schema.okfreq.cli import okfreq
+from okf_schema.okfreq.core import (
+    RequirementError,
+    create_requirement,
+    init_requirements,
+    marker_scan,
+    report,
+)
+from okf_schema.okfreq.html_common import page_link, percent, plural, ratio
+from okf_schema.okfreq.html_model import (
+    SourceLinks,
+    build_model,
+    folder_name_problem,
+    github_repository,
+    parse_main_paths,
+    parse_scenarios,
+    use_case_tested,
+)
+from okf_schema.okfreq.html_pages import search_items
+from tests.test_okfreq_acceptance_paths import (
+    NEW_MODE,
+    STRS_1,
+    STRS_2,
+    SWRS_1,
+    SWRS_2,
+    _scenarios,
+    _set_body,
+    _set_fields,
+    _write,
+    make_project,
+)
+
+IMPLEMENTS, TESTS, ACCEPTS = "@implements_req", "@tests_req", "@accepts_req"
+REPO_ROOT = Path(__file__).resolve().parent.parent
+HOSTILE = '<img src=x onerror="alert(1)"> & </script><script>alert(2)</script>'
+
+STRS_BODY = f"""## Export
+
+### Normative behavior
+
+The export SHALL work.
+
+### Use case diagram
+
+```mermaid
+flowchart LR
+  A[Writer] --> B(Export <b>)
+```
+
+### Main paths
+
+#### Path S1: Write the file
+
+1. Ready to export
+  - {SWRS_1}: Write the file
+2. Written
+3. Done
+
+  - Option {SWRS_2} (refusal): Send it instead
+  - Option SwRS-unknown-999: Nobody wrote this one
+
+#### Path S2: Try again
+
+1. Ready to export
+2. Retry <b>now</b>
+   over two lines
+3. Ready to export
+
+#### Path S3: Alone
+
+1. Alone
+2. Alone
+3. Finished
+
+#### Path S4: A fourth path
+
+1. Another start
+2. Done
+"""
+
+
+def _marker_files(project: Path) -> None:
+    _write(project, "src/m.py", f"# {IMPLEMENTS} {SWRS_1}\ndef write():\n    return 1\n")
+    _write(
+        project,
+        "tests/test_m.py",
+        f"# {TESTS} {SWRS_1}#S1\ndef test_write():\n    pass\n\n# {ACCEPTS} {STRS_1}#S1\ndef "
+        f"test_accept():\n    pass\n",
+    )
+
+
+def rich_project(tmp_path: Path) -> Path:
+    """Return a bundle with a diagram, four paths, hostile text, markers and a retired one."""
+    root = make_project(tmp_path)
+    strs_1 = next(root.rglob(f"{STRS_1}.md"))
+    swrs_1 = next(root.rglob(f"{SWRS_1}.md"))
+    swrs_2 = next(root.rglob(f"{SWRS_2}.md"))
+    _set_fields(
+        strs_1,
+        scenarios=_scenarios("S1", "S2", "S3", "S4"),
+        user_need=f"As a writer, I need {HOSTILE}",
+    )
+    _set_fields(swrs_1, title=f"Write {HOSTILE}")
+    _set_fields(swrs_2, req_lifecycle="deprecated")
+    _set_body(strs_1, STRS_BODY)
+    _marker_files(tmp_path)
+    return root
+
+
+def all_pages(files: dict[str, bytes]) -> dict[str, str]:
+    return {name: data.decode("utf-8") for name, data in files.items() if name.endswith(".html")}
+
+
+def site_of(root: Path) -> dict[str, bytes]:
+    reports = html_report.build_html_reports(root, single=False, site=True)
+    assert reports.site is not None
+    return reports.site
+
+
+def check_links(files: dict[str, bytes]) -> int:
+    """Check every relative link of every page ends at a file of the site; return the count."""
+    count = 0
+    for name, text in all_pages(files).items():
+        for target in re.findall(r'(?:href|src)="([^"]+)"', text):
+            if target.startswith(("http://", "https://")) or target.startswith("#"):
+                continue
+            joined = posixpath.normpath(
+                posixpath.join(posixpath.dirname(name), target.split("#")[0])
+            )
+            assert joined in files, f"{name} links to {target}, which is not a file of the site"
+            count += 1
+        ids = re.findall(r'\sid="([^"]+)"', text)
+        assert len(ids) == len(set(ids)), f"{name} repeats an id"
+    return count
+
+
+def row_ids(single: str) -> list[str]:
+    """Return the IDs of the requirement lines of the one page, in order."""
+    return re.findall(r'<tr id="([^"]+)"', single)
+
+
+def row_html(single: str, identifier: str) -> str:
+    found = re.search(rf'<tr id="{re.escape(identifier)}"[^>]*>(.*?)</tr>', single, re.S)
+    assert found is not None, identifier
+    return found.group(1)
+
+
+def states(single: str, identifier: str) -> tuple[str, str]:
+    """Return the implemented and tested words of a requirement line of the one page."""
+    cells = re.findall(r'<td class="[^"]*">([^<]*)</td>', row_html(single, identifier))
+    return cells[-2], cells[-1]
+
+
+def _replaces_block(page: str) -> str:
+    found = re.search(r"<h2>Replaces</h2>(.*?)</div></div>", page, re.S)
+    assert found is not None
+    return found.group(1)
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S1
+def test_single_page_is_self_contained_and_complete(tmp_path: Path) -> None:
+    root = rich_project(tmp_path)
+    reports = html_report.build_html_reports(root, single=True, site=False)
+    assert reports.site is None
+    assert reports.single is not None
+    text = reports.single.decode("utf-8")
+    assert "<script" not in text and "<link" not in text and "http" not in text
+    assert not re.search(r"<[^>]*\b(?:href|src)=", text)
+    for expected in (
+        "<svg",
+        "By area",
+        "Every active requirement",
+        "How to read this page",
+        STRS_1,
+        SWRS_1,
+    ):
+        assert expected in text
+    assert HOSTILE not in text and "&lt;img src=x" in text
+    assert text.index(STRS_1) < text.index(SWRS_1) < text.index(STRS_2)
+    assert "1 requirement is retired (1 deprecated); they are not listed or counted above." in text
+    assert re.search(r"<td class=\"n/a\">n/a</td>|<td class=\"na\">n/a</td>", text)
+    ids = re.findall(r'\sid="([^"]+)"', text)
+    assert len(ids) == len(set(ids))
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+def test_site_has_pages_assets_and_resolving_links(tmp_path: Path) -> None:
+    files = site_of(rich_project(tmp_path))
+    assert {"index.html", "viewer.css", "viewer.js", "search-index.js", "mermaid.min.js"} <= set(
+        files
+    )
+    for scope_page in (
+        "default/index.html",
+        f"default/{STRS_1}/index.html",
+        f"default/{SWRS_1}/index.html",
+    ):
+        assert scope_page in files
+    assert f"default/{SWRS_2}/index.html" not in files  # retired: no page
+    assert check_links(files) > 25
+    pages = all_pages(files)
+    use_case = pages[f"default/{STRS_1}/index.html"]
+    assert '<pre class="mermaid">' in use_case and "&lt;b&gt;" in use_case
+    assert 'src="../../mermaid.min.js"' in use_case
+    assert "mermaid.min.js" not in pages["index.html"]
+    assert 'class="tr plain' in use_case  # a step with no behaviour is a plain line
+    assert 'class="tr plain back' in use_case  # and so is the way back
+    assert "Nobody wrote this one" in use_case  # an unknown ID stays as text, with no link
+    assert re.search(r"<h2>Paths <small>4</small>", use_case)
+    assert "Play path 4" in use_case
+    behaviour = pages[f"default/{SWRS_1}/index.html"]
+    assert "Step 1 of path 1" in behaviour and "test_m.py" in behaviour
+    assert files["mermaid.min.js"].startswith(b"/*") or len(files["mermaid.min.js"]) > 1_000_000
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+def test_site_without_a_diagram_has_no_mermaid(tmp_path: Path) -> None:
+    root = make_project(tmp_path)
+    files = site_of(root)
+    assert "mermaid.min.js" not in files
+    assert check_links(files) > 5
+    assert (
+        "No requirement is retired"
+        in html_report.build_html_reports(root, single=True, site=False).single.decode()
+    )  # type: ignore[union-attr]
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+def test_mermaid_is_copied_byte_for_byte(tmp_path: Path) -> None:
+    files = site_of(rich_project(tmp_path))
+    source = REPO_ROOT / "src" / "okf_schema" / "okfreq" / "html_assets" / "mermaid.min.js"
+    assert files["mermaid.min.js"] == source.read_bytes()
+    out = tmp_path / "out"
+    html_report.write_html_reports(html_report.HtmlReports(site=files), None, out)
+    assert (out / "mermaid.min.js").read_bytes() == source.read_bytes()
+    assert b"\r\n" not in (out / "index.html").read_bytes()
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S3
+def test_existing_site_folder_keeps_foreign_and_stale_files(tmp_path: Path) -> None:
+    root = rich_project(tmp_path)
+    out = tmp_path / "site"
+    reports = html_report.build_html_reports(root, single=False, site=True)
+    html_report.check_targets(None, out, reports)
+    written = html_report.write_html_reports(reports, None, out)
+    assert written == [out / "index.html"]
+    foreign = out / "notes.txt"
+    foreign.write_bytes(b"mine\r\n")
+    stale = out / "default" / "SwRS-default-099" / "index.html"
+    stale.parent.mkdir(parents=True)
+    stale.write_bytes(b"old page")
+    (out / "viewer.css").write_text("changed", encoding="utf-8")
+    again = html_report.build_html_reports(root, single=False, site=True)
+    html_report.write_html_reports(again, None, out)
+    assert foreign.read_bytes() == b"mine\r\n" and stale.read_bytes() == b"old page"
+    assert (out / "viewer.css").read_bytes() == again.site["viewer.css"]  # type: ignore[index]
+    assert "SwRS-default-099" not in "".join(all_pages(again.site or {}).values())
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S4
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="deprecated", lifecycle="deprecated", extra={})
+@Parametrization.case(
+    name="superseded-one", lifecycle="superseded", extra={"superseded_by": SWRS_1}
+)
+@Parametrization.case(name="archived", lifecycle="archived", extra={})
+def test_retired_requirements_are_history_only(
+    tmp_path: Path, lifecycle: str, extra: dict[str, Any]
+) -> None:
+    root = make_project(tmp_path)
+    document = next(root.rglob(f"{SWRS_2}.md"))
+    if lifecycle == "archived":
+        document.write_text(
+            document.read_text(encoding="utf-8").replace(
+                "req_lifecycle: draft", "req_lifecycle: archived"
+            ),
+            encoding="utf-8",
+        )
+    else:
+        _set_fields(document, req_lifecycle=lifecycle, **extra)
+    model = build_model(root)
+    assert [r.id for r in model.retired] == [SWRS_2]
+    assert model.stats.active_swrs == 1 and model.stats.retired == {lifecycle: {"SwRS": 1}}
+    assert model.stats.targets == 1
+    items = {item["i"]: item for item in search_items(model) if "i" in item}
+    assert items[SWRS_2]["r"] == 1
+    assert items[SWRS_2]["h"].endswith("index.html")
+    files = site_of(root)
+    assert f"default/{SWRS_2}/index.html" not in files
+    use_case_2 = all_pages(files)[f"default/{STRS_2}/index.html"]
+    assert 'class="brow retired"' in use_case_2 and lifecycle in use_case_2
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S4
+def test_several_replacements_and_a_retired_use_case(tmp_path: Path) -> None:
+    root = make_project(tmp_path)
+    extra = create_requirement(
+        root,
+        "SwRS",
+        "Third",
+        "The third SHALL work.",
+        project="demo",
+        scope="default",
+        origin="native",
+        derives_from=[STRS_1],
+    )
+    del extra
+    _set_fields(
+        next(root.rglob(f"{SWRS_2}.md")),
+        req_lifecycle="superseded",
+        replaced_by=[SWRS_1, "SwRS-default-003"],
+    )
+    _set_fields(next(root.rglob(f"{STRS_2}.md")), req_lifecycle="deprecated")
+    model = build_model(root)
+    assert [r.id for r in model.replacements_of(model.by_id[SWRS_2])] == [
+        SWRS_1,
+        "SwRS-default-003",
+    ]
+    pages = all_pages(site_of(root))
+    assert 'li class="retired"' in pages["default/index.html"]
+    for replacement in (SWRS_1, "SwRS-default-003"):
+        replaces = _replaces_block(pages[f"default/{replacement}/index.html"])
+        assert SWRS_2 in replaces
+        assert "superseded by" in replaces
+        assert re.findall(r">(SwRS-[\w-]+)</a>", replaces) == [SWRS_1, "SwRS-default-003"]
+
+
+def add_tiers(root: Path) -> None:
+    config = root / "config.yml"
+    text = config.read_text(encoding="utf-8")
+    text = text.replace(
+        "  SwRS: {folder: swrs, prefix: SwRS, derives_from: [StRS], approval_lock: false}",
+        "  SyRS: {folder: syrs, prefix: SyRS, derives_from: [StRS], approval_lock: false}\n"
+        "  SwRS: {folder: swrs, prefix: SwRS, derives_from: [SyRS], approval_lock: false}\n"
+        "  HwRS: {folder: hwrs, prefix: HwRS, derives_from: [SwRS], approval_lock: false}",
+    )
+    config.write_text(text, encoding="utf-8")
+    for name in ("syrs", "hwrs"):
+        shutil.copy(
+            root / "tiers/_schema/swrs.schema.yaml", root / f"tiers/_schema/{name}.schema.yaml"
+        )
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S5
+def test_other_tiers_have_pages_figures_and_search_entries(tmp_path: Path) -> None:
+    root = init_requirements(tmp_path)
+    assert isinstance(root, Path)
+    add_tiers(root)
+    kwargs: dict[str, Any] = {"project": "demo", "scope": "default", "origin": "native"}
+    create_requirement(
+        root, "StRS", "Need", "The need SHALL be met.", user_need="As a user, I need it.", **kwargs
+    )
+    create_requirement(
+        root, "SyRS", "System", "The system SHALL act.", derives_from=["StRS-default-001"], **kwargs
+    )
+    create_requirement(
+        root, "SwRS", "Soft", "The software SHALL act.", derives_from=["SyRS-default-001"], **kwargs
+    )
+    create_requirement(
+        root, "HwRS", "Hard", "The hardware SHALL act.", derives_from=["SwRS-default-001"], **kwargs
+    )
+    model = build_model(root)
+    assert set(model.stats.other_tiers) == {"SyRS", "HwRS"} and model.tiers == [
+        "StRS",
+        "SyRS",
+        "SwRS",
+        "HwRS",
+    ]
+    assert (
+        model.by_id["SwRS-default-001"].implemented == "n/a"
+    )  # a tier below it makes SwRS non-leaf
+    assert model.by_id["HwRS-default-001"].implemented == "no"
+    files = site_of(root)
+    assert check_links(files) > 8
+    pages = all_pages(files)
+    assert (
+        "SyRS" in pages["default/index.html"] and "HwRS-default-001" in pages["default/index.html"]
+    )
+    assert "System" in pages["default/SyRS-default-001/index.html"]
+    assert "Derives from SyRS" in pages["default/SwRS-default-001/index.html"]
+    assert "other tier" in pages["index.html"]
+    assert {
+        "k": "HwRS",
+        "t": "Hard",
+        "s": "HwRS-default-001 default",
+        "i": "HwRS-default-001",
+        "h": "default/HwRS-default-001/index.html",
+    } in search_items(model)
+    single = html_report.build_html_reports(root, single=True, site=False).single
+    assert single is not None
+    page = single.decode()
+    line = "<p><b>Other tiers</b>: SyRS (1 active), HwRS (1 active).</p>"
+    assert line in page
+    assert page.index("</svg>") < page.index(line) < page.index("<p><b>Use cases</b>")
+    tests_line = next(p for p in page.split("\n") if p.startswith("<p><b>Tests</b>"))
+    assert "Other tiers" not in tests_line
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S5
+def test_behaviour_without_a_use_case_is_listed_on_its_area_page(tmp_path: Path) -> None:
+    root = make_project(tmp_path)
+    _set_fields(next(root.rglob(f"{SWRS_2}.md")), derives_from=["StRS-default-777"])
+    pages = all_pages(site_of(root))
+    assert "Behaviours outside a use case" in pages["default/index.html"]
+    single = html_report.build_html_reports(root, single=True, site=False).single
+    assert single is not None
+    page = single.decode()
+    assert row_ids(page).count(SWRS_2) == 1
+    assert "derives from" not in row_html(page, SWRS_2)
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S6
+def test_hostile_text_is_escaped_everywhere(tmp_path: Path) -> None:
+    root = rich_project(tmp_path)
+    files = site_of(root)
+    for name, data in files.items():
+        if name.endswith(".html"):
+            text = data.decode("utf-8")
+            assert "<script>alert" not in text and "<img" not in text, name
+    search = files["search-index.js"].decode("utf-8")
+    assert search.startswith("window.SEARCH=") and "</script>" not in search and "<" not in search
+    payload = json.loads(search[len("window.SEARCH=") : -2])
+    assert any(HOSTILE in item["t"] for item in payload)
+    assert " " not in search
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S6
+def test_nothing_private_or_absolute_in_the_output(tmp_path: Path) -> None:
+    root = rich_project(tmp_path)
+    _set_fields(next(root.rglob(f"{STRS_1}.md")), owner_email="secret.owner@example.org")
+    reports = html_report.build_html_reports(root, single=True, site=True)
+    blobs = [reports.single or b"", *(reports.site or {}).values()]
+    for data in blobs:
+        if data.startswith(b"/*") or len(data) > 1_000_000:
+            continue
+        text = data.decode("utf-8")
+        assert (
+            "secret.owner" not in text
+            and str(tmp_path) not in text
+            and str(tmp_path).replace("\\", "/") not in text
+        )
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S7
+def test_empty_bundle_gives_pages_without_division_by_zero(tmp_path: Path) -> None:
+    root = init_requirements(tmp_path)
+    assert isinstance(root, Path)
+    reports = html_report.build_html_reports(root, single=True, site=True)
+    assert reports.site is not None and reports.single is not None
+    pages = all_pages(reports.site)
+    assert set(pages) == {"index.html"}
+    assert "n/a" in pages["index.html"] and "None" in pages["index.html"]
+    assert "No requirement is retired" in reports.single.decode()
+    assert check_links(reports.site) >= 0
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S9
+def test_a_bundle_in_a_subfolder_names_its_project(tmp_path: Path) -> None:
+    root = make_project(tmp_path / "inner")
+    assert build_model(root).title == "demo"
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S9
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="plain", name_="SwRS-X-001", ok=True)
+@Parametrization.case(name="empty", name_="", ok=False)
+@Parametrization.case(name="slash", name_="a/b", ok=False)
+@Parametrization.case(name="backslash", name_="a\\b", ok=False)
+@Parametrization.case(name="dots", name_="a..b", ok=False)
+@Parametrization.case(name="parent", name_="..", ok=False)
+@Parametrization.case(name="hidden", name_=".git", ok=False)
+@Parametrization.case(name="trailing-dot", name_="a.", ok=False)
+@Parametrization.case(name="trailing-space", name_="a ", ok=False)
+@Parametrization.case(name="control", name_="a\x07b", ok=False)
+@Parametrization.case(name="colon", name_="a:b", ok=False)
+@Parametrization.case(name="device", name_="NUL", ok=False)
+@Parametrization.case(name="device-ext", name_="com1.txt", ok=False)
+@Parametrization.case(name="site-file", name_="index.html", ok=False)
+@Parametrization.case(name="site-asset", name_="Viewer.CSS", ok=False)
+def test_folder_names_are_checked(name_: str, ok: bool) -> None:
+    assert (folder_name_problem(name_) is None) is ok
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S9
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="scope", records=[{"id": "A-1", "scope": "a/b"}], fragment="scope")
+@Parametrization.case(name="id", records=[{"id": "NUL", "scope": "x"}], fragment="ID")
+@Parametrization.case(
+    name="case",
+    records=[{"id": "A-1", "scope": "x"}, {"id": "a-1", "scope": "X"}],
+    fragment="share one folder",
+)
+def test_bundle_names_that_cannot_be_folders_are_refused(
+    records: list[dict[str, str]], fragment: str
+) -> None:
+    with pytest.raises(RequirementError) as caught:
+        html_model._check_names(records, set())
+    assert fragment in str(caught.value)
+    html_model._check_names([{"id": "NUL", "scope": "x"}], {"NUL"})  # a retired ID has no page
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S9
+def test_targets_that_cannot_be_written_are_refused(tmp_path: Path) -> None:
+    reports = html_report.HtmlReports(single=b"x", site={"index.html": b"x", "a/index.html": b"x"})
+    (tmp_path / "folder").mkdir()
+    (tmp_path / "file").write_text("x", encoding="utf-8")
+    with pytest.raises(RequirementError, match="is a folder, not a file"):
+        html_report.check_targets(tmp_path / "folder", None, reports)
+    with pytest.raises(RequirementError, match="is a file, not a folder"):
+        html_report.check_targets(None, tmp_path / "file", reports)
+    (tmp_path / "site" / "index.html").mkdir(parents=True)
+    with pytest.raises(RequirementError, match="needs a file there"):
+        html_report.check_targets(None, tmp_path / "site", reports)
+    (tmp_path / "other").mkdir()
+    (tmp_path / "other" / "a").write_text("x", encoding="utf-8")
+    with pytest.raises(RequirementError, match="needs a folder there"):
+        html_report.check_targets(None, tmp_path / "other", reports)
+    html_report.check_targets(None, None, reports)
+    html_report.check_targets(tmp_path / "new.html", tmp_path / "fresh", reports)
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S9
+def test_write_errors_name_the_problem_and_the_temp_file_is_removed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[int] = []
+    real = html_report.os.replace
+
+    def flaky(source: Any, target: Any) -> None:
+        calls.append(1)
+        if len(calls) < 3:
+            raise PermissionError("busy")
+        real(source, target)
+
+    monkeypatch.setattr(html_report.os, "replace", flaky)
+    monkeypatch.setattr(html_report.time, "sleep", lambda _s: None)
+    html_report.write_bytes(tmp_path / "a" / "b.html", b"data")
+    assert (tmp_path / "a" / "b.html").read_bytes() == b"data" and len(calls) == 3
+    monkeypatch.setattr(
+        html_report.os, "replace", lambda *_a: (_ for _ in ()).throw(PermissionError("never"))
+    )
+    with pytest.raises(RequirementError, match="Cannot write the HTML report"):
+        html_report.write_html_reports(
+            html_report.HtmlReports(single=b"x"), tmp_path / "c.html", None
+        )
+    assert [p.name for p in tmp_path.rglob("*.tmp")] == []
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S10
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="no-linked", mode="linked-swrs", linked=[], extra={}, expected=False)
+@Parametrization.case(
+    name="covered", mode="linked-swrs", linked=["covered"], extra={}, expected=True
+)
+@Parametrization.case(
+    name="exempt-is-not-covered", mode="linked-swrs", linked=["exempt"], extra={}, expected=False
+)
+@Parametrization.case(
+    name="validation-missing",
+    mode="linked-swrs-and-validation-test",
+    linked=["covered"],
+    extra={},
+    expected=False,
+)
+@Parametrization.case(
+    name="validation-defined",
+    mode="linked-swrs-and-validation-test",
+    linked=["covered"],
+    extra={"validation_tests": {"status": "defined"}},
+    expected=True,
+)
+@Parametrization.case(
+    name="acceptance-missing", mode=NEW_MODE, linked=["covered", "exempt"], extra={}, expected=False
+)
+@Parametrization.case(
+    name="accepted",
+    mode=NEW_MODE,
+    linked=["covered", "exempt"],
+    extra={"accepted": ["t.py"]},
+    expected=True,
+)
+@Parametrization.case(
+    name="waived",
+    mode=NEW_MODE,
+    linked=["covered"],
+    extra={"acceptance_exemption": True},
+    expected=True,
+)
+@Parametrization.case(
+    name="acceptance-uncovered",
+    mode=NEW_MODE,
+    linked=["missing"],
+    extra={"accepted": ["t.py"]},
+    expected=False,
+)
+def test_use_case_tested_follows_the_mode_without_retired_behaviours(
+    mode: str, linked: list[str], extra: dict[str, Any], expected: bool
+) -> None:
+    coverage = {
+        "mode": mode,
+        "linked_swrs": [{"id": f"X-{i}", "status": s} for i, s in enumerate(linked)],
+        **extra,
+    }
+    assert use_case_tested(coverage, set()) is expected
+    coverage["linked_swrs"].append({"id": "X-gone", "status": "missing"})
+    assert use_case_tested(coverage, {"X-gone"}) is expected
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S10
+def test_retired_behaviour_does_not_block_the_use_case(tmp_path: Path) -> None:
+    root = make_project(tmp_path, "linked-swrs")
+    project = tmp_path
+    _write(project, "tests/test_m.py", f"# {TESTS} {SWRS_1}\ndef test_a():\n    pass\n")
+    _write(project, "src/m.py", f"# {IMPLEMENTS} {SWRS_1}\n")
+    extra = create_requirement(
+        root,
+        "SwRS",
+        "Third",
+        "The third SHALL work.",
+        project="demo",
+        scope="default",
+        origin="native",
+        derives_from=[STRS_1],
+    )
+    _set_fields(extra, req_lifecycle="deprecated")
+    model = build_model(root)
+    assert model.by_id[STRS_1].tested == "yes"
+    assert model.stats.strs_covered == 1
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="https", remote="https://github.com/o/r.git", expected=("o", "r"))
+@Parametrization.case(name="https-no-suffix", remote="https://github.com/o/r", expected=("o", "r"))
+@Parametrization.case(name="ssh", remote="git@github.com:o/r.git", expected=("o", "r"))
+@Parametrization.case(name="token", remote="https://tok:en@github.com/o/r.git", expected=("o", "r"))
+@Parametrization.case(name="other-host", remote="https://gitlab.com/o/r.git", expected=None)
+@Parametrization.case(name="lookalike", remote="https://github.com.evil.org/o/r.git", expected=None)
+def test_github_remotes(remote: str, expected: tuple[str, str] | None) -> None:
+    assert github_repository(remote) == expected
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+def test_source_links_use_the_commit_and_the_folder_of_the_project() -> None:
+    links = SourceLinks("https://github.com/o/r", "a" * 40, "sub/dir/")
+    assert (
+        links.blob("src/a b.py") == f"https://github.com/o/r/blob/{'a' * 40}/sub/dir/src/a%20b.py"
+    )
+    assert links.commit_link() == ("a" * 8, f"https://github.com/o/r/tree/{'a' * 40}")
+    plain = SourceLinks()
+    assert plain.blob("x.py") is None and plain.commit_link() is None
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+def test_pages_link_to_github_when_the_project_has_a_github_origin(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = rich_project(tmp_path)
+    answers = {
+        ("remote", "get-url", "origin"): "git@github.com:me/proj.git",
+        ("rev-parse", "HEAD"): "b" * 40,
+        ("rev-parse", "--show-prefix"): "pkg/",
+    }
+    monkeypatch.setattr(html_model, "_git", lambda _project, *args: answers.get(args))
+    pages = all_pages(site_of(root))
+    behaviour = pages[f"default/{SWRS_1}/index.html"]
+    assert f"https://github.com/me/proj/blob/{'b' * 40}/pkg/src/m.py" in behaviour
+    assert f"https://github.com/me/proj/tree/{'b' * 40}" in behaviour
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+def test_git_failures_fall_back_to_plain_text(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert html_model._git(tmp_path / "missing", "status") is None
+    monkeypatch.setattr(
+        html_model.subprocess, "run", lambda *_a, **_k: (_ for _ in ()).throw(OSError("no git"))
+    )
+    assert html_model._git(tmp_path, "status") is None
+    assert SourceLinks.resolve(tmp_path) == SourceLinks()
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+def test_figures_of_this_repository_are_consistent() -> None:
+    model = build_model(REPO_ROOT / "requirements")
+    stats = model.stats
+    assert stats.active_strs == len([r for r in model.active if r.tier == "StRS"])
+    assert stats.targets == len([r for r in model.active if r.tier == "SwRS" and r.coverage_target])
+    assert [a.id for a in model.areas] == ["core", "okfkb", "okfreq"]
+    assert sum(s.swrs for s in stats.scopes) == stats.active_swrs
+    files = site_of(REPO_ROOT / "requirements")
+    assert check_links(files) > 300
+    assert page_link("a/b", "") == "../../index.html"
+    assert (
+        percent(1, 3),
+        percent(2, 2),
+        percent(0, 0),
+        ratio(1, 2),
+        ratio(0, 0),
+        plural(1, "x"),
+    ) == (
+        "33.3%",
+        "100%",
+        "n/a",
+        "1/2",
+        "n/a",
+        "1 x",
+    )
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S5
+def test_main_paths_and_scenarios_are_parsed_from_the_text() -> None:
+    paths = parse_main_paths(STRS_BODY, known_ids=frozenset({SWRS_1}))
+    assert [p.id for p in paths] == ["S1", "S2", "S3", "S4"]
+    assert paths[0].steps[0].via is not None and paths[0].steps[0].via.id == SWRS_1
+    assert [o.id for o in paths[0].steps[2].options] == [SWRS_2, "SwRS-unknown-999"]
+    assert paths[1].steps[1].state == "Retry <b>now</b> over two lines"
+    assert parse_main_paths("no section") == []
+    scenarios = parse_scenarios(
+        "### Scenario S1: First\n\n- GIVEN a\n- WHEN b\n- THEN c\n\n| a | b |\n|---|---|\n| 1 | 2 "
+        "|\n\nA note.\n"
+    )
+    assert [s.id for s in scenarios] == ["S1"] and [b[0] for b in scenarios[0].blocks] == [
+        "steps",
+        "table",
+        "note",
+    ]
+
+
+# ------------------------------------------------------------------------------ prepared bundles
+def _make(
+    root: Path,
+    level: str,
+    title: str,
+    parents: list[str] | None = None,
+    scope: str = "default",
+    **fields: Any,
+) -> Path:
+    """Create one requirement and return its document; ``fields`` are authored frontmatter."""
+    path = create_requirement(
+        root,
+        level,
+        title,
+        f"The {title} capability SHALL work.",
+        project="demo",
+        scope=scope,
+        origin="native",
+        derives_from=parents,
+    )
+    if fields:
+        _set_fields(path, **fields)
+    return path
+
+
+def _retire(path: Path, lifecycle: str, **fields: Any) -> None:
+    """Put a requirement in a retired lifecycle (``archived`` has no status projection)."""
+    if lifecycle == "archived":
+        path.write_text(
+            path.read_text(encoding="utf-8").replace(
+                "req_lifecycle: draft", "req_lifecycle: archived"
+            ),
+            encoding="utf-8",
+        )
+        if fields:
+            _set_fields(path, **fields)
+    else:
+        _set_fields(path, req_lifecycle=lifecycle, **fields)
+
+
+def _invoke(*args: object, expected: int = 0) -> str:
+    result = CliRunner().invoke(okfreq, [str(arg) for arg in args])
+    assert result.exit_code == expected, result.output
+    return result.output
+
+
+def _json_status(path: Path, identifier: str) -> str:
+    records = json.loads(path.read_text(encoding="utf-8"))["requirements"]
+    record = next(r for r in records if r["id"] == identifier)
+    return str(record["stakeholder_test_coverage"]["status"])
+
+
+def _mark_both_use_cases(project: Path, mode: str) -> None:
+    """Test SWRS_1 and SWRS_2, and everything else the coverage mode asks of a use case."""
+    if mode == NEW_MODE:
+        text = (
+            f"# {TESTS} {SWRS_1}#S1\n# {TESTS} {SWRS_1}#S2\n# {TESTS} {STRS_1}#S1\n"
+            f"# {TESTS} {STRS_1}#S2\n# {ACCEPTS} {STRS_1}#S1\n# {ACCEPTS} {STRS_1}#S2\n"
+            f"# {TESTS} {SWRS_2}\n# {ACCEPTS} {STRS_2}\n"
+        )
+    else:
+        text = f"# {TESTS} {SWRS_1}\n# {TESTS} {STRS_1}\n# {TESTS} {SWRS_2}\n# {TESTS} {STRS_2}\n"
+    _write(project, "tests/test_modes.py", text)
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S10
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="default-mode", mode="linked-swrs")
+@Parametrization.case(name="validation-test", mode="linked-swrs-and-validation-test")
+@Parametrization.case(name="acceptance-paths", mode=NEW_MODE)
+def test_retired_behaviours_do_not_decide_a_use_case_in_any_mode(tmp_path: Path, mode: str) -> None:
+    """A use case whose active behaviours meet the rule is tested in both HTML reports, as the
+    JSON report of the same run says ``missing``; one with only retired behaviours is not."""
+    root = make_project(tmp_path / "p", mode)
+    project = tmp_path / "p"
+    _retire(_make(root, "SwRS", "Gone", [STRS_1]), "deprecated")  # untested, retired
+    _retire(next(root.rglob(f"{SWRS_2}.md")), "deprecated")  # all of STRS_2's are retired
+    _mark_both_use_cases(project, mode)
+    out = tmp_path / "out"
+    _invoke(
+        "generate-report",
+        root,
+        "--output-json",
+        out / "r.json",
+        "--output-summary-md",
+        out / "r.md",
+        "--html-single",
+        out / "one.html",
+        "--html-site",
+        out / "site",
+    )
+    assert _json_status(out / "r.json", STRS_1) == "missing"  # the retired one is counted there
+    assert _json_status(out / "r.json", STRS_2) == "covered"  # and here its tested one is
+    single = (out / "one.html").read_text(encoding="utf-8")
+    assert states(single, STRS_1) == ("n/a", "yes")
+    assert states(single, STRS_2) == ("n/a", "no")  # nothing left to be tested
+    home = (out / "site" / "index.html").read_text(encoding="utf-8")
+    assert "<strong>1/2</strong><span>StRS covered</span>" in home
+    model = build_model(root)
+    assert [model.by_id[i].tested for i in (STRS_1, STRS_2)] == ["yes", "no"]
+    assert model.stats.strs_covered == 1
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S4
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="one-replacement", count=1)
+@Parametrization.case(name="three-replacements", count=3)
+def test_supersede_replacements_are_named_and_linked(tmp_path: Path, count: int) -> None:
+    root = make_project(tmp_path, "linked-swrs")
+    new_ids = [_make(root, "SwRS", f"Replacement {n}", [STRS_2]).stem for n in range(1, count + 1)]
+    _invoke("supersede", SWRS_2, *new_ids, "--path", root, "--yes")
+    frontmatter = next(root.rglob(f"{SWRS_2}.md")).read_text(encoding="utf-8")
+    assert ("replaced_by" in frontmatter) is (count > 1)
+    files = site_of(root)
+    pages = all_pages(files)
+    assert f"default/{SWRS_2}/index.html" not in files
+    use_case = pages[f"default/{STRS_2}/index.html"]
+    note = re.search(r"superseded by (.*?)</span>", use_case, re.S)
+    assert note is not None
+    assert re.findall(r'href="\.\./([^/"]+)/index.html">', note.group(1)) == new_ids
+    for identifier in new_ids:
+        assert f"default/{identifier}/index.html" in files
+        replaces = _replaces_block(pages[f"default/{identifier}/index.html"])
+        assert SWRS_2 in replaces and "superseded by" in replaces
+        assert re.findall(r">(SwRS-[\w-]+)</a>", replaces) == new_ids
+    assert build_model(root).stats.retired == {"superseded": {"SwRS": 1}}
+
+
+def _retired_bundle(tmp_path: Path, with_retired: bool) -> Path:
+    """Return a bundle, and with ``with_retired`` one retired requirement of each lifecycle."""
+    root = make_project(tmp_path, "linked-swrs")
+    _write(tmp_path, "src/m.py", f"# {IMPLEMENTS} {SWRS_1}\n")
+    _write(tmp_path, "tests/test_m.py", f"# {TESTS} {SWRS_1}\n# {TESTS} {SWRS_2}\n")
+    if with_retired:
+        _retire(_make(root, "SwRS", "Old one", [STRS_1]), "superseded", superseded_by=SWRS_1)
+        _retire(
+            _make(root, "SwRS", "Old two", [STRS_1]),
+            "deprecated",
+            annotation_exemption=True,
+            exemption_reason="declarative",
+        )
+        _retire(
+            _make(root, "SwRS", "Old three", [STRS_2]),
+            "archived",
+            annotation_exemption=True,
+            exemption_reason="declarative",
+        )
+        _retire(_make(root, "StRS", "Old need"), "deprecated")
+    return root
+
+
+def _kept_figures(model: html_model.Model) -> dict[str, Any]:
+    """Return every figure of the reports that retired requirements must not change."""
+    figures = dataclasses.asdict(model.stats)
+    for name in ("retired", "retired_total"):
+        figures.pop(name)
+    figures["states"] = {r.id: (r.implemented, r.tested) for r in model.active}
+    return figures
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S4
+def test_retired_requirements_of_every_lifecycle_change_no_figure(tmp_path: Path) -> None:
+    plain = _retired_bundle(tmp_path / "a", with_retired=False)
+    retired = _retired_bundle(tmp_path / "b", with_retired=True)
+    before, after = build_model(plain), build_model(retired)
+    assert _kept_figures(before) == _kept_figures(after)
+    assert after.stats.retired == {
+        "superseded": {"SwRS": 1},
+        "deprecated": {"SwRS": 1, "StRS": 1},
+        "archived": {"SwRS": 1},
+    }
+    assert after.stats.retired_total == 4 and before.stats.retired_total == 0
+    # the JSON report counts the retired requirement that has no marker exemption
+    assert report(retired)["totals"] != report(plain)["totals"]
+    one_page = {
+        name: html_report.build_html_reports(root, single=True, site=False).single
+        for name, root in (("a", plain), ("b", retired))
+    }
+    page_a, page_b = (one_page[k].decode() for k in ("a", "b"))  # type: ignore[union-attr]
+    assert row_ids(page_a) == row_ids(page_b)
+    assert [states(page_a, i) for i in row_ids(page_a)] == [
+        states(page_b, i) for i in row_ids(page_b)
+    ]
+    for old in (r.id for r in after.retired):
+        assert old not in page_b
+    assert (
+        "4 requirements are retired (1 archived, 2 deprecated, 1 superseded); "
+        "they are not listed or counted above."
+    ) in page_b
+    assert "No requirement is retired" in page_a
+
+
+def _figure_counts(single: str) -> tuple[list[str], list[str], list[str]]:
+    """Return the four box counts, and the names and counts of the four links of the figure."""
+    svg = re.search(r"<svg.*?</svg>", single, re.S)
+    assert svg is not None
+    boxes = re.findall(r'class="count"[^>]*>([^<]*)</text>', svg.group(0))
+    labels = re.findall(r'class="label"[^>]*>([^<]*)</text>', svg.group(0))
+    return boxes, labels[0::2], labels[1::2]
+
+
+def _counted(root: Path) -> dict[str, int]:
+    """Count the figure's numbers from the active records of ``report`` and ``marker_scan``."""
+    data, scan = report(root), marker_scan(root)
+    active = [r for r in data["requirements"] if r["frontmatter"]["req_lifecycle"] == "draft"]
+    strs = {r["id"] for r in active if r["tier"] == "StRS"}
+    swrs = [r for r in active if r["tier"] == "SwRS"]
+    swrs_ids = {r["id"] for r in swrs}
+    targets = [r for r in swrs if r["coverage_target"]]
+    code = {f for i, files in scan["implemented"].items() if i in swrs_ids for f in files}
+    tests = {
+        f
+        for kind in ("tested", "validation_tests", "accepted")
+        for i, files in scan[kind].items()
+        if i in strs | swrs_ids
+        for f in files
+    }
+    with_tests = {
+        i for kind in ("tested", "validation_tests", "accepted") for i in scan[kind] if i in strs
+    }
+    return {
+        "strs": len(strs),
+        "swrs": len(swrs),
+        "derive": sum(1 for r in swrs if strs & set(r["derives_from"])),
+        "targets": len(targets),
+        "implemented": sum(r["implementation"]["status"] == "covered" for r in targets),
+        "tested": sum(r["tests"]["status"] == "covered" for r in targets),
+        "code": len(code),
+        "tests": len(tests),
+        "strs_with_tests": len(with_tests),
+    }
+
+
+def _prepared_single_page_bundle(tmp_path: Path) -> tuple[Path, dict[str, str]]:
+    """A bundle with retired requirements, an exempt behaviour, a loose one and two areas."""
+    root = _retired_bundle(tmp_path, with_retired=True)
+    other = _make(root, "StRS", "Other area need", scope="other").stem
+    ids = {
+        "other_use_case": other,
+        "exempt": _make(
+            root, "SwRS", "Exempt rule", [STRS_1], annotation_exemption=True, exemption_reason="x"
+        ).stem,
+        "loose": _make(
+            root, "SwRS", "Loose rule", [STRS_1], derives_from=["StRS-default-777"]
+        ).stem,
+        "crossing": _make(root, "SwRS", "Crossing rule", [STRS_1, other], scope="other").stem,
+        "own_first": _make(root, "SwRS", "Own first rule", [STRS_2, STRS_1]).stem,
+    }
+    return root, ids
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S1
+def test_diagram_counts_equal_counts_from_the_records_and_the_scan(tmp_path: Path) -> None:
+    root, _ids = _prepared_single_page_bundle(tmp_path)
+    counted = _counted(root)
+    single = html_report.build_html_reports(root, single=True, site=False).single
+    assert single is not None
+    page = single.decode("utf-8")
+    boxes, names, links = _figure_counts(page)
+    assert boxes == [
+        f"{counted['strs']} active",
+        f"{counted['swrs']} active",
+        plural(counted["code"], "file"),
+        plural(counted["tests"], "file"),
+    ]
+    assert names == ["derives from", "implements", "tests", "tests"]
+    assert links == [
+        f"{counted['derive']} of {counted['swrs']}",
+        f"{counted['implemented']} of {counted['targets']}",
+        f"{counted['tested']} of {counted['targets']}",
+        f"{counted['strs_with_tests']} of {counted['strs']}",
+    ]
+    total = re.search(r"<tfoot>(.*?)</tfoot>", page, re.S)
+    assert total is not None
+    assert re.findall(r"<th[^>]*>([^<]*)</th>", total.group(1)) == [
+        "Total",
+        str(counted["strs"]),
+        str(counted["swrs"]),
+        f"{counted['implemented']}/{counted['targets']}",
+        f"{counted['tested']}/{counted['targets']}",
+    ]
+    description = re.search(r"<desc.*?</desc>", page, re.S)
+    assert description is not None
+    assert f"derive from use cases: {counted['derive']} of {counted['swrs']}" in description.group(
+        0
+    )
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S1
+def test_single_page_lists_each_behaviour_once_under_its_first_use_case(tmp_path: Path) -> None:
+    root, found = _prepared_single_page_bundle(tmp_path)
+    single = html_report.build_html_reports(root, single=True, site=False).single
+    assert single is not None
+    page = single.decode("utf-8")
+    ids = row_ids(page)
+    assert len(ids) == len(set(ids)) == len(build_model(root).active)
+    other = found["other_use_case"]
+    default, elsewhere = ids[: ids.index(other)], ids[ids.index(other) :]
+    # under the first active use case it derives from: STRS_2, not STRS_1
+    assert found["own_first"] in default
+    assert default.index(STRS_2) < default.index(found["own_first"]) < default.index(found["loose"])
+    assert found["own_first"] not in default[default.index(STRS_1) : default.index(STRS_2)]
+    # its first use case is in another area: after the use cases of its own area, with its IDs
+    assert elsewhere[:2] == [other, found["crossing"]]
+    assert found["crossing"] not in default
+    assert f"derives from {STRS_1}, {other}" in row_html(page, found["crossing"])
+    # a behaviour with no active use case comes after the use cases of its area
+    assert "derives from" not in row_html(page, found["loose"])
+    assert default.index(found["loose"]) > default.index(STRS_2)
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S1
+def test_an_exempt_behaviour_reads_exempt_in_both_columns(tmp_path: Path) -> None:
+    root, found = _prepared_single_page_bundle(tmp_path)
+    single = html_report.build_html_reports(root, single=True, site=False).single
+    assert single is not None
+    assert states(single.decode("utf-8"), found["exempt"]) == ("exempt", "exempt")
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S1
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="default", mode="linked-swrs", words="and every one of them is tested")
+@Parametrization.case(
+    name="validation",
+    mode="linked-swrs-and-validation-test",
+    words="a test names the use case itself",
+)
+@Parametrization.case(name="acceptance", mode=NEW_MODE, words="accepted by a test or waived")
+def test_how_to_read_panel_says_what_each_word_means(tmp_path: Path, mode: str, words: str) -> None:
+    root = make_project(tmp_path, mode)
+    single = html_report.build_html_reports(root, single=True, site=False).single
+    assert single is not None
+    panel = re.search(r'<section class="read">.*?</section>', single.decode(), re.S)
+    assert panel is not None
+    text = re.sub(r"<[^>]+>", "", panel.group(0))
+    assert len(re.findall(r"<li>", panel.group(0))) == 5
+    for fragment in (
+        "Each line is one requirement",
+        "followed, indented, by the behaviours",
+        "implemented means that a source file names the requirement in a marker",
+        "tested means that a test names it in a marker",
+        "does not say that the test ran or passed",
+        "A use case counts as tested when",
+        "retired behaviours do not count",
+        "exempt means",
+        "n/a means",
+        words,
+    ):
+        assert fragment in text, fragment
+
+
+# ------------------------------------------------------------------- live markers on every page
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+def test_pages_show_live_markers_not_the_stale_frontmatter_lists(tmp_path: Path) -> None:
+    root = rich_project(tmp_path)
+    _set_fields(
+        next(root.rglob(f"{SWRS_1}.md")),
+        implemented_in_files=["src/stale_code.py"],
+        tested_in_files=["tests/stale_test.py"],
+    )
+    _set_fields(next(root.rglob(f"{STRS_1}.md")), tested_in_files=["tests/stale_test.py"])
+    files = site_of(root)
+    behaviour = all_pages(files)[f"default/{SWRS_1}/index.html"]
+    assert "m.py" in behaviour and "test_m.py" in behaviour
+    assert "stale_code.py" not in behaviour and "stale_test.py" not in behaviour
+    for name, data in files.items():
+        if name.endswith((".html", ".js")) and name != "mermaid.min.js":
+            assert b"stale_" not in data, name
+    assert "test_m.py" in files["search-index.js"].decode("utf-8")
+    model = build_model(root)
+    assert model.by_id[SWRS_1].implemented_in == ["src/m.py"]
+    assert model.by_id[SWRS_1].tested_in == ["tests/test_m.py"]
+
+
+# ------------------------------------------------------------------------------------ source links
+def _answers(monkeypatch: pytest.MonkeyPatch, answers: dict[tuple[str, ...], str]) -> None:
+    monkeypatch.setattr(html_model, "_git", lambda _project, *args: answers.get(args))
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+@Parametrization.autodetect_parameters()
+@Parametrization.case(
+    name="other-host",
+    answers={
+        ("remote", "get-url", "origin"): "git@gitlab.example.org:o/r.git",
+        ("rev-parse", "HEAD"): "c" * 40,
+        ("rev-parse", "--show-prefix"): "",
+    },
+)
+@Parametrization.case(
+    name="github-but-no-commit-yet",
+    answers={("remote", "get-url", "origin"): "https://tok:en@github.com/o/r.git"},
+)
+@Parametrization.case(name="no-origin", answers={("rev-parse", "HEAD"): "c" * 40})
+def test_source_links_stay_plain_text_through_the_real_resolve_flow(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, answers: dict[tuple[str, ...], str]
+) -> None:
+    root = rich_project(tmp_path)
+    _answers(monkeypatch, answers)
+    assert SourceLinks.resolve(tmp_path) == SourceLinks()
+    model = build_model(root)
+    assert model.links == SourceLinks()
+    files = site_of(root)
+    pages = all_pages(files)
+    behaviour = pages[f"default/{SWRS_1}/index.html"]
+    assert "m.py" in behaviour
+    for name, text in pages.items():
+        assert "github.com" not in text and "gitlab" not in text, name
+        assert "cccccccc" not in text, name
+        assert 'class="src"' not in text, name
+    assert not re.search(r'<a [^>]*href="https?:', behaviour)
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+@pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
+def test_a_real_repository_on_github_with_no_commit_yet_gives_plain_text(tmp_path: Path) -> None:
+    root = rich_project(tmp_path)
+    for args in (["init", "-q"], ["remote", "add", "origin", "git@github.com:o/r.git"]):
+        subprocess.run(["git", "-C", str(tmp_path), *args], check=True, capture_output=True)
+    assert SourceLinks.resolve(tmp_path) == SourceLinks()
+    pages = all_pages(site_of(root))
+    assert all("github.com" not in text for text in pages.values())
+
+
+# ---------------------------------------------------------------------- diagrams and map tags
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S5
+def test_a_diagram_mermaid_may_refuse_shows_its_text_and_the_failure_line(tmp_path: Path) -> None:
+    root = rich_project(tmp_path)
+    page = all_pages(site_of(root))[f"default/{STRS_1}/index.html"]
+    assert '<pre class="mermaid">flowchart LR' in page
+    assert "Export &lt;b&gt;" in page  # the text of the fence, escaped, is readable without script
+    assert '<p class="ucd-fail" hidden>The diagram could not be drawn' in page
+    assert "function fail(){if(note){note.hidden=false}}" in page
+    assert ".catch(fail)" in page and "securityLevel:'strict'" in page
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S5
+def test_a_behaviour_the_paths_do_not_cite_is_tagged_not_on_the_map(tmp_path: Path) -> None:
+    root = rich_project(tmp_path)
+    extra = _make(root, "SwRS", "Uncited", [STRS_1]).stem
+    pages = all_pages(site_of(root))
+    use_case = pages[f"default/{STRS_1}/index.html"]
+    assert use_case.count("not on the map") == 1
+    start = use_case.index(f'<span class="id">{extra}</span>')
+    end = use_case.index("</a>", start)
+    assert "not on the map" in use_case[start:end]
+    cited = use_case.index(f'<span class="id">{SWRS_1}</span>')
+    assert "not on the map" not in use_case[cited : use_case.index("</a>", cited)]
+    # a use case that writes no path has no map, so nothing is "not on the map"
+    assert "not on the map" not in pages[f"default/{STRS_2}/index.html"]
