@@ -30,6 +30,7 @@ Read the applicable guideline before changing its scope:
 | [`src/okf_schema/data/requirements/guidelines/requirements.guidelines.md`](src/okf_schema/data/requirements/guidelines/requirements.guidelines.md) | Single maintained requirements workflow: this project follows the same guideline it installs into other projects |
 | [`requirements/guidelines/project.guidelines.md`](requirements/guidelines/project.guidelines.md) | This repository's additions to it (paths, scopes, checks): requirement documents, `okfreq`, traceability, generated artifacts. `requirements/guidelines/requirements.guidelines.md` is the installed copy; do not edit |
 | [`.github/guidelines/git-commit-message.guidelines.md`](.github/guidelines/git-commit-message.guidelines.md) | Every Git commit message |
+| [`.github/guidelines/release-process.guidelines.md`](.github/guidelines/release-process.guidelines.md) | Version pull requests: the release notes file, its format and the same notes in the pull request description |
 | [`.github/guidelines/python-unittest.guidelines.md`](.github/guidelines/python-unittest.guidelines.md) | Python unit tests and their fixtures |
 | [`.github/guidelines/python-module-documentation.guidelines.md`](.github/guidelines/python-module-documentation.guidelines.md) | Python Docstring and typing rules |
 
@@ -145,7 +146,7 @@ Before submitting changes, run:
 just preflight
 ```
 
-This covers: style-check → lint → typecheck → test.
+This covers: style-check → lint → requirements lint → release notes check → typecheck → test.
 All checks must pass before committing.
 
 ---

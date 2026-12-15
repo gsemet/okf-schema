@@ -47,8 +47,8 @@ Before committing, always run:
 just preflight
 ```
 
-This runs the complete quality gate: formatting check, linting, type checking,
-and tests with coverage.
+This runs the complete quality gate: formatting check, linting, requirements check,
+release notes check, type checking, and tests with coverage.
 
 ## Coding Standards
 
@@ -106,43 +106,53 @@ entry of `uv.lock` must match it.
 	Commit or stash existing edits to either version file before running the command.
 	Explicit versions must be stable `X.Y.Z`, newer than the baseline, and not already tagged.
 
-3. Validate the version commit, then push it and merge it into `main`:
+3. Write the release notes in the same pull request. Create
+	`docs/releases-notes/YYYY-MM-DD-vX.Y.Z/release-notes.md`, where the date is the day you
+	prepare the pull request and `X.Y.Z` is the new version. Write for users, from the
+	commits since the previous release, using only the `##` headings `New Features`,
+	`Enhancements`, `Bug Fixes`, `Breaking Changes`, `Examples`, `Documentation` and
+	`Maintenance`, with flat `- ` bullets and links as inline HTTPS Markdown links
+	(`Maintenance` stands alone). The
+	[release process guideline](.github/guidelines/release-process.guidelines.md) gives the
+	rules. Commit the file after the version commit.
+
+4. Validate the pull request, then open it with the same notes in its description and
+	merge it into `main`:
 
 	```bash
 	just preflight
 	git show --stat HEAD
 	```
 
-4. After successful main-branch CI, the tagging job checks whether the pushed version
+	`just preflight` runs `just release-notes-check`, which fails when the version in
+	`pyproject.toml` has no valid notes file, so a version without its notes never reaches
+	the tag. When you change the file during review, update the description to match. Your
+	merge is the act that publishes: after it, everything is automatic.
+
+5. After successful main-branch CI, the tagging job checks whether the pushed version
 	changed and whether `vX.Y.Z` exists remotely. It verifies matching lockfile versions
 	and an increasing version, then tags the exact tested commit. Ordinary pushes and
 	existing tags are left unchanged. It never commits files back to `main`.
 
-5. CI starts **Release** (`publish.yml`) explicitly with that tag. A tag pushed by
+6. CI starts **Release** (`publish.yml`) explicitly with that tag. A tag pushed by
 	`GITHUB_TOKEN` does not trigger another push workflow, so this step is required. The
-	release job verifies the tag, manifest, and default-branch ancestry, generates user-facing
-	notes from the previous reachable release's Git diff through `gh copilot`, builds the
-	package, publishes to PyPI, and attaches the distributions and notes to a GitHub release.
-	If note generation fails, it still attempts PyPI publication, skips the GitHub release
-	and fails the job with a recovery message.
+	release job verifies the tag, manifest, and default-branch ancestry, then prepares the
+	reviewed notes committed at the tag with `scripts/release_notes.py --prepare`. A tag
+	without valid notes stops the run before anything is built or published. It then builds
+	the package, publishes to PyPI, and creates the GitHub release with the distributions
+	and the reviewed notes as its text.
 
 	CI starts the workflow with `gh workflow run publish.yml -f tag=vX.Y.Z` (the tagging
 	job has `actions: write`) rather than calling it as a reusable workflow, because PyPI
 	Trusted Publishing is bound to the `publish.yml` workflow file and does not support
 	reusable workflows.
-	A first release uses all history. Valid notes are required for the GitHub release.
 
 ### GitHub Configuration
 
 Create a GitHub environment named `pypi`, allowing releases from the default branch
 and `v*` tags, and register `publish.yml` with environment `pypi` as the PyPI Trusted
-Publisher of `okf-schema`. Configure this secret in that environment or at repository level:
-
-- `COPILOT_GITHUB_TOKEN`: a GitHub token with Copilot access for `gh copilot`.
-  The workflow's normal `GITHUB_TOKEN` is used for tags and GitHub releases, not Copilot.
-
-The runner must provide `gh` with Copilot CLI support for `gh copilot --`.
-GitHub-hosted Ubuntu runners supply `gh`; authentication uses the Copilot secret above.
+Publisher of `okf-schema`. The workflow's normal `GITHUB_TOKEN` is used for tags and
+GitHub releases; the release needs no other secret.
 Repository rules must permit the CI token to create version tags. Environment approval
 rules, when configured, pause publication after tagging. All committed dependency settings
 and GitHub jobs use the public PyPI registry; corporate proxy and CA settings belong
@@ -150,39 +160,22 @@ only in the developer's local environment, never in workflow files or lockfile U
 
 ### Recovery and Release Notes
 
-If tagging succeeded but publication failed, rerun the failed release job or dispatch
-**Release** with the existing `vX.Y.Z` tag. Do not move the tag or bump again just
-to retry. PyPI publication skips already uploaded files, allowing a retry
-to finish the GitHub release. Manual pushes of valid `vX.Y.Z` tags also run this workflow.
-
-If Copilot cannot generate notes, check the PyPI publication step's result, then write
-user-facing Markdown from the exact release
-range and validate it with `uv run python scripts/release_notes.py --validate notes.md`.
-Then dispatch **Release** from `main`, supplying the existing tag and the file contents
-as `release_notes`:
+The release notes are the committed file `docs/releases-notes/YYYY-MM-DD-vX.Y.Z/release-notes.md`;
+recovery goes through the same file. If tagging succeeded but publication failed, rerun
+the failed release job, or dispatch **Release** from `main` with the existing tag:
 
 ```bash
-gh workflow run publish.yml --ref main -f tag=vX.Y.Z -F release_notes=@notes.md
+gh workflow run publish.yml --ref main -f tag=vX.Y.Z
 ```
 
-The workflow validates the supplied notes again before building or publishing. Leave
-`release_notes` empty to use the normal Copilot generator.
+Either way the workflow reads the notes committed at the tag. Do not move the tag or bump
+again just to retry. PyPI publication skips already uploaded files, allowing a retry to
+finish the GitHub release. Manual pushes of valid `vX.Y.Z` tags also run this workflow.
 
-To generate notes without publishing the package, dispatch **Generate release notes
-(manual)** from the default branch with an existing tag reachable from that branch.
-It uploads the validated Markdown and creates a draft GitHub release, refusing to overwrite
-an existing release. A later **Release** run publishes that draft with the distributions.
-
-Local generation uses the same diff-grounded generator:
-
-```bash
-just release-notes v0.13.0 v0.13.1
-uv run python scripts/release_notes.py --validate release-notes.md
-```
-
-Set `COPILOT_GITHUB_TOKEN` locally before generation. `release-notes.md` contains only
-validated final-answer Markdown, not Copilot progress or tool output. The generator retries
-invalid output up to three times and fails closed rather than substituting invented notes.
+A tag older than this process has no notes file and is refused before publication.
+Check a version's notes locally with `just release-notes-check`, or
+`uv run python scripts/release_notes.py --prepare vX.Y.Z --output release-notes.md` to
+see the exact text that the GitHub release receives.
 
 ## Evaluation
 
