@@ -2,6 +2,18 @@
 
 ## 2026-12-15
 
+### Name the public specifications as documentation
+
+- Why: three public specifications and their human pages now describe the contracts of
+  these requirements (CR-108). No behavior changed, so there is no new requirement and no
+  new marker.
+- [SwRS-OKFSCHEMA-CORE-009](swrs/core/SwRS-OKFSCHEMA-CORE-009.md) lists
+  `docs/spec/okf-schema.md` and its human page, [SwRS-OKFSCHEMA-OKFKB-003](swrs/okfkb/SwRS-OKFSCHEMA-OKFKB-003.md)
+  lists `docs/spec/okf-kb.md` and its page, and
+  [SwRS-OKFSCHEMA-OKFREQ-008](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-008.md) lists
+  `docs/spec/okf-rec.md` and its page, all under `documentation_files`.
+- Lifecycles and approvals are unchanged; none is approved by this entry.
+
 ### Write HTML reports of the requirements
 
 - Why: `okfreq generate-report` only wrote JSON and Markdown; reviewers also need a page

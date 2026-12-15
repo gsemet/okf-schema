@@ -20,6 +20,11 @@ and the [migration guide](skills/okf-schema/references/migrate-to-okf-0.3.md) mo
 
 📚 **Full documentation**: [okf-schema.readthedocs.io](https://okf-schema.readthedocs.io/en/stable/)
 
+📐 **Specifications**: [OKF-schema](docs/spec/okf-schema.md), [OKF-KB](docs/spec/okf-kb.md) and
+[OKF-REC](docs/spec/okf-rec.md) state each format rule by rule for agents; the
+[Specifications section](docs/source/specifications/index.md) of the documentation explains them
+in plain words.
+
 > [!IMPORTANT]
 > OKF-schema is opinionated. Generic OKF requires a non-empty `type` but does
 > not centrally register type values, and consumers should tolerate unknown

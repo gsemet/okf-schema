@@ -22,6 +22,10 @@ follow `skills/okf-schema/references/migrate-to-okf-0.3.md`.
 This page documents those differences so you can decide whether `okf-schema`'s
 stricter model fits your use case.
 
+The rules themselves, written for agents, are in the
+[OKF-schema specification](https://github.com/gsemet/okf-schema/blob/main/docs/spec/okf-schema.md).
+[OKF-schema](../specifications/okf-schema.md) explains them in plain words.
+
 ## 1. Frontmatter is validated against JSONSchema
 
 ### What the spec says

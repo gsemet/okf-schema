@@ -26,6 +26,8 @@ documentation_files:
 - docs/source/how-to/write-custom-schema.md
 - docs/source/reference/cli.md
 - docs/source/reference/validation-codes.md
+- docs/spec/okf-schema.md
+- docs/source/specifications/okf-schema.md
 agent_skill_files:
 - skills/okf-schema/SKILL.md
 example_files:
