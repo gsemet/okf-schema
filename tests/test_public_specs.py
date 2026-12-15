@@ -400,13 +400,6 @@ def _gap_w13(tmp_path: Path) -> None:
     assert validate_bundle_cli("schema", bundle).codes == ["W13"]
 
 
-def _gap_init_timestamp(tmp_path: Path) -> None:
-    with CliRunner().isolated_filesystem(temp_dir=tmp_path):
-        assert CliRunner().invoke(cli, ["init", "demo"]).exit_code == 0
-        schemas = list(Path("demo", "bundle", "_schema").glob("*.schema.*"))
-        assert any("timestamp" in path.read_text(encoding="utf-8") for path in schemas)
-
-
 def _gap_index_old_descriptions(tmp_path: Path) -> None:
     bundle, example = _bundle_of("schema", "index-old-descriptions", tmp_path)
     assert CliRunner().invoke(cli, ["index", "--path", str(bundle)]).exit_code == 0
@@ -463,7 +456,6 @@ GAPS: dict[str, dict[str, Callable[[Path], None]]] = {
     "schema": {
         "w7-block-lists": _gap_w7,
         "w13-scope-resource": _gap_w13,
-        "init-timestamp": _gap_init_timestamp,
         "index-old-descriptions": _gap_index_old_descriptions,
         "index-drops-sections": _gap_index_drops_sections,
         "attested-computation-unchecked": _gap_attested_computation,

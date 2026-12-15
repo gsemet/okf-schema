@@ -917,16 +917,7 @@ sources: [{id: dash, resource: dashboards/exec-revenue}]
 # Scope
 ```
 
-3. **`okf-schema init` writes a schema that declares `timestamp`.** The scaffold schema keeps
-   the deprecated field in its properties, so a new bundle points at a field that `W8` asks
-   to remove.
-
-<!-- gap: init-timestamp -->
-```bash
-okf-schema init demo
-```
-
-4. **`index` keeps the old description of a concept.** An entry of a concept in an
+3. **`index` keeps the old description of a concept.** An entry of a concept in an
    `index.md` keeps the description that it had when the entry was written. Changing the
    `description` of the concept and running `index` again reports the entry as unchanged.
    Delete the line and run `index` again to refresh it.
@@ -943,7 +934,7 @@ generated: {at: "2026-07-01T00:00:00Z", by: "human:ann"}
 # First
 ```
 
-5. **`index` drops the sections that an author wrote.** The body of an `index.md` is
+4. **`index` drops the sections that an author wrote.** The body of an `index.md` is
    written by the tool. A section that an author appended is removed by the next run. Only the
    frontmatter of the root `index.md` is kept. Keep authored text in a concept and not in an
    index.
@@ -960,7 +951,7 @@ generated: {at: "2026-07-01T00:00:00Z", by: "human:ann"}
 # Kept
 ```
 
-6. **Attested Computation is not checked.** OKF 0.3 section 10.2 requires `runtime` for the type
+5. **Attested Computation is not checked.** OKF 0.3 section 10.2 requires `runtime` for the type
    `Attested Computation` and gives `parameters` entries a `name` and a `type`.
    `okf-schema` has no built-in check of these fields. A concept of this type without
    `runtime` is accepted. Only the path fields (`computation`, `executor.resource`,
