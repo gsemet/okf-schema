@@ -31,7 +31,7 @@ each mutation.
 ## Guardrails
 
 - Never edit or delete a Finding body. Only append lifecycle metadata such as
-  `kb_status`, `contradicted_by`, or `superseded_by`.
+  `kb_status`, `contradicted_by`, `superseded_by` or `replaced_by`.
 - Never promote a Finding to a Principle without explicit human confirmation.
 - Ask before every write using `vscode_askQuestions`.
 
@@ -43,7 +43,9 @@ each mutation.
    knowledge. Present every candidate contradiction to the human.
 3. On confirmation, add `contradicts: [<old-id>]` to the newer Finding and
    `kb_status: contradicted` plus `contradicted_by: [<new-id>]` to the older one.
-   Use the equivalent `supersedes` and `superseded_by` fields for replacements.
+   Use the equivalent `supersedes` and `superseded_by` fields for replacements:
+   `superseded_by` is one path to the main replacement, with `status: deprecated`
+   and `kb_status: superseded`; extra replacements go in a `replaced_by` list.
    Keep both bodies unchanged.
 4. For unresolved or low-confidence contradictions, propose an `Experiment`
    with a hypothesis, steps, expected signals, and `max_runs: 1–2`. Write it

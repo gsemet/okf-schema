@@ -12,8 +12,8 @@ description: >-
   The body and claim are immutable once written. To correct a Finding, write a
   new Finding with `contradicts` or `supersedes` pointing to the old one. The
   only permitted edits to an existing Finding are lifecycle frontmatter:
-  `kb_status` (active, contradicted, superseded), `contradicted_by`, and
-  `superseded_by`, appended by review.
+  `kb_status` (active, contradicted, superseded), `contradicted_by`,
+  `superseded_by` and `replaced_by`, appended by review.
 
   Belongs to the Storage layer. Findings are promoted into Concepts or
   Structures when they converge and stabilize. They may also support Principles.
@@ -38,7 +38,7 @@ allOf:
       kb_status:
         description: >-
           KB lifecycle state. Appended non-destructively; the body never changes.
-          Use 'status' (OKF 0.2) for the OKF lifecycle vocabulary (draft/stable/deprecated).
+          Use 'status' (OKF 0.3) for the OKF lifecycle vocabulary (draft/stable/deprecated).
         type: string
         enum: [active, contradicted, superseded]
       contradicts:
@@ -54,7 +54,14 @@ allOf:
         type: array
         items: { type: string }
       superseded_by:
-        description: IDs of later Findings that replace this one (appended by review).
+        description: >-
+          Path of the later Finding that replaces this one, the main replacement
+          (appended by review, with `status: deprecated`).
+        type: string
+      replaced_by:
+        description: >-
+          IDs or paths of the other later Findings that replace this one, beside
+          the main one in `superseded_by` (appended by review).
         type: array
         items: { type: string }
     required: [type, confidence, context]

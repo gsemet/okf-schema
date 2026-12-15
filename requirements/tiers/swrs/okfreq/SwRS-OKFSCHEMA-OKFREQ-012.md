@@ -4,9 +4,10 @@ id: SwRS-OKFSCHEMA-OKFREQ-012
 uuid: 816e91ea-6877-46aa-ba48-6288f5a5db50
 title: Relate requirements by supersession and association
 description: When a requirement is superseded or related to others, okfreq SHALL
-  record the replacing requirements in an authored superseded_by list, compute
-  the inverse supersedes list, accept an authored relates_to list, and reject
-  inconsistent or cyclic references.
+  record its main replacement as the path in superseded_by and the other
+  replacements in an authored replaced_by list, compute the inverse supersedes
+  list, accept an authored relates_to list, and reject inconsistent or cyclic
+  references.
 project: okf-schema
 scope: okfreq
 req_lifecycle: proposed
@@ -50,7 +51,7 @@ scenarios:
 - id: S4
   title: Reject unsafe replacement references
 - id: S5
-  title: Keep the legacy single replacement readable
+  title: Reject the older superseded_by forms with the fields to write
 - id: S6
   title: Relate requirements laterally
 default_owner_email: gaetan@xeberon.net
@@ -60,43 +61,51 @@ default_owner_email: gaetan@xeberon.net
 
 ### Normative behavior
 
-When a requirement is superseded or related to others, okfreq SHALL record the replacing requirements in an authored superseded_by list, compute the inverse supersedes list, accept an authored relates_to list, and reject inconsistent or cyclic references.
+When a requirement is superseded or related to others, okfreq SHALL record its main replacement as the path in `superseded_by` (OKF 0.3) and the other replacements in an authored `replaced_by` list, compute the inverse `supersedes` list from both, accept an authored `relates_to` list, and reject inconsistent or cyclic references.
 
 ### Scenario S1: Record several replacements
 
 - GIVEN known requirements A, B and C
 - WHEN `okfreq supersede A B C --yes` runs
-- THEN A has `lifecycle: superseded` and `superseded_by: [B, C]`, its body and UUID
-  are unchanged, and a previous `superseded_by` (a list, or the legacy single ID) is
-  replaced; a single replacement is written as a one-item list
+- THEN A has `lifecycle: superseded`, `superseded_by` is the path of B from `tiers/`
+  (such as `/swrs/core/SwRS-EXAMPLE-CORE-002.md`, the first replacement being the main
+  one) and `replaced_by: [C]` lists the others in the order given; its body and UUID
+  are unchanged, and a previous value of either field is replaced; a single
+  replacement gives no `replaced_by`
 
 ### Scenario S2: Compute the inverse supersedes list
 
 - GIVEN `supersedes` is listed in `generated_fields`
 - WHEN `okfreq update-coverage` runs
-- THEN B and C list A in `supersedes` (sorted), `--check` fails while those values are
-  stale, and a requirement that replaces nothing gains no `supersedes` line
+- THEN B and C list A in `supersedes` (sorted), whether A names them in
+  `superseded_by` or in `replaced_by`, `--check` fails while those values are stale,
+  and a requirement that replaces nothing gains no `supersedes` line
 
 ### Scenario S3: Require a replacement for a superseded requirement
 
-- GIVEN a requirement with `lifecycle: superseded` and no `superseded_by`, or a
-  `superseded_by` on a requirement that is not superseded
+- GIVEN a requirement with `lifecycle: superseded` and no `superseded_by`, a
+  `superseded_by` on a requirement that is not superseded, or a `replaced_by` with
+  no `superseded_by`
 - WHEN `okfreq validate` or `okfreq lint` runs
 - THEN validation fails naming the file and the missing or misplaced field
 
 ### Scenario S4: Reject unsafe replacement references
 
-- GIVEN a `superseded_by` or `relates_to` target that is unknown, repeated or the
-  requirement itself, a `superseded_by` cycle, or a field that is not a list of IDs
+- GIVEN a `superseded_by`, `replaced_by` or `relates_to` target that is unknown,
+  repeated or the requirement itself, a supersession cycle through both fields, or a
+  `replaced_by` or `relates_to` that is not a list of IDs
 - WHEN `okfreq validate`, `okfreq lint` or `okfreq supersede` runs
 - THEN the command fails naming the problem, and `okfreq supersede` writes nothing
 
-### Scenario S5: Keep the legacy single replacement readable
+### Scenario S5: Reject the older superseded_by forms with the fields to write
 
-- GIVEN a requirement written by an earlier release with `superseded_by: ID`
-- WHEN validation, the graph, reports or `okfreq retire` read it
-- THEN it is treated as a one-item list; validation passes and adds the informational
-  finding `I2` suggesting the list form, and nothing is rewritten
+- GIVEN a requirement written by an earlier release with `superseded_by` as a list, or
+  as one requirement ID in place of a path
+- WHEN `okfreq validate` or `okfreq lint` runs
+- THEN it fails with an error naming the file and giving the two fields to write: one
+  path in `superseded_by` and the other items in `replaced_by`, with the path of each
+  item looked up when it names a requirement of the bundle; no `I2` finding exists and
+  nothing is rewritten
 
 ### Scenario S6: Relate requirements laterally
 
@@ -104,11 +113,12 @@ When a requirement is superseded or related to others, okfreq SHALL record the r
 - WHEN validation, `okfreq graph --json` or `okfreq generate-report` runs
 - THEN the link is reported as authored, no inverse is generated, it carries no
   derivation or coverage meaning, and `okfreq retire` refuses to delete X while it
-  is referenced
+  is referenced (by `relates_to`, `superseded_by` or `replaced_by`)
 
 ### Verification notes
 
-- Method: unit and CLI tests for the list and legacy forms, generated `supersedes`,
+- Method: unit and CLI tests for the path and `replaced_by` forms, the refused older
+  forms, generated `supersedes`,
   validation errors, cycles, retirement and the report; the executable showcase.
 - Criteria: valid relations pass, every refusal exits unsuccessfully without writes,
   and generated `supersedes` converges with `update-coverage --check`.

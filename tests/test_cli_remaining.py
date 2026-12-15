@@ -380,7 +380,7 @@ def test_trust_trust_prints_the_tier_of_the_verification(
 @Parametrization.case(
     name="unparseable",
     metadata="stale_after: not-a-date",
-    expected="trust: unverified\n",
+    expected="trust: unverified\nstale: malformed\n",
 )
 def test_trust_trust_adds_the_stale_line_once_reached_and_writes_nothing(
     tmp_path: Path, metadata: str, expected: str
@@ -750,7 +750,7 @@ def test_validate_md_strict_accepts_producer_version_actor(tmp_path: Path) -> No
 def test_validate_md_validate_md_exits_1_for_invalid_files(tmp_path: Path) -> None:
     """validate-md exits 1 for files with errors."""
     test_file = tmp_path / "test.md"
-    test_file.write_text("# No Frontmatter\n\nContent\n", encoding="utf-8")
+    test_file.write_text("---\ntitle: : bad:\n---\n\nContent\n", encoding="utf-8")
 
     schemas_dir = tmp_path / "schemas"
     schemas_dir.mkdir()

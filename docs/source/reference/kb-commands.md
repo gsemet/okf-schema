@@ -9,7 +9,7 @@ okfkb init [PATH]              # Scaffold a new knowledge base
 okfkb install-skills [PATH]    # Install skills and guidelines
 okfkb new-finding [PATH]       # Record a new Finding
 okfkb update [PATH]            # Regenerate indexes and lint frontmatter
-okfkb validate [PATH]          # Validate bundle (strict mode)
+okfkb validate [PATH]          # Validate bundle (strict mode, W19 does not fail)
 okfkb search TEXT [PATH]       # Ranked case-insensitive substring search
 okfkb get ID [PATH]            # Exact fetch of one node by id/path
 okfkb read TIER [PATH]         # Read a whole stable tier
@@ -167,7 +167,19 @@ runs with `-`, and truncating at 60 characters. `generated.at` uses the current 
 
 Regenerate all `index.md` files and lint frontmatter in a knowledge base.
 This is equivalent to running `okf-schema index` followed by `okf-schema lint`
-— the recommended workflow after editing concepts.
+— the recommended workflow after editing concepts. It then prints every error and
+every warning it did not fix (the findings of `okfkb validate` without
+`--check-links`), each with the change to make. `--check` and `--diff` write
+nothing, so they print what validation reports on the files as they are; exit codes
+do not change. A nested list is never flattened and unchanged lines keep their
+bytes. A `.md` file that is not a concept (W19) never gets `links`, `backlinks` or
+`derives_to`.
+
+Links to a concept with `status: deprecated` and a `superseded_by` path are
+rewritten to that path. A `superseded_by` that is a list, missing or outside the
+bundle leaves the links as they are and is printed as deferred, with its reason. A
+deprecated concept with no `superseded_by` is simply retired. `replaced_by` is never
+used to rewrite a link.
 
 ```bash
 okfkb update [PATH]
@@ -201,7 +213,10 @@ Linted 1 file(s).
 ## `okfkb validate`
 
 Validate a knowledge base bundle with strict mode (warnings treated as errors).
-This is equivalent to running ``okf-schema validate --strict``.
+This is equivalent to running ``okf-schema validate --strict``, with one
+exception: `W19` (a `.md` file that is not a concept, such as an annex or a
+`README.md`) is printed but does not fail the command. Any other warning still
+fails. When `W19` is the only finding, the exit code is 0.
 
 ```bash
 okfkb validate [PATH] [--check-links] [--project-root DIR]
@@ -232,6 +247,12 @@ bundle-relative Markdown paths. All values remain strings. For example,
 Existing bundles are not migrated or rewritten. `E10` reports invalid targets;
 `W15` reports skipped checks and fails this strict command.
 
+A bundle that holds a link leaving it (a symbolic link or junction to the outside,
+`_schema/` included) is refused by every `okfkb` command that reads the bundle
+(`update`, `validate`, `search`, `get`, `read`, `query`): the command prints
+`Error: Concept path is outside the bundle: PATH (bundle: BUNDLE)` and exits with
+code 2. Nothing is written and nothing outside the bundle is read.
+
 **Output (valid):**
 
 ```
@@ -241,10 +262,19 @@ Bundle is conformant (0 errors, 0 warnings).
 **Output (invalid):**
 
 ```
-my-kb/concepts/missing-frontmatter.md
-  WARNING [W1] Missing frontmatter
+my-kb/concepts/missing-title.md
+  WARNING [W1] Missing recommended field 'title'
 
 Validation failed: 0 error(s), 1 warning(s) (strict mode).
+```
+
+**Output (only W19):**
+
+```
+my-kb/annexes/notes.md
+  WARNING [W19] File is not a concept: it has no YAML frontmatter ...
+
+Bundle is conformant (0 errors, 0 failing warnings, 1 not-a-concept notice(s)).
 ```
 
 ## Navigating the KB

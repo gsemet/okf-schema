@@ -21,11 +21,14 @@ RESOLUTIONS = frozenset(
         "bundle-relative-stem",
         "project-relative",
         "filename-stem",
+        "path-field",
     }
 )
 SYNTAXES = frozenset({"plain", "wikilink"})
 # Resolutions whose targets stay inside the bundle, the only ones a link-projection may use.
-PROJECTABLE_RESOLUTIONS = frozenset({"filename-stem", "bundle-relative", "bundle-relative-stem"})
+PROJECTABLE_RESOLUTIONS = frozenset(
+    {"filename-stem", "bundle-relative", "bundle-relative-stem", "path-field"}
+)
 
 
 @dataclass(frozen=True)
@@ -418,6 +421,29 @@ def _reject_absolute(target: str, field_path: str) -> FileLinkDiagnostic | None:
     return None
 
 
+def _resolve_path_field(
+    target: str,
+    document_path: Path,
+    bundle_root: Path | None,
+    field_path: str,
+) -> _ResolvedFileLink | FileLinkDiagnostic:
+    """Resolve *target* as an OKF 0.3 path field: ``/`` from the bundle root, else from the file."""
+    from okf_schema._internal.utils import path_exists, resolve_path_value
+
+    root = _root_path(bundle_root)
+    if root is None:
+        return _skipped(
+            field_path,
+            "path-field root is unavailable; provide a bundle root",
+        )
+    found = resolve_path_value(target, document_path, bundle_root or root)
+    if found is None:
+        return _error(field_path, f"target '{target}' is not a path inside the bundle")
+    if not path_exists(found) or not found.is_file():
+        return _error(field_path, f"target '{target}' does not resolve to a file")
+    return _ResolvedFileLink(found.resolve(), target)
+
+
 def _resolve_exact_target(
     target: str,
     resolution: str,
@@ -426,6 +452,8 @@ def _resolve_exact_target(
     project_root: Path | None,
     field_path: str,
 ) -> _ResolvedFileLink | FileLinkDiagnostic:
+    if resolution == "path-field":
+        return _resolve_path_field(target, document_path, bundle_root, field_path)
     absolute_error = _reject_absolute(target, field_path)
     if absolute_error is not None:
         return absolute_error

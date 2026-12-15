@@ -155,8 +155,10 @@ explicit human agreement.
 The base skills keep their main instructions compact and load detailed
 references only when needed:
 
-- [OKF v0.2](okf-schema/references/okf-v0.2.md) and
-  [OKF v0.1](okf-schema/references/okf-v0.1.md) define the generic format
+- [OKF v0.3](okf-schema/references/okf-v0.3.md) is the current format contract;
+  [Migrate to OKF 0.3](okf-schema/references/migrate-to-okf-0.3.md) moves an older
+  bundle; [OKF v0.2](okf-schema/references/okf-v0.2.md) and
+  [OKF v0.1](okf-schema/references/okf-v0.1.md) define the older
   contracts; use [Conversions](okf-schema/references/conversions.md) only for
   source migration.
 - [Lifecycle and taxonomy](okfkb/references/lifecycle-and-taxonomy.md)

@@ -165,7 +165,12 @@ queries can still return more text than is useful.
 ## Separate generated views from semantic history
 
 Indexes and graph arrays are derived views. Running `okfkb update` refreshes them,
-including supported superseded-link rewrites. Review the resulting diff. The
+including supported superseded-link rewrites. Review the resulting diff. A
+superseded document keeps one path in `superseded_by`, the main replacement, written
+with `status: deprecated`, as OKF 0.3 defines it; the other replacements go in
+`replaced_by`, a field this knowledge base adds, which is never used to rewrite a
+link. The tool does not choose the main replacement for you: whoever supersedes a
+document does. The
 maintained `log.md` has another purpose: significant promotions, contradictions,
 revisions and decisions should explain what changed and why. The tool does not
 invent that history during formatting or indexing.

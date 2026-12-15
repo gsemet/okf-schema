@@ -62,10 +62,12 @@ counts as separate inspectable metrics.
 
 ### Scenario S2: Report replacement and related requirements
 
-- GIVEN requirements that use `superseded_by` and `relates_to`
+- GIVEN requirements that use `superseded_by` (the path of the main replacement),
+  `replaced_by` and `relates_to`
 - WHEN the graph or the JSON report is produced
-- THEN `okfreq graph --json` and each report record list `superseded_by`, the
-  computed `supersedes` and `relates_to`, and the published JSON Schema describes them
+- THEN `okfreq graph --json` and each report record list `superseded_by` (as the ID
+  of the main replacement), `replaced_by`, the computed `supersedes` and `relates_to`,
+  the report states `format_version` 3, and the published JSON Schema describes them
 
 ### Scenario S3: Report unhealthy requirements
 

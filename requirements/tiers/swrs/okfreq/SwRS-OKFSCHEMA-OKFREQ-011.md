@@ -65,7 +65,8 @@ When a confirmed retire operation targets an unreferenced draft requirement, okf
 ### Scenario S2: Refuse an unsafe retirement
 
 - GIVEN confirmation is absent, the ID is unknown, the requirement is not a draft, another
-  requirement derives from, depends on or is superseded by it, or a marker references it
+  requirement derives from, depends on or relates to it, or names it in `superseded_by`
+  or `replaced_by`, or a marker references it
 - WHEN the user runs `okfreq retire`
 - THEN the command exits unsuccessfully, names the reason, and changes no file
 

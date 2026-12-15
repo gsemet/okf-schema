@@ -1515,9 +1515,16 @@ def frontmatter_of(path: Path) -> dict:
     return load_requirements(path.parents[2])[path.stem][1]
 
 
+def swrs_path(identifier: str) -> str:
+    """Return the ``superseded_by`` path of a SwRS of the family, from ``tiers/``."""
+    return f"/swrs/{identifier}.md"
+
+
 # @tests_req SwRS-OKFSCHEMA-OKFREQ-012#S1
 # @tests_req SwRS-OKFSCHEMA-OKFREQ-007#S1
-def test_supersede_records_several_replacements_as_a_list(tmp_path: Path) -> None:
+def test_supersede_writes_the_main_replacement_as_a_path_and_the_others_as_ids(
+    tmp_path: Path,
+) -> None:
     root, paths = make_family(tmp_path)
     old = paths["SwRS-default-001"]
     before = extract_frontmatter(old.read_text(encoding="utf-8"))[1]
@@ -1528,26 +1535,40 @@ def test_supersede_records_several_replacements_as_a_list(tmp_path: Path) -> Non
         + ["--path", str(root), "--yes"],
     )
     assert result.exit_code == 0, result.output
+    assert "Main replacement (superseded_by): SwRS-default-002" in result.output
+    assert "Other replacements (replaced_by): SwRS-default-003" in result.output
     data = frontmatter_of(old)
     assert data["req_lifecycle"] == "superseded"
-    assert data["superseded_by"] == ["SwRS-default-002", "SwRS-default-003"]
+    assert data["superseded_by"] == swrs_path("SwRS-default-002")
+    assert data["replaced_by"] == ["SwRS-default-003"]
     assert data["uuid"] == uuid
     after = extract_frontmatter(old.read_text(encoding="utf-8"))[1]
     assert strip_links_section(after) == strip_links_section(before)
     assert "- Superseded by:\n  - [SwRS-default-002](SwRS-default-002.md)" in after
-    assert "superseded_by:\n- SwRS-default-002\n- SwRS-default-003\n" in old.read_text("utf-8")
+    assert "- Replaced by:\n  - [SwRS-default-003](SwRS-default-003.md)" in after
+    text = old.read_text("utf-8")
+    assert "superseded_by: /swrs/SwRS-default-002.md\n" in text
+    assert "replaced_by:\n- SwRS-default-003\n" in text
     assert validate_requirements(root) == []
 
 
 # @tests_req SwRS-OKFSCHEMA-OKFREQ-012#S1
-def test_supersede_with_one_replacement_writes_a_list_and_replaces_a_legacy_scalar(
+def test_supersede_with_one_replacement_drops_replaced_by_and_any_older_value(
     tmp_path: Path,
 ) -> None:
     root, paths = make_family(tmp_path)
     old = paths["SwRS-default-001"]
-    set_fields(old, req_lifecycle="superseded", superseded_by="SwRS-default-002")
+    set_fields(
+        old,
+        req_lifecycle="superseded",
+        superseded_by=["SwRS-default-002"],
+        replaced_by=["SwRS-default-002"],
+    )
     supersede_requirement(root, "SwRS-default-001", ["SwRS-default-003"])
-    assert frontmatter_of(old)["superseded_by"] == ["SwRS-default-003"]
+    data = frontmatter_of(old)
+    assert data["superseded_by"] == swrs_path("SwRS-default-003")
+    assert "replaced_by" not in data
+    assert validate_requirements(root) == []
 
 
 @Parametrization.autodetect_parameters()
@@ -1556,6 +1577,11 @@ def test_supersede_with_one_replacement_writes_a_list_and_replaces_a_legacy_scal
 @Parametrization.case(
     name="repeated",
     args=["SwRS-default-002", "SwRS-default-002"],
+    match="duplicate replacement",
+)
+@Parametrization.case(
+    name="main_twice",
+    args=["SwRS-default-002", "SwRS-default-003", "SwRS-default-002"],
     match="duplicate replacement",
 )
 @Parametrization.case(name="none", args=[], match="at least one replacement")
@@ -1605,37 +1631,82 @@ def test_cli_supersede_requires_a_replacement_and_confirmation(tmp_path: Path) -
 @Parametrization.case(
     name="superseded_without_replacement",
     fields={"req_lifecycle": "superseded"},
-    expected="lifecycle superseded requires a non-empty superseded_by",
+    expected="lifecycle superseded requires superseded_by",
 )
 @Parametrization.case(
-    name="superseded_with_empty_list",
-    fields={"req_lifecycle": "superseded", "superseded_by": []},
-    expected="lifecycle superseded requires a non-empty superseded_by",
+    name="superseded_with_an_empty_value",
+    fields={"req_lifecycle": "superseded", "superseded_by": ""},
+    expected="lifecycle superseded requires superseded_by",
 )
 @Parametrization.case(
     name="replacement_on_an_active_requirement",
-    fields={"superseded_by": ["SwRS-default-002"]},
+    fields={"superseded_by": "/swrs/SwRS-default-002.md"},
     expected="superseded_by is only valid when lifecycle is superseded",
 )
 @Parametrization.case(
-    name="unknown_replacement",
-    fields={"req_lifecycle": "superseded", "superseded_by": ["SwRS-default-009"]},
-    expected="unknown superseded_by target SwRS-default-009",
+    name="replaced_by_without_superseded_by",
+    fields={"replaced_by": ["SwRS-default-002"]},
+    expected="replaced_by is only valid beside superseded_by",
+)
+@Parametrization.case(
+    name="unknown_main_replacement",
+    fields={"req_lifecycle": "superseded", "superseded_by": "/swrs/SwRS-default-009.md"},
+    expected="unknown superseded_by target /swrs/SwRS-default-009.md",
+)
+@Parametrization.case(
+    name="unknown_other_replacement",
+    fields={
+        "req_lifecycle": "superseded",
+        "superseded_by": "/swrs/SwRS-default-002.md",
+        "replaced_by": ["SwRS-default-009"],
+    },
+    expected="unknown replaced_by target SwRS-default-009",
 )
 @Parametrization.case(
     name="self_replacement",
-    fields={"req_lifecycle": "superseded", "superseded_by": ["SwRS-default-001"]},
-    expected="superseded_by must not reference the requirement itself",
+    fields={"req_lifecycle": "superseded", "superseded_by": "/swrs/SwRS-default-001.md"},
+    expected="a requirement must not be replaced by itself (SwRS-default-001)",
 )
 @Parametrization.case(
-    name="repeated_replacement",
-    fields={"req_lifecycle": "superseded", "superseded_by": ["SwRS-default-002"] * 2},
-    expected="duplicate superseded_by target SwRS-default-002",
+    name="self_in_replaced_by",
+    fields={
+        "req_lifecycle": "superseded",
+        "superseded_by": "/swrs/SwRS-default-002.md",
+        "replaced_by": ["SwRS-default-001"],
+    },
+    expected="a requirement must not be replaced by itself (SwRS-default-001)",
 )
 @Parametrization.case(
-    name="not_a_list_of_ids",
+    name="repeated_in_replaced_by",
+    fields={
+        "req_lifecycle": "superseded",
+        "superseded_by": "/swrs/SwRS-default-002.md",
+        "replaced_by": ["SwRS-default-003", "SwRS-default-003"],
+    },
+    expected="duplicate replacement SwRS-default-003",
+)
+@Parametrization.case(
+    name="main_replacement_repeated_in_replaced_by",
+    fields={
+        "req_lifecycle": "superseded",
+        "superseded_by": "/swrs/SwRS-default-002.md",
+        "replaced_by": ["SwRS-default-002"],
+    },
+    expected="duplicate replacement SwRS-default-002",
+)
+@Parametrization.case(
+    name="replaced_by_not_a_list",
+    fields={
+        "req_lifecycle": "superseded",
+        "superseded_by": "/swrs/SwRS-default-002.md",
+        "replaced_by": "SwRS-default-003",
+    },
+    expected="replaced_by must be a list of requirement IDs",
+)
+@Parametrization.case(
+    name="superseded_by_not_a_path",
     fields={"req_lifecycle": "superseded", "superseded_by": {"id": "SwRS-default-002"}},
-    expected="superseded_by must be a list of requirement IDs",
+    expected="superseded_by must be the path of one requirement",
 )
 @Parametrization.case(
     name="relates_to_unknown",
@@ -1672,59 +1743,119 @@ def test_validation_rejects_inconsistent_relations(
 
 
 # @tests_req SwRS-OKFSCHEMA-OKFREQ-012#S4
-def test_validation_rejects_a_superseded_by_cycle(tmp_path: Path) -> None:
+def test_validation_rejects_a_supersession_cycle(tmp_path: Path) -> None:
     root, paths = make_family(tmp_path)
     for old, new in (("001", "002"), ("002", "003"), ("003", "001")):
         set_fields(
             paths[f"SwRS-default-{old}"],
             req_lifecycle="superseded",
-            superseded_by=[f"SwRS-default-{new}"],
+            superseded_by=swrs_path(f"SwRS-default-{new}"),
         )
-    cycles = [f for f in validate_requirements(root) if "superseded_by cycle" in f]
+    cycles = [f for f in validate_requirements(root) if "supersession cycle" in f]
     assert len(cycles) == 1
-    assert cycles[0].endswith(
+    assert (
         "SwRS-default-001 -> SwRS-default-002 -> SwRS-default-003 -> SwRS-default-001"
+        in (cycles[0])
     )
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-012#S4
+def test_a_cycle_through_replaced_by_is_rejected(tmp_path: Path) -> None:
+    root, paths = make_family(tmp_path)
+    set_fields(
+        paths["SwRS-default-001"],
+        req_lifecycle="superseded",
+        superseded_by=swrs_path("SwRS-default-003"),
+        replaced_by=["SwRS-default-002"],
+    )
+    set_fields(
+        paths["SwRS-default-002"],
+        req_lifecycle="superseded",
+        superseded_by=swrs_path("SwRS-default-001"),
+    )
+    cycles = [f for f in validate_requirements(root) if "supersession cycle" in f]
+    assert len(cycles) == 1 and "SwRS-default-001 -> SwRS-default-002" in cycles[0]
 
 
 def test_a_chain_of_replacements_is_valid(tmp_path: Path) -> None:
     root, paths = make_family(tmp_path)
     set_fields(
-        paths["SwRS-default-001"], req_lifecycle="superseded", superseded_by=["SwRS-default-002"]
+        paths["SwRS-default-001"],
+        req_lifecycle="superseded",
+        superseded_by=swrs_path("SwRS-default-002"),
     )
     set_fields(
-        paths["SwRS-default-002"], req_lifecycle="superseded", superseded_by=["SwRS-default-003"]
+        paths["SwRS-default-002"],
+        req_lifecycle="superseded",
+        superseded_by=swrs_path("SwRS-default-003"),
     )
     assert validate_requirements(root) == []
 
 
 # @tests_req SwRS-OKFSCHEMA-OKFREQ-012#S5
-def test_legacy_scalar_superseded_by_is_accepted_with_an_informational_finding(
+def test_a_list_in_superseded_by_is_an_error_with_one_block_per_replacement(
     tmp_path: Path,
 ) -> None:
     root, paths = make_family(tmp_path)
     old = paths["SwRS-default-001"]
-    set_fields(old, req_lifecycle="superseded", superseded_by="SwRS-default-002")
-    # The scaffold schema declares the list form; a bundle created by an earlier release
-    # declares nothing for the field, which is what this scenario reproduces.
+    set_fields(
+        old, req_lifecycle="superseded", superseded_by=["SwRS-default-002", "SwRS-default-003"]
+    )
+    findings = [f for f in validate_requirements(root) if "superseded_by is a list" in f]
+    assert len(findings) == 1, findings
+    message = findings[0]
+    assert str(old) in message
+    assert "The order of the old list means nothing" in message
+    assert "a reader who follows a link to this document" in message
+    for identifier, other in (("002", "003"), ("003", "002")):
+        assert f"      superseded_by: /swrs/SwRS-default-{identifier}.md" in message
+        assert f"      replaced_by: [SwRS-default-{other}]" in message
+    assert "req_lifecycle: draft" in message
+    # W23 is not given as well, and the schema (which now refuses a list) is the other error.
+    assert not any(f.startswith("W23 ") for f in validate_requirements(root))
+    result = CliRunner().invoke(okfreq, ["validate", str(root)])
+    assert result.exit_code == 1 and "superseded_by is a list" in result.output
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-012#S5
+def test_an_id_in_superseded_by_is_an_error_with_the_same_text(tmp_path: Path) -> None:
+    root, paths = make_family(tmp_path)
+    set_fields(
+        paths["SwRS-default-001"], req_lifecycle="superseded", superseded_by="SwRS-default-002"
+    )
     findings = validate_requirements(root)
-    assert any("is not of type 'array'" in f for f in findings)
+    message = next(f for f in findings if "is the ID 'SwRS-default-002', not a path" in f)
+    assert "superseded_by: /swrs/SwRS-default-002.md" in message
+    assert "replaced_by:" not in message  # one item: one block, no replaced_by
+    assert not any(f.startswith("W23 ") for f in findings)
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-012#S5
+def test_a_schema_that_declares_a_list_is_named_with_the_properties_to_write(
+    tmp_path: Path,
+) -> None:
+    root, paths = make_family(tmp_path)
     schema_file = tiers_path(root) / "_schema" / "base.schema.yaml"
     schema = make_yaml().load(schema_file.read_text(encoding="utf-8"))
-    del schema["properties"]["superseded_by"]
+    schema["properties"]["superseded_by"] = {"type": "array", "items": {"type": "string"}}
     schema_file.write_text(dump_yaml(schema), encoding="utf-8")
-    findings = validate_requirements(root)
-    assert [f for f in findings if not f.startswith("I2 ")] == []
-    assert any("write a list ([SwRS-default-002])" in f for f in findings)
-    result = CliRunner().invoke(okfreq, ["validate", str(root)])
-    assert result.exit_code == 0 and "I2 " in result.output
-    assert CliRunner().invoke(okfreq, ["lint", str(root)]).exit_code == 0
-    assert graph(root)["superseded_by"]["SwRS-default-001"] == ["SwRS-default-002"]
-    assert graph(root)["supersedes"]["SwRS-default-002"] == ["SwRS-default-001"]
-    assert update_coverage(root)  # supersedes is generated; the authored scalar is untouched
-    assert "superseded_by: SwRS-default-002" in old.read_text(encoding="utf-8")
-    record = next(r for r in report(root)["requirements"] if r["id"] == "SwRS-default-001")
-    assert record["superseded_by"] == ["SwRS-default-002"]
+    set_fields(
+        paths["SwRS-default-001"], req_lifecycle="superseded", superseded_by=["SwRS-default-002"]
+    )
+    message = next(f for f in validate_requirements(root) if "superseded_by is a list" in f)
+    assert "_schema/base.schema.yaml" in message
+    assert "superseded_by: {type: string}" in message
+    assert "replaced_by: {type: array, items: {type: string}}" in message
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-012#S5
+def test_the_old_single_id_and_list_are_no_longer_read(tmp_path: Path) -> None:
+    root, paths = make_family(tmp_path)
+    set_fields(
+        paths["SwRS-default-001"], req_lifecycle="superseded", superseded_by=["SwRS-default-002"]
+    )
+    assert graph(root)["superseded_by"]["SwRS-default-001"] is None
+    assert graph(root)["supersedes"]["SwRS-default-002"] == []
 
 
 # @tests_req SwRS-OKFSCHEMA-OKFREQ-012#S2
@@ -1778,7 +1909,9 @@ def test_graph_and_report_expose_the_new_relations(tmp_path: Path) -> None:
     set_fields(paths["SwRS-default-002"], relates_to=["StRS-default-001", "SwRS-default-003"])
     result = graph(root)
     assert result["errors"] == []
-    assert result["superseded_by"]["SwRS-default-001"] == ["SwRS-default-002", "SwRS-default-003"]
+    assert result["superseded_by"]["SwRS-default-001"] == "SwRS-default-002"
+    assert result["superseded_by"]["SwRS-default-002"] is None
+    assert result["replaced_by"]["SwRS-default-001"] == ["SwRS-default-003"]
     assert result["supersedes"]["SwRS-default-003"] == ["SwRS-default-001"]
     assert result["relates_to"]["SwRS-default-002"] == ["StRS-default-001", "SwRS-default-003"]
     assert result["relates_to"]["SwRS-default-003"] == []  # authored on one side only
@@ -1787,7 +1920,11 @@ def test_graph_and_report_expose_the_new_relations(tmp_path: Path) -> None:
     payload = report(root)
     Draft202012Validator(report_schema()).validate(payload)
     records = {record["id"]: record for record in payload["requirements"]}
-    assert records["SwRS-default-001"]["superseded_by"] == ["SwRS-default-002", "SwRS-default-003"]
+    assert payload["format_version"] == 3
+    assert records["SwRS-default-001"]["superseded_by"] == "SwRS-default-002"
+    assert records["SwRS-default-001"]["replaced_by"] == ["SwRS-default-003"]
+    assert records["SwRS-default-002"]["superseded_by"] is None
+    assert records["SwRS-default-002"]["replaced_by"] == []
     assert records["SwRS-default-002"]["supersedes"] == ["SwRS-default-001"]
     assert records["SwRS-default-002"]["relates_to"] == ["StRS-default-001", "SwRS-default-003"]
     assert records["StRS-default-001"]["relates_to"] == []
@@ -1803,12 +1940,16 @@ def test_graph_reports_unknown_relation_targets(tmp_path: Path) -> None:
 @Parametrization.autodetect_parameters()
 @Parametrization.case(name="relates_to", fields={"relates_to": ["SwRS-default-001"]})
 @Parametrization.case(
-    name="superseded_by_list",
-    fields={"req_lifecycle": "superseded", "superseded_by": ["SwRS-default-001"]},
+    name="superseded_by_path",
+    fields={"req_lifecycle": "superseded", "superseded_by": "/swrs/SwRS-default-001.md"},
 )
 @Parametrization.case(
-    name="superseded_by_legacy_scalar",
-    fields={"req_lifecycle": "superseded", "superseded_by": "SwRS-default-001"},
+    name="replaced_by",
+    fields={
+        "req_lifecycle": "superseded",
+        "superseded_by": "/swrs/SwRS-default-003.md",
+        "replaced_by": ["SwRS-default-001"],
+    },
 )
 # @tests_req SwRS-OKFSCHEMA-OKFREQ-012#S5
 # @tests_req SwRS-OKFSCHEMA-OKFREQ-012#S6
@@ -1825,21 +1966,28 @@ def test_retire_refuses_a_requirement_referenced_by_a_relation(
 def test_scaffold_schema_annotates_the_relation_fields(tmp_path: Path) -> None:
     root = make_bundle(tmp_path)
     base = make_yaml().load((tiers_path(root) / "_schema" / "base.schema.yaml").read_text("utf-8"))
-    for field in ("superseded_by", "supersedes", "relates_to"):
+    for field in ("replaced_by", "supersedes", "relates_to"):
         prop = base["properties"][field]
         assert prop["type"] == "array"
         assert prop["items"]["x-okf-link"]["resolution"] == "filename-stem"
+    main = base["properties"]["superseded_by"]
+    assert main["type"] == "string"
+    assert main["x-okf-link"]["resolution"] == "path-field"
+    assert main["x-okf-link"]["link-projection"] == "Superseded by"
+    assert base["properties"]["replaced_by"]["items"]["x-okf-link"]["link-projection"] == (
+        "Replaced by"
+    )
     assert "supersedes" in load_config(root)["generated_fields"]
     assert "supersedes" in (root / "config.yml").read_text(encoding="utf-8")
 
 
 # @tests_req SwRS-OKFSCHEMA-OKFREQ-012#S3
-def test_empty_scalar_superseded_by_counts_as_missing_without_a_list_hint(tmp_path: Path) -> None:
+def test_empty_superseded_by_counts_as_missing(tmp_path: Path) -> None:
     root, paths = make_family(tmp_path)
     set_fields(paths["SwRS-default-001"], req_lifecycle="superseded", superseded_by="")
     findings = validate_requirements(root)
-    assert any("requires a non-empty superseded_by" in f for f in findings)
-    assert not any(f.startswith("I2 ") for f in findings)
+    assert any("lifecycle superseded requires superseded_by" in f for f in findings)
+    assert not any("superseded_by is a list" in f for f in findings)
 
 
 def _set_fields(document: Path, **fields: object) -> None:
@@ -2137,7 +2285,9 @@ def test_new_rejects_an_unknown_initial_lifecycle(tmp_path: Path) -> None:
 @Parametrization.autodetect_parameters()
 @Parametrization.case(name="deprecated", lifecycle="deprecated", extra={})
 @Parametrization.case(
-    name="superseded", lifecycle="superseded", extra={"superseded_by": ["SwRS-default-002"]}
+    name="superseded",
+    lifecycle="superseded",
+    extra={"superseded_by": "/swrs/SwRS-default-002.md"},
 )
 # @tests_req SwRS-OKFSCHEMA-OKFREQ-013#S6
 def test_retired_requirement_may_keep_its_approval_record(
@@ -2261,3 +2411,225 @@ def test_prose_warnings_never_change_the_validation_exit_status(tmp_path: Path) 
     assert "W002 " not in plain.output
     assert "W002 " in prose.output
     assert "0 errors" in prose.output
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-014#S5
+def test_an_annex_under_tiers_is_an_error_that_names_both_ways_out(tmp_path: Path) -> None:
+    root = make_bundle(tmp_path)
+    (tiers_path(root) / "swrs" / "NOTES.md").write_text("# Notes\n", encoding="utf-8")
+    result = CliRunner().invoke(okfreq, ["validate", str(root)])
+    assert result.exit_code == 1
+    assert "NOTES.md" in result.output
+    assert "Restore the requirement's frontmatter" in result.output
+    assert "move it outside tiers/" in result.output
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-001#S5
+def test_init_declares_okf_0_3_and_force_keeps_an_existing_version(tmp_path: Path) -> None:
+    root = make_bundle(tmp_path)
+    index = tiers_path(root) / "index.md"
+    assert 'okf_version: "0.3"' in index.read_text(encoding="utf-8").replace("'", '"')
+    index.write_text('---\nokf_version: "0.2"\n---\n\n# Mine\n', encoding="utf-8")
+    result = CliRunner().invoke(okfreq, ["init", str(tmp_path), "--force"])
+    assert result.exit_code == 0, result.output
+    assert 'okf_version: "0.2"' in index.read_text(encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------
+# Unchanged values are not rewritten (OKF 0.3 section 4)
+# ---------------------------------------------------------------------------
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-004#S1
+def test_update_coverage_rewrites_only_changed_keys_and_is_stable(tmp_path: Path) -> None:
+    """A hand-written quirk in one key keeps its bytes while generated keys are updated."""
+    root, paths = make_family(tmp_path)
+    target = paths["SwRS-default-002"]
+    text = target.read_text(encoding="utf-8")
+    quirky = text.replace("\ntitle: ", "\ntitle:    ", 1)
+    assert quirky != text
+    target.write_text(quirky, encoding="utf-8")
+    update_coverage(root)
+    after = target.read_text(encoding="utf-8")
+    assert "\ntitle:    " in after
+    assert update_coverage(root) == []
+    assert target.read_text(encoding="utf-8") == after
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-004#S1
+def test_render_frontmatter_keeps_the_bytes_of_unchanged_keys() -> None:
+    """Only the key that changes is written again; the body and other lines keep their bytes."""
+    from okf_schema.okfreq.core import _render_frontmatter
+
+    text = (
+        "---\ntitle:   'Quoted   title'\n# a comment\ncount: 0x1F\n"
+        "derived_by: [A, B]\ntail:  kept\n---\n\nBody.\n"
+    )
+    assert _render_frontmatter(text, {"derived_by": ["A", "B"]}) == text
+    rendered = _render_frontmatter(text, {"derived_by": ["C"]})
+    assert rendered == (
+        "---\ntitle:   'Quoted   title'\n# a comment\ncount: 0x1F\n"
+        "derived_by:\n- C\ntail:  kept\n---\n\nBody.\n"
+    )
+    removed = _render_frontmatter(text, {"derived_by": None})
+    assert removed == (
+        "---\ntitle:   'Quoted   title'\n# a comment\ncount: 0x1F\ntail:  kept\n---\n\nBody.\n"
+    )
+
+
+def _pasted_requirement_blocks(message: str) -> list[list[str]]:
+    """Return the ``superseded_by`` (and ``replaced_by``) lines of each block of *message*."""
+    blocks: list[list[str]] = []
+    for line in message.splitlines():
+        line = line.strip()
+        if line.startswith("superseded_by: /"):
+            blocks.append([line])
+        elif line.startswith("replaced_by: [") and blocks:
+            blocks[-1].append(line)
+    return blocks
+
+
+def _paste_block(path: Path, block: list[str]) -> None:
+    """Write the fields of one block into a requirement, as the message tells to."""
+    updates: dict[str, object] = {"req_lifecycle": "superseded"}
+    for line in block:
+        key, _, value = line.partition(": ")
+        updates[key] = make_yaml().load(value)
+    set_fields(path, superseded_by=None, replaced_by=None)
+    set_fields(path, **updates)
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-012#S5
+def test_pasting_any_of_three_blocks_the_last_included_leaves_no_error(tmp_path: Path) -> None:
+    """The error for a list of three gives one block each; pasting the last one fixes it."""
+    root, paths = make_family(tmp_path)
+    make_swrs(root, "Fourth")
+    items = ["SwRS-default-002", "SwRS-default-003", "SwRS-default-004"]
+    old = paths["SwRS-default-001"]
+    set_fields(old, req_lifecycle="superseded", superseded_by=items)
+    message = next(f for f in validate_requirements(root) if "superseded_by is a list" in f)
+    blocks = _pasted_requirement_blocks(message)
+    assert [block[0] for block in blocks] == [f"superseded_by: /swrs/{item}.md" for item in items]
+    assert blocks[-1][1] == "replaced_by: [SwRS-default-002, SwRS-default-003]"
+    for item in items:
+        assert f"Item [{items.index(item)}] '{item}':" in message
+    for block in reversed(blocks):  # the last one first
+        _paste_block(old, block)
+        assert validate_requirements(root) == []
+        assert frontmatter_of(old)["superseded_by"] == block[0].partition(": ")[2]
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-012#S5
+def test_a_list_item_that_matches_no_requirement_or_several_is_shown_as_such(
+    tmp_path: Path,
+) -> None:
+    """An item that is no requirement ID and no file, or two files, has nothing to paste."""
+    root, paths = make_family(tmp_path)
+    twin = tiers_path(root) / "swrs"
+    for number, folder in ((11, "x"), (12, "y")):
+        (twin / folder).mkdir()
+        text = paths["SwRS-default-003"].read_text(encoding="utf-8")
+        copy = twin / folder / "twin.md"
+        copy.write_text(text, encoding="utf-8")
+        set_fields(
+            copy, id=f"SwRS-default-0{number}", uuid=f"{number:08d}-0000-4000-8000-000000000000"
+        )
+    set_fields(
+        paths["SwRS-default-001"],
+        req_lifecycle="superseded",
+        superseded_by=["SwRS-default-099", "twin", "SwRS-default-002"],
+    )
+    message = next(f for f in validate_requirements(root) if "superseded_by is a list" in f)
+    assert "Item [0] 'SwRS-default-099':" in message
+    assert "matches no file in the bundle; there is nothing to paste for it." in message
+    assert "Item [1] 'twin':" in message
+    assert "matches several files; there is nothing to paste for it." in message
+    assert "candidate: /swrs/x/twin.md" in message
+    assert "candidate: /swrs/y/twin.md" in message
+    assert _pasted_requirement_blocks(message) == [
+        [
+            "superseded_by: /swrs/SwRS-default-002.md",
+            "replaced_by: [SwRS-default-099, twin]",
+        ]
+    ]
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-012#S5
+def test_applying_the_schema_change_the_error_names_removes_the_error(tmp_path: Path) -> None:
+    """The properties the message gives for the schema file clear the schema error."""
+    root, paths = make_family(tmp_path)
+    schema_file = tiers_path(root) / "_schema" / "base.schema.yaml"
+    schema = make_yaml().load(schema_file.read_text(encoding="utf-8"))
+    schema["properties"]["superseded_by"] = {"type": "array", "items": {"type": "string"}}
+    schema["properties"].pop("replaced_by", None)
+    schema_file.write_text(dump_yaml(schema), encoding="utf-8")
+    old = paths["SwRS-default-001"]
+    set_fields(old, req_lifecycle="superseded", superseded_by="/swrs/SwRS-default-002.md")
+    errors = validate_requirements(root)
+    assert any("superseded_by" in f and "array" in f for f in errors), errors
+    message = next(f for f in validate_requirements(root) if "_schema/base.schema.yaml" in f)
+    lines = [line.strip() for line in message.splitlines()]
+    start = next(i for i, line in enumerate(lines) if line.startswith("superseded_by: {type:"))
+    applied = make_yaml().load(schema_file.read_text(encoding="utf-8"))
+    for line in lines[start : start + 2]:
+        key, _, value = line.partition(": ")
+        applied["properties"][key] = make_yaml().load(value)
+    schema_file.write_text(dump_yaml(applied), encoding="utf-8")
+    assert validate_requirements(root) == []
+
+
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="linked_swrs_none", mode="linked-swrs", count=0)
+@Parametrization.case(name="linked_swrs_one", mode="linked-swrs", count=1)
+@Parametrization.case(name="linked_swrs_three", mode="linked-swrs", count=3)
+@Parametrization.case(name="validation_test_none", mode="linked-swrs-and-validation-test", count=0)
+@Parametrization.case(name="validation_test_one", mode="linked-swrs-and-validation-test", count=1)
+@Parametrization.case(name="validation_test_three", mode="linked-swrs-and-validation-test", count=3)
+@Parametrization.case(
+    name="acceptance_paths_none", mode="linked-swrs-and-acceptance-paths", count=0
+)
+@Parametrization.case(name="acceptance_paths_one", mode="linked-swrs-and-acceptance-paths", count=1)
+@Parametrization.case(
+    name="acceptance_paths_three", mode="linked-swrs-and-acceptance-paths", count=3
+)
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-004#S2
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-012#S6
+def test_report_is_format_version_3_in_every_mode_and_the_schema_refuses_2(
+    tmp_path: Path, mode: str, count: int
+) -> None:
+    from jsonschema import Draft202012Validator
+
+    from okf_schema.okfreq.core import report_schema
+
+    root, paths = make_family(tmp_path)
+    make_swrs(root, "Fourth")
+    _edit_config(root, "strs_test_coverage_mode: linked-swrs", f"strs_test_coverage_mode: {mode}")
+    targets = ["SwRS-default-002", "SwRS-default-003", "SwRS-default-004"][:count]
+    if targets:
+        supersede_requirement(root, "SwRS-default-001", targets)
+    payload = report(root)
+    assert payload["format_version"] == 3
+    assert payload["coverage_definition"]["stakeholder_test_coverage_mode"] == mode
+    schema = report_schema()
+    Draft202012Validator(schema).validate(payload)
+    record = next(r for r in payload["requirements"] if r["id"] == "SwRS-default-001")
+    assert record["superseded_by"] == (targets[0] if targets else None)
+    assert record["replaced_by"] == targets[1:]
+    old_version = {**payload, "format_version": 2}
+    assert not Draft202012Validator(schema).is_valid(old_version)
+    assert Draft202012Validator(schema).is_valid(payload)
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-012#S1
+def test_okfreq_writers_keep_line_feeds_and_crlf_files(tmp_path: Path) -> None:
+    """A written requirement has no CRLF it did not have, and keeps the ones it had."""
+    root, paths = make_family(tmp_path)
+    supersede_requirement(root, "SwRS-default-001", ["SwRS-default-002"])
+    assert b"\r" not in paths["SwRS-default-001"].read_bytes()
+    dos = paths["SwRS-default-003"]
+    dos.write_bytes(dos.read_bytes().replace(b"\n", b"\r\n"))
+    set_fields_before = dos.read_bytes()
+    supersede_requirement(root, "SwRS-default-003", ["SwRS-default-002"])
+    written = dos.read_bytes()
+    assert written != set_fields_before
+    assert written.count(b"\n") == written.count(b"\r\n")

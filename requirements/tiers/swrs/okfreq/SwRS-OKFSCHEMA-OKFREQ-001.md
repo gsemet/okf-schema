@@ -19,6 +19,7 @@ implemented_in_files:
 - src/okf_schema/okfreq/cli.py
 tested_in_files:
 - tests/test_okfreq.py
+- tests/test_shipped_files.py
 owner: okf-schema maintainers
 verification_method: test
 verification_criteria: Focused regression tests and the complete project
@@ -43,6 +44,8 @@ scenarios:
   title: Declare navigable references in new requirements schemas
 - id: S4
   title: Install and refresh the shared guideline
+- id: S5
+  title: Declare the targeted OKF version
 default_owner_email: gaetan@xeberon.net
 ---
 
@@ -93,6 +96,13 @@ are migrated; `external_id` is not annotated as a local file link.
   while every other file of `guidelines/`, the configuration and the requirements
   are preserved
 - AND a missing guideline is installed and reported as installed
+
+### Scenario S5: Declare the targeted OKF version
+
+- GIVEN an empty target for `okfreq init`
+- WHEN the requirements bundle is created
+- THEN its root `index.md` declares `okf_version: "0.3"`, and `okfreq init --force` keeps
+  the `index.md` of an existing bundle as it is
 
 ### Verification notes
 

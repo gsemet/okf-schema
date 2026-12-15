@@ -55,7 +55,8 @@ or outcomes. Those are deliberately promoted by `okfkb-distill`.
    limits of what was verified.
 4. If this Finding contradicts or replaces an earlier one, add
    `contradicts: [<finding-id>]` or `supersedes: [<finding-id>]`. Do not edit the
-   older Finding.
+   older Finding (supersession is recorded on it later, as one `superseded_by`
+   path with extra replacements in `replaced_by`).
 5. If an Experiment produced the Finding, add
    `derived_from: [experiments/<extensionless-name>]`. Never edit computed
    `derives_to`.

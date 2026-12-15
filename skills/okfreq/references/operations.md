@@ -55,6 +55,25 @@ an explicit file-path error. Missing/malformed mapping frontmatter or a missing
 string ID must be repaired before graph operations or reporting can continue.
 No requirement is silently dropped from totals.
 
+Exit codes of `validate` and `lint`: **2** when a link leaves `tiers/` (a symbolic link or
+junction to a path outside the bundle: nothing is read or written there; copy the
+content into `tiers/`), **1** for any other error, 0 otherwise. A `.md` file under
+`tiers/` with no frontmatter stays an error (it is a requirement without an ID): put
+annexes and notes outside `tiers/`. An unknown `okf_version` in `tiers/index.md` is
+`W24`, once.
+
+Moving an existing project to OKF 0.3: (1) run `okfreq init` in an empty folder and
+copy the changed properties of its `tiers/_schema/base.schema.yaml` into the
+project's (`superseded_by` a string with `resolution: path-field`, projection label
+"Superseded by"; `replaced_by` a list of requirement IDs, projection "Replaced by"),
+keeping the project's own edits: `okfreq init --force` refreshes only the guideline;
+(2) for each requirement whose `superseded_by` is a list or a single ID, rerun
+`okfreq supersede TARGET MAIN OTHER... --yes` with the main replacement first (the one
+a reader following a link to the old requirement should land on; ask when unsure);
+(3) set `okf_version: "0.3"` in `tiers/index.md`; (4) run `okfreq update-coverage`,
+`okfreq validate` and `okfreq lint`; (5) regenerate any saved report: its
+`format_version` is now 3 and the report schema accepts only 3.
+
 A JSON report also produces a sibling `.schema.json` file. Without output
 options, `generate-report` writes JSON, schema and Markdown under the resolved
 bundle's parent's `dist/`; it does not print the report body to stdout. Prefer
@@ -106,12 +125,13 @@ scopes:
   Never change existing IDs or UUIDs when changing allocation settings.
 - `derives_from` is authored; `derived_by` is computed. `depends_on` is authored
   dependency metadata, not a second derivation graph.
-- `superseded_by` is an authored list of the requirement IDs that replace this
-  one (write it with `okfreq supersede`, never by flipping the lifecycle alone);
-  `supersedes` is its computed inverse. `relates_to` is an authored list for
+- `superseded_by` is one authored path to the main replacement and `replaced_by`
+  the list of the other replacement IDs (write both with `okfreq supersede`, never
+  by flipping the lifecycle alone); `supersedes` is the computed inverse of both. `relates_to` is an authored list for
   lateral links that mean neither derivation nor replacement; it has no inverse,
-  so declare it on one side only. A legacy scalar `superseded_by: ID` is still read
-  (validation adds the informational `I2`); convert it to a list.
+  so declare it on one side only. A `superseded_by` that is a list, or a legacy single ID, is an
+  error that reads like `W23` (it names the item to keep and the two lines to paste);
+  `I2` is retired.
 - Only the eight listed `generated_fields` are supported. Omitting a generated
   field leaves it unmanaged; unsupported names fail. A StRS never carries
   `implemented_in_files`. It carries `tested_in_files` and `accepted_in_files`
@@ -189,7 +209,7 @@ scopes:
 
 ## Native OKF projection
 
-`tiers/` is a plain OKF v0.2 bundle. okfreq writes the fields a consumer that
+`tiers/` is a plain OKF v0.3 bundle. okfreq writes the fields a consumer that
 knows only OKF reads; never edit them, change their source instead:
 
 | Generated | From | Declared by |
@@ -249,8 +269,8 @@ The CLI checks files; it does not render tooltips or find marker lines for edito
 | Inspect lifecycle health | `okfreq status .` |
 | Inspect marker evidence | `okfreq trace . --json` |
 | Archive explicitly | `okfreq archive ID --path . --yes` sets `deprecated`, never deletes. |
-| Supersede explicitly | `okfreq supersede OLD NEW [NEW2...] --path . --yes` sets `superseded`, writes the `superseded_by` list and preserves identity; then run `okfreq update-coverage` to refresh `supersedes`. Validation requires a non-empty `superseded_by` on every superseded requirement, forbids it otherwise, and rejects unknown, self, repeated or cyclic targets. |
-| Discard a never-published draft | `okfreq retire ID --path . --reason TEXT --yes` deletes it, lists the ID in `retired_ids` of `config.yml` and logs it in `tiers/log.md`. It refuses a non-draft, a requirement referenced by `derives_from`, `depends_on`, `relates_to`, `superseded_by` or a `@implements_req`, `@tests_req` or `@accepts_req` marker, and a missing `--yes`; resolve the reference first. Afterwards run `update-coverage` and `lint`. |
+| Supersede explicitly | `okfreq supersede OLD NEW [NEW2...] --path . --yes` sets `superseded`, writes `superseded_by` (the first NEW, as a `/` path from `tiers/`) and `replaced_by` (the other NEWs, as IDs) and preserves identity; then run `okfreq update-coverage` to refresh `supersedes`. Validation requires a `superseded_by` on every superseded requirement, forbids it and `replaced_by` otherwise, and rejects unknown, self, repeated or cyclic targets. |
+| Discard a never-published draft | `okfreq retire ID --path . --reason TEXT --yes` deletes it, lists the ID in `retired_ids` of `config.yml` and logs it in `tiers/log.md`. It refuses a non-draft, a requirement referenced by `derives_from`, `depends_on`, `relates_to`, `superseded_by`, `replaced_by` or a `@implements_req`, `@tests_req` or `@accepts_req` marker, and a missing `--yes`; resolve the reference first. Afterwards run `update-coverage` and `lint`. |
 
 `okfreq new` numbers after the highest number ever used in the level prefix and
 scope, counting `retired_ids`; a number is never reused. Never delete a requirement

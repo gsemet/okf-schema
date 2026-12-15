@@ -271,14 +271,15 @@ def test_kb_default_links_are_checked_by_base_api_and_cli(tmp_path: Path) -> Non
     finding = target / "findings" / "observation.md"
     finding.write_text(
         "---\ntype: Finding\ntitle: Observation\ndescription: Observed cache behavior\n"
-        "confidence: high\ncontext: Measured on hardware\ngenerated: {at: '2026-10-05T10:00:00Z'}\n"
+        "confidence: high\ncontext: Measured on hardware\n"
+        "generated: {at: '2026-10-05T10:00:00Z', by: bot/1}\n"
         "derives_to: [concepts/cache]\nlinks: [concepts/cache.md]\n---\n# Observation\n",
         encoding="utf-8",
     )
     concept = target / "concepts" / "cache.md"
     concept.write_text(
         "---\ntype: Concept\ntitle: Cache\ndescription: Cache explanation\n"
-        "generated: {at: '2026-10-05T10:00:00Z'}\nderived_from: [findings/observation]\n"
+        "generated: {at: '2026-10-05T10:00:00Z', by: bot/1}\nderived_from: [findings/observation]\n"
         "derives_to: []\nbacklinks: [findings/observation.md]\n---\n# Cache\n",
         encoding="utf-8",
     )
@@ -318,7 +319,8 @@ def test_kb_legacy_schema_is_not_migrated_by_file_checks(tmp_path: Path) -> None
     finding = target / "findings" / "observation.md"
     finding.write_text(
         "---\ntype: Finding\ntitle: Observation\ndescription: Observed behavior\n"
-        "confidence: high\ncontext: Hardware run\ngenerated: {at: '2026-10-05T10:00:00Z'}\n"
+        "confidence: high\ncontext: Hardware run\n"
+        "generated: {at: '2026-10-05T10:00:00Z', by: bot/1}\n"
         "derived_from: [findings/not-present]\n"
         "links: [concepts/not-present.md]\n---\n# Observation\n",
         encoding="utf-8",
@@ -338,7 +340,9 @@ def test_kb_validate_kb_validate_invalid_bundle(tmp_path: Path) -> None:
     target.mkdir()
     (target / "index.md").write_text("# Index\n", encoding="utf-8")
     (target / "concepts").mkdir()
-    (target / "concepts" / "test.md").write_text("# Test\n", encoding="utf-8")
+    (target / "concepts" / "test.md").write_text(
+        "---\ntype: Concept\n---\n# Test\n", encoding="utf-8"
+    )
     result = runner.invoke(kb, ["validate", str(target)])
     assert result.exit_code == 1, result.output
     assert "Validation failed" in result.output
@@ -456,14 +460,15 @@ def test_kb_update_kb_validate_warnings_only(tmp_path: Path) -> None:
     assert "Error" in result.output
 
 
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S4
 def test_kb_update_kb_update_reports_superseded_rewrites(tmp_path: Path) -> None:
     """kb update reports superseded-link rewrites when they occur."""
     runner = CliRunner()
     target = tmp_path / "kb"
     target.mkdir()
     (target / "old.md").write_text(
-        "---\ntype: Finding\ntitle: Old\nstatus: superseded\n"
-        "superseded_by: [new.md]\n---\n\n# Old\n",
+        "---\ntype: Finding\ntitle: Old\nstatus: deprecated\n"
+        "superseded_by: /new.md\n---\n\n# Old\n",
         encoding="utf-8",
     )
     (target / "new.md").write_text(
@@ -479,18 +484,21 @@ def test_kb_update_kb_update_reports_superseded_rewrites(tmp_path: Path) -> None
     assert "Superseded links rewritten: 1" in result.output
 
 
+# @tests_req SwRS-OKFSCHEMA-CORE-004#S2
 def test_kb_update_kb_update_reports_deferred_rewrites(tmp_path: Path) -> None:
     """kb update reports deferred superseded docs in output."""
     runner = CliRunner()
     target = tmp_path / "kb"
     target.mkdir()
     (target / "old.md").write_text(
-        "---\ntype: Finding\ntitle: Old\nstatus: superseded\n---\n\n# Old\n",
+        "---\ntype: Finding\ntitle: Old\nstatus: deprecated\n"
+        "superseded_by: [new.md]\n---\n\n# Old\n",
         encoding="utf-8",
     )
     result = runner.invoke(kb, ["update", str(target)])
     assert result.exit_code == 0
     assert "Superseded links deferred" in result.output
+    assert "old.md: superseded_by_is_a_list" in result.output
 
 
 # ---------------------------------------------------------------------------

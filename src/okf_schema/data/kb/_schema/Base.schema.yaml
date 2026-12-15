@@ -20,16 +20,15 @@ properties:
     type: array
     items: { type: string }
   generated:
-    description: OKF 0.2 provenance block recording when and by whom the document was generated.
+    description: OKF 0.3 provenance block recording when and by whom the document was generated. Both fields are optional; a missing "at" is not an error, and an unreadable one gives W22.
     type: object
-    required: [at]
     properties:
       at:
         description: ISO 8601 creation or last-updated timestamp.
         type: string
         format: date-time
       by:
-        description: Actor string (OKF 0.2 section 7), e.g. 'human:alice', 'process:nightly-check' or 'reference_agent/gemini-2.5-pro'.
+        description: Actor string (OKF 0.3 section 7), e.g. 'human:alice', 'process:nightly-check' or 'reference_agent/gemini-2.5-pro'.
         type: string
   timestamp:
     description: >-
@@ -37,24 +36,22 @@ properties:
     type: string
     format: date-time
   verified:
-    description: OKF 0.2 trust attestation list.
+    description: OKF 0.3 trust attestation list. "by" and "at" are not required by the schema; an event without them is never current (W21).
     oneOf:
       - type: array
         items:
           type: object
-          required: [by, at]
           properties:
             by: { type: string }
             at: { type: string }
             method: { type: string }
       - type: object
-        required: [by, at]
         properties:
           by: { type: string }
           at: { type: string }
           method: { type: string }
   status:
-    description: OKF 0.2 lifecycle state (draft, stable, or deprecated).
+    description: OKF 0.3 lifecycle state (draft, stable, or deprecated).
     type: string
     enum: [draft, stable, deprecated]
   stale_after:

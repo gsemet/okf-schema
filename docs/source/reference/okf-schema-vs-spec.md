@@ -1,10 +1,23 @@
 # OKF-Schema vs. OKF Specification
 
 `okf-schema` is an opinionated implementation of the
-[Open Knowledge Format (OKF) specification](https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md).
-Every bundle that passes `okf-schema` validation is a valid OKF bundle, but the
-reverse is not always true: `okf-schema` enforces additional constraints that go
-beyond the spec.
+[Open Knowledge Format (OKF) specification](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md),
+version **0.3**. A copy of the 0.3 text, with its source commit, ships with the agent
+skill (`skills/okf-schema/references/okf-v0.3.md`). Every bundle that passes
+`okf-schema` validation is a valid OKF bundle, but the reverse is not always
+true: `okf-schema` enforces additional constraints that go beyond the spec.
+
+## Version policy
+
+The tool applies the 0.3 rules to every bundle and still reads bundles written for
+0.2 and 0.1, as the specification asks of a consumer (§12). `okf_version` in the
+root `index.md` changes only three things for an older bundle (`"0.1"`, `"0.2"`, or
+no version): a `sources[].resource` path is also tried from the bundle root, the
+other path fields are not checked, and incomplete provenance gives no new warning.
+A value the tool does not know (`"0.2.1"`, `"1.0"`, a typo) gets the warning W24 and
+the 0.3 rules; the bundle is never refused. See
+[Validation codes](validation-codes) for the full table. To move a bundle to 0.3,
+follow `skills/okf-schema/references/migrate-to-okf-0.3.md`.
 
 This page documents those differences so you can decide whether `okf-schema`'s
 stricter model fits your use case.
@@ -124,6 +137,27 @@ Bundle-relative paths (starting with `/`) are still fully supported and
 validated, but authors should default to relative paths unless there is a
 specific reason to anchor to the bundle root.
 
+## Differences kept on purpose with OKF 0.3
+
+* **Path fields are not graph edges.** The specification (§6.2) lets fields such as
+  `resource`, `computation` and `superseded_by` hold a path. `okf-schema` resolves
+  and checks them (W13), but `graph`, `backlinks` and the `links` written by `lint`
+  still follow the Markdown links of the body only.
+* **Attested Computation rules are not checked yet.** `computation`, `executor` and
+  `attester` paths are checked like other path fields; their other rules are not.
+* **A duplicate `sources` id is an error (E8).** Footnotes could not tell the two
+  entries apart. The specification does not say so; this rule is ours.
+* **`replaced_by` is our extension.** OKF 0.3 gives `superseded_by` one path, with
+  `status: deprecated`. `okfkb` and `okfreq` write the other replacements in a list,
+  `replaced_by`, and never rewrite a link to it.
+* **A link that leaves the bundle stops the command.** The specification (§3.2)
+  only says not to follow it. `validate`, `list`, `index`, `backlinks`, `lint`,
+  `stats` and the okfkb commands refuse such a bundle with exit code 2, and read
+  nothing outside it.
+* **A file that is not a concept is a warning (W19), not an error.** It is left out
+  of the relations of the bundle. `okfkb validate` prints W19 without failing on it;
+  `okfreq` keeps its error for a `.md` under `tiers/` with no frontmatter.
+
 ## Summary of differences
 
 | Aspect | OKF Spec | OKF-Schema |
@@ -149,23 +183,13 @@ edits. It uses `ruamel.yaml` in round-trip mode, which preserves:
 
 ### Transformations applied
 
-1. **Flatten nested lists**
+A nested list is never flattened: OKF 0.3 accepts a list inside a list under any
+key, and an inline `[[a, b], c]` keeps its bytes. A block list that holds lists
+becomes inline with the same nesting. Only the keys that change are written again:
+every other frontmatter line keeps its exact bytes, and a second run changes
+nothing.
 
-   A nested YAML list like:
-
-   ```yaml
-   tags:
-     - [sales, orders]
-     - revenue
-   ```
-
-   becomes:
-
-   ```yaml
-   tags: [sales, orders, revenue]
-   ```
-
-2. **Convert block-style to inline (flow) style**
+1. **Convert block-style to inline (flow) style**
 
    The `lint` command (as opposed to `format`) also converts multi-line block
    lists into compact inline notation:
@@ -184,6 +208,10 @@ edits. It uses `ruamel.yaml` in round-trip mode, which preserves:
    This keeps frontmatter compact, which matters for coding agents that often
    load only the first *n* lines of a file.
 
+2. **Move `timestamp` to `generated.at`**
+
+   The legacy OKF 0.1 field is rewritten, and no `generated.by` actor is invented.
+
 3. **Auto-update `links` and `backlinks`**
 
    By default, `lint` scans each concept's markdown body for internal links
@@ -193,6 +221,10 @@ edits. It uses `ruamel.yaml` in round-trip mode, which preserves:
    - `backlinks` — bundle-relative paths of concepts that link **here**
 
    Use `--no-links` to skip this step.
+
+After its changes, `lint` prints every error and every warning it did not fix,
+with the same codes and text as `okf-schema validate` on the bundle it leaves, and
+the change to make.
 
 ### Safety
 

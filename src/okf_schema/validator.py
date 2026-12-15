@@ -1,22 +1,34 @@
 """Validate Open Knowledge Format (OKF) bundles and standalone documents.
 
-Implements conformance error (E1-E9) and best-practice warning (W1-W17)
-rules. :func:`validate_bundle` is the main entry point for a bundle;
+Implements conformance error (E1, E3, E4, E8, E11) and best-practice warning
+(W1-W24) rules for OKF 0.3, still reading bundles written for 0.2 and 0.1.
+:func:`validate_bundle` is the main entry point for a bundle;
 :func:`validate_markdown_files` validates documents without bundle-level rules.
+Both apply one shared rule set to each document.
 
-OKF 0.2 additions (E7-E9, W8-W13, W16):
-  E7 – `generated` block present but `at` field missing
-  E8 – `sources` entry missing required `resource` field
-  E9 – `verified` entry missing required `by` or `at` field
+Version policy: the ``okf_version`` of the root ``index.md`` selects three
+differences (path resolution of ``sources[].resource``, the other path fields,
+and incomplete provenance). An unknown value gets the 0.3 rules and W24.
+
+Codes of OKF 0.3 (E2, E5, E6, E7 and E9 are retired):
+  E1  – Frontmatter that cannot be parsed
+  E8  – Two `sources` entries of one file share the same `id`
+  W3  – No `generated.at` and no `timestamp`
   W8  – Deprecated `timestamp` field; use `generated.at` instead
   W9  – Deprecated body `# Citations` section; use `sources` frontmatter
-  W10 – `verified[].by` actor in no OKF 0.2 form (`<producer>/<version>`, `<prefix>:<identifier>`)
-  W11 – File is stale (`stale_after` date or instant has passed)
+  W10 – `verified[].by` actor in no OKF 0.3 form (`<producer>/<version>`, `<prefix>:<identifier>`)
+  W11 – File is stale (`stale_after` date or instant has passed, in UTC)
   W12 – Footnote `[^id]` with no matching `sources[].id`
-  W13 – Broken path in path-form `resource` or `sources[].resource`
+  W13 – A path field does not resolve to an existing file
   W14 – Invalid authored OKFKB derivation or stale computed `derives_to`
-  W16 – `stale_after` cannot be parsed, so staleness is not checked
+  W16 – `stale_after` cannot be read, so the concept is not considered fresh
   W18 – `log.md` date heading repeated or not newest first
+  W19 – The file is not a concept (no frontmatter, or no `type`)
+  W20 – `sources` entry with no `resource`, ignored
+  W21 – `verified` entry with no `by` or `at` (or an unreadable `at`), ignored
+  W22 – `generated` with no `by` or an unreadable `at` (0.3 bundles)
+  W23 – `superseded_by` is a list, or is set without `status: deprecated`
+  W24 – The declared `okf_version` is not a known version
 
 Schema projection annotations (see :mod:`okf_schema.projection`):
   E11 – Malformed `link-projection` or `x-okf-status-projection` annotation
@@ -40,19 +52,31 @@ import re
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, cast
+from urllib.parse import quote
 
 import pyjson5
 from jsonschema import Draft202012Validator
 from ruamel.yaml.error import YAMLError
 
 from okf_schema._internal.models import Finding, Report
+from okf_schema._internal.supersession import (
+    bundle_lookup,
+    list_message,
+    schema_hint_text,
+)
 from okf_schema._internal.utils import (
     ISO8601_DATE_RE,
     RESERVED_FILES,
     collect_markdown_files,
+    ensure_self_contained,
     find_broken_links,
+    has_type,
+    is_concept_file,
+    path_exists,
+    resolve_path_value,
+    root_relative,
 )
-from okf_schema._internal.yaml import extract_frontmatter, make_yaml, parse_yaml
+from okf_schema._internal.yaml import extract_frontmatter, load_frontmatter, make_yaml, parse_yaml
 from okf_schema.file_links import _FileLinkContext, check_file_links
 from okf_schema.okfkb.derivations import (
     build_derivation_graph,
@@ -61,7 +85,7 @@ from okf_schema.okfkb.derivations import (
 )
 from okf_schema.projection import projection_problems
 
-# Matches OKF 0.2 actor strings (spec section 7): <producer>/<version> such as
+# Matches OKF 0.3 actor strings (spec section 7): <producer>/<version> such as
 # reference_agent/gemini-2.5-pro, human:<id>, process:<id>, and any <prefix>:<identifier>.
 _ACTOR_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9._-]*[:/].+$")
 # Matches Markdown footnote references [^id] in body text
@@ -346,22 +370,209 @@ def validate_against_schema(
     try:
         validator = Draft202012Validator(schema)
         for err in validator.iter_errors(frontmatter):
-            path = "/".join(str(p) for p in err.path) if err.path else "<root>"
-            errors.append(f"[{path}] {err.message}")
+            errors.append(_schema_error_text(err, type_name))
     except Exception as exc:  # noqa: BLE001
         errors.append(f"Schema validator error for type '{type_name}': {exc}")
     return errors
 
 
+def _shown(value: object, limit: int = 80) -> str:
+    """Return *value* as short text for a message, cut at *limit* characters."""
+    text = repr(value)
+    return text if len(text) <= limit else f"{text[: limit - 3]}..."
+
+
+def _schema_error_text(err: Any, type_name: str) -> str:
+    """Return the text of one schema error: field, value found, rule and the change.
+
+    Args:
+        err:
+            A ``jsonschema`` validation error.
+        type_name:
+            The schema's type name, named in the rule.
+
+    Returns:
+        ``[field] <message>. Found: <value>. Rule (schema '<type>'): ... Fix: ...``.
+
+    Examples:
+        >>> from jsonschema import Draft202012Validator
+        >>> schema = {"type": "object", "properties": {"n": {"type": "integer"}}}
+        >>> error = next(Draft202012Validator(schema).iter_errors({"n": "x"}))
+        >>> _schema_error_text(error, "Note")
+        "[n] 'x' is not of type 'integer'. Found: 'x'. Rule (schema 'Note'): type is 'integer'. Fix: write 'n' as 'integer'."
+    """  # noqa: E501
+    field_path = "/".join(str(p) for p in err.path)
+    rule = f"Rule (schema '{type_name}'): {err.validator} is {_shown(err.validator_value)}."
+    if err.validator == "required" and not err.path:
+        missing = str(err.message).split("'")[1] if "'" in str(err.message) else "<field>"
+        return (
+            f"[{missing}] {err.message}. Found: no '{missing}' key. {rule} "
+            f"Fix: add '{missing}: <value>' to the frontmatter."
+        )
+    label = field_path or "<root>"
+    found = _shown(err.instance)
+    fixes = {
+        "type": f"write '{label}' as {_shown(err.validator_value)}",
+        "enum": f"set '{label}' to one of {_shown(err.validator_value, 200)}",
+        "const": f"set '{label}' to {_shown(err.validator_value)}",
+        "pattern": f"write '{label}' so that it matches the pattern {_shown(err.validator_value)}",
+        "required": f"add the missing key to '{label}'",
+        "additionalProperties": (
+            f"remove the key that '{type_name}' does not declare from '{label}'"
+        ),
+    }
+    fix = fixes.get(
+        str(err.validator),
+        f"change '{label}' so that it satisfies {err.validator} {_shown(err.validator_value)}",
+    )
+    return f"[{label}] {err.message}. Found: {found}. {rule} Fix: {fix}."
+
+
+_FRACTION_RE = re.compile(r"\.(\d+)")
+_OFFSET_NO_COLON_RE = re.compile(r"([+-]\d{2})(\d{2})$")
+
+#: The OKF versions this tool knows. Any other declared value gets W24.
+KNOWN_VERSIONS: tuple[str, ...] = ("0.1", "0.2", "0.3")
+_OLDER_VERSIONS: frozenset[str] = frozenset({"0.1", "0.2"})
+_CURRENT_VERSION = "0.3"
+
+
+def _utcnow() -> datetime:
+    """Return the current instant in UTC (the clock that staleness uses)."""
+    return datetime.now(timezone.utc)
+
+
+def _is_absent(value: object) -> bool:
+    """Return whether *value* counts as absent: null, ``""`` or ``[]`` (OKF 0.3 §11.2)."""
+    if value is None:
+        return True
+    if isinstance(value, str):
+        return not value.strip()
+    return isinstance(value, list) and not value
+
+
+def _as_list(value: object) -> list[Any]:
+    """Return *value* as a list: absent gives ``[]``, a single item a list of one."""
+    if _is_absent(value):
+        return []
+    if isinstance(value, list):
+        return value
+    return [value]
+
+
+def _parse_instant(value: object) -> datetime | None:
+    """Parse a date or date-time into an aware UTC instant.
+
+    Accepts an ISO 8601 date-time with an offset (``Z`` or ``±HH:MM``) and a date
+    alone, which means the start of that day in UTC. Quoted text and native YAML
+    values read the same. A date-time without an offset names a different instant
+    in every time zone, so it is rejected rather than guessed.
+
+    Args:
+        value:
+            Raw frontmatter value.
+
+    Returns:
+        The instant in UTC, or ``None`` when the value cannot be read.
+
+    Examples:
+        >>> _parse_instant("2026-06-15").isoformat()
+        '2026-06-15T00:00:00+00:00'
+        >>> _parse_instant("2026-06-15T10:00:00+02:00").isoformat()
+        '2026-06-15T08:00:00+00:00'
+        >>> _parse_instant("2026-06-15T10:00:00") is None
+        True
+    """
+    try:
+        if isinstance(value, datetime):
+            if value.tzinfo is None or value.utcoffset() is None:
+                return None
+            return value.astimezone(timezone.utc)
+        if isinstance(value, date):
+            return datetime(value.year, value.month, value.day, tzinfo=timezone.utc)
+        if not isinstance(value, str):
+            return None
+        text = value.strip()
+        if not text:
+            return None
+        if ISO8601_DATE_RE.match(text):
+            day = date.fromisoformat(text)
+            return datetime(day.year, day.month, day.day, tzinfo=timezone.utc)
+        if text[-1:] in ("Z", "z"):
+            text = text[:-1] + "+00:00"
+        text = _OFFSET_NO_COLON_RE.sub(r"\1:\2", text)
+        # Python 3.10 ``fromisoformat`` only accepts 3 or 6 fractional digits.
+        text = _FRACTION_RE.sub(lambda m: "." + m.group(1)[:6].ljust(6, "0"), text, count=1)
+        parsed = datetime.fromisoformat(text)
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            return None
+        return parsed.astimezone(timezone.utc)
+    except (ValueError, OverflowError):
+        return None
+
+
+def _parse_stale_after(value: object) -> datetime | None:
+    """Parse a ``stale_after`` value into an aware UTC instant.
+
+    .. versionchanged:: 0.20.0
+        A date alone is the start of that day in UTC, so the result is always a
+        timezone-aware :class:`~datetime.datetime`, never a bare date.
+
+    Args:
+        value:
+            Raw ``stale_after`` frontmatter value.
+
+    Returns:
+        The instant in UTC, or ``None`` when the value cannot be interpreted.
+    """
+    return _parse_instant(value)
+
+
+def _is_stale(frontmatter: dict, now: datetime | None = None) -> bool:
+    """Return ``True`` when the ``stale_after`` instant has been reached.
+
+    The comparison is done in UTC and does not depend on the time zone of the
+    machine. Absent, null, empty and unreadable values are never stale; use
+    :func:`_has_unparseable_stale_after` to detect the unreadable ones.
+
+    Args:
+        frontmatter:
+            Parsed frontmatter mapping.
+        now:
+            Instant to compare with; defaults to the current time.
+    """
+    stale_after = frontmatter.get("stale_after")
+    if _is_absent(stale_after):
+        return False
+    parsed = _parse_stale_after(stale_after)
+    if parsed is None:
+        return False
+    return (now or _utcnow()) >= parsed
+
+
+def _has_unparseable_stale_after(frontmatter: dict) -> bool:
+    """Return ``True`` when ``stale_after`` is set but cannot be interpreted."""
+    stale_after = frontmatter.get("stale_after")
+    if _is_absent(stale_after):
+        return False
+    return _parse_stale_after(stale_after) is None
+
+
 # @implements_req SwRS-OKFSCHEMA-CORE-006
 def _derive_trust_tier(frontmatter: dict) -> str:
-    """Derive the OKF 0.2 trust tier from `verified` entries (spec section 5.3).
+    """Derive the OKF 0.3 trust tier from the current ``verified`` events (§5.3).
 
-    An entry whose ``by`` is ``human:`` followed by an identifier makes the
-    concept ``"human-reviewed"``.
-    Any other non-empty string ``by``, well formed or not (W10), ``human:``
-    alone included, makes it ``"machine-confirmed"``.
-    An entry without a string ``by`` does not count.
+    .. versionchanged:: 0.20.0
+        Only current events count. An event is current when it has ``by`` and a
+        readable ``at``, and its ``at`` is not earlier than ``generated.at``.
+        With no ``generated``, or a ``generated`` with no ``at``, every complete
+        event is current. When ``generated.at`` cannot be read, no event is
+        current.
+
+    A current event whose ``by`` is ``human:`` followed by an identifier makes
+    the concept ``"human-reviewed"``. Any other current actor, well formed or
+    not (W10), makes it ``"machine-confirmed"``. A bare mapping in ``verified``
+    reads as a list of one event.
 
     Args:
         frontmatter:
@@ -369,25 +580,35 @@ def _derive_trust_tier(frontmatter: dict) -> str:
 
     Returns:
         ``"unverified"``, ``"machine-confirmed"``, or ``"human-reviewed"``.
+
+    Examples:
+        >>> _derive_trust_tier({"verified": [{"by": "human:ana", "at": "2026-01-01"}]})
+        'human-reviewed'
+        >>> _derive_trust_tier(
+        ...     {
+        ...         "generated": {"at": "2026-02-01"},
+        ...         "verified": [{"by": "human:ana", "at": "2026-01-01"}],
+        ...     }
+        ... )
+        'unverified'
     """
-    verified = frontmatter.get("verified")
-    if not verified:
-        return "unverified"
-
-    # Normalize bare mapping to one-element list
-    if isinstance(verified, dict):
-        verified = [verified]
-
-    if not isinstance(verified, list):
-        return "unverified"
+    generated = frontmatter.get("generated")
+    generated_at: datetime | None = None
+    if isinstance(generated, dict) and not _is_absent(generated.get("at")):
+        generated_at = _parse_instant(generated.get("at"))
+        if generated_at is None:
+            return "unverified"  # an unreadable date can only lower the tier
 
     has_machine = False
-    for entry in verified:
+    for entry in _as_list(frontmatter.get("verified")):
         if not isinstance(entry, dict):
             continue
         by = entry.get("by")
         if not isinstance(by, str) or not by:
-            continue  # no actor string (E9 or W10): it does not count
+            continue
+        at = _parse_instant(entry.get("at"))
+        if at is None or (generated_at is not None and at < generated_at):
+            continue
         if by.startswith("human:") and by != "human:":
             return "human-reviewed"
         has_machine = True
@@ -395,99 +616,109 @@ def _derive_trust_tier(frontmatter: dict) -> str:
     return "machine-confirmed" if has_machine else "unverified"
 
 
-_FRACTION_RE = re.compile(r"\.(\d+)")
+def bundle_version(bundle_root: Path | None) -> str | None:
+    """Return the ``okf_version`` declared by the root ``index.md`` of a bundle.
 
+    .. versionadded:: 0.20.0
 
-def _parse_stale_after(value: object) -> date | datetime | None:
-    """Parse a ``stale_after`` value into a comparable date or aware instant.
-
-    Accepts a bare ISO date (kept for backward compatibility), an ISO 8601
-    datetime string with an explicit UTC offset (``Z`` or ``±HH:MM``), and
-    ``date``/``datetime`` objects. A datetime without an offset names a
-    different instant in every timezone, so it is rejected rather than guessed.
+    A YAML number (``0.3``) reads like the quoted value (``"0.3"``).
 
     Args:
-        value:
-            Raw ``stale_after`` frontmatter value.
+        bundle_root:
+            Bundle root directory, or ``None``.
 
     Returns:
-        A :class:`~datetime.date` for a bare date, a timezone-aware
-        :class:`~datetime.datetime` for an instant, or ``None`` when the value
-        cannot be interpreted.
+        The declared version as text, or ``None`` when there is no root
+        ``index.md``, no frontmatter, no key, or an empty value.
+
+    Examples:
+        >>> from tempfile import TemporaryDirectory
+        >>> with TemporaryDirectory() as directory:
+        ...     _ = (Path(directory) / "index.md").write_text("---\nokf_version: 0.3\n---\n")
+        ...     bundle_version(Path(directory))
+        '0.3'
     """
-    if isinstance(value, datetime):
-        return value if value.tzinfo is not None and value.utcoffset() is not None else None
-    if isinstance(value, date):
-        return value
-    if not isinstance(value, str):
+    if bundle_root is None:
         return None
-    text = value.strip()
-    if ISO8601_DATE_RE.match(text):
-        try:
-            return date.fromisoformat(text)
-        except ValueError:
-            return None
-    if text[-1:] in ("Z", "z"):
-        text = text[:-1] + "+00:00"
-    # Python 3.10 ``fromisoformat`` only accepts 3 or 6 fractional digits.
-    text = _FRACTION_RE.sub(lambda m: "." + m.group(1)[:6].ljust(6, "0"), text, count=1)
     try:
-        parsed = datetime.fromisoformat(text)
-    except ValueError:
+        text = (bundle_root / "index.md").read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
         return None
-    if parsed.tzinfo is None or parsed.utcoffset() is None:
+    fm_text, _body = extract_frontmatter(text)
+    if fm_text is None:
         return None
-    return parsed
+    frontmatter = load_frontmatter(fm_text)
+    if frontmatter is None:
+        return None
+    value = frontmatter.get("okf_version")
+    if _is_absent(value):
+        return None
+    return str(value).strip()
 
 
-def _is_stale(frontmatter: dict) -> bool:
-    """Return ``True`` when the ``stale_after`` date or instant has been reached.
-
-    A bare date is stale from the start of that day (local calendar day, as
-    before). A datetime with a UTC offset is compared as an instant against the
-    current UTC time. Absent or unparseable values are never stale; use
-    :func:`_has_unparseable_stale_after` to detect the latter.
-    """
-    stale_after = frontmatter.get("stale_after")
-    parsed = _parse_stale_after(stale_after)
-    if parsed is None:
-        return False
-    if isinstance(parsed, datetime):
-        return datetime.now(timezone.utc) >= parsed
-    return date.today() >= parsed
+def _is_older_bundle(version: str | None) -> bool:
+    """Return whether *version* is a bundle written for OKF 0.1 or 0.2, or none."""
+    return version is None or version in _OLDER_VERSIONS
 
 
-def _has_unparseable_stale_after(frontmatter: dict) -> bool:
-    """Return ``True`` when ``stale_after`` is set but cannot be interpreted."""
-    stale_after = frontmatter.get("stale_after")
-    if stale_after is None or stale_after == "":
-        return False
-    return _parse_stale_after(stale_after) is None
+def _w24(index_path: Path, version: str) -> Finding:
+    """Build the W24 finding for the unknown declared *version*."""
+    known = ", ".join(f'"{item}"' for item in KNOWN_VERSIONS)
+    return Finding(
+        "W24",
+        f"File '{index_path}' declares okf_version '{version}', which is not a version "
+        f"this tool knows (known versions: {known}). The OKF {_CURRENT_VERSION} rules "
+        f"were applied. Fix: write 'okf_version: \"{_CURRENT_VERSION}\"' in the "
+        "frontmatter of the root index.md, or the older version the bundle was "
+        "written for.",
+        index_path,
+    )
+
+
+def _report_unknown_version(report: Report, bundle_root: Path | None, version: str | None) -> None:
+    """Add W24 on the root ``index.md`` when *version* is declared and unknown."""
+    if version is None or version in KNOWN_VERSIONS or bundle_root is None:
+        return
+    finding = _w24(bundle_root / "index.md", version)
+    report.add_warning(finding.code, finding.message, finding.path)
 
 
 def _validate_okf2_generated(
     path: Path,
     frontmatter: dict,
     report: Report,
+    version: str | None = _CURRENT_VERSION,
 ) -> None:
-    """Validate the OKF 0.2 `generated` block (E7, W8).
+    """Validate the OKF 0.3 ``generated`` block (W8, W22).
 
-    E7 — `generated` block present but `at` field missing.
-    W8 — Deprecated `timestamp` field present instead of `generated.at`.
+    W8 — Deprecated ``timestamp`` field present instead of ``generated.at``.
+    W22 — (0.3 bundles only) ``generated`` with no ``by``, or an ``at`` that cannot
+    be read. A missing ``at`` is never reported here: W3 reports it.
     """
     generated = frontmatter.get("generated")
     timestamp = frontmatter.get("timestamp")
 
-    if generated is not None:
-        if isinstance(generated, dict) and not generated.get("at"):
-            report.add_error(
-                "E7",
-                f"File '{path}' has 'generated' block but 'at' field is missing. "
-                "Fix: add 'generated.at: <ISO-8601-datetime>' to the frontmatter.",
-                path,
-            )
-        # `generated` present but not a dict — handled by schema validation (E4)
-    elif timestamp is not None:
+    if not _is_absent(generated):
+        if isinstance(generated, dict) and not _is_older_bundle(version):
+            problems: list[str] = []
+            if _is_absent(generated.get("by")):
+                problems.append("it has no 'by'")
+            at = generated.get("at")
+            if not _is_absent(at) and _parse_instant(at) is None:
+                problems.append(f"its 'at' value '{at}' cannot be read")
+            if problems:
+                report.add_warning(
+                    "W22",
+                    f"File '{path}': the 'generated' block is incomplete: "
+                    f"{' and '.join(problems)}. "
+                    "Fix: set 'generated.by' to the producer, such as "
+                    "'<producer>/<version>', and 'generated.at' to an ISO 8601 date-time "
+                    "with an offset such as '2026-06-15T00:00:00Z' (a date alone is "
+                    "the start of that day in UTC).",
+                    path,
+                )
+        # `generated` present but not a mapping: handled by schema validation (E4)
+    elif not _is_absent(timestamp):
         report.add_warning(
             "W8",
             f"File '{path}' uses deprecated 'timestamp' field. "
@@ -497,14 +728,80 @@ def _validate_okf2_generated(
         )
 
 
+def _path_field_findings(
+    path: Path,
+    field: str,
+    value: object,
+    bundle_root: Path,
+    *,
+    older: bool,
+    is_source_resource: bool,
+) -> list[Finding]:
+    """Check one path field with the shared resolver (W13).
+
+    Args:
+        path:
+            File that holds the field.
+        field:
+            Name of the field, as shown in the message.
+        value:
+            Value found. Only text is checked.
+        bundle_root:
+            Bundle root, which ``/`` paths start from.
+        older:
+            Whether the bundle is older than 0.3, where ``sources[].resource`` is
+            also tried from the bundle root and accepted silently.
+        is_source_resource:
+            The field is ``sources[].resource``: a scope descriptor (no ``/``, no
+            ``.``) is left unreported, and in an older bundle a path found from the
+            bundle root is accepted with no finding.
+    """
+    if not isinstance(value, str) or not value.strip():
+        return []
+    if is_source_resource and "/" not in value and "\\" not in value and "." not in value:
+        return []
+    target = resolve_path_value(value, path, bundle_root)
+    if target is None:
+        return []  # a URL, or a path that leaves the bundle: never looked for
+    if path_exists(target):
+        return []
+    directory = bundle_root if value.startswith("/") else path.parent
+    if not value.startswith("/"):
+        from_root = resolve_path_value(value, path, bundle_root, from_root=True)
+        if from_root is not None and path_exists(from_root):
+            if older and is_source_resource:
+                return []  # OKF 0.2 resolved sources[].resource from the bundle root
+            slash_form = "/" + quote(root_relative(from_root, bundle_root), safe="/")
+            return [
+                Finding(
+                    "W13",
+                    f"File '{path}': {field} '{value}' does not exist from the directory "
+                    f"'{directory}', but it exists from the bundle root. "
+                    f"Fix: write the path from the bundle root as '{slash_form}'.",
+                    path,
+                )
+            ]
+    return [
+        Finding(
+            "W13",
+            f"File '{path}': {field} '{value}' does not resolve to an existing file "
+            f"(looked for it from the directory '{directory}'). "
+            "Fix: correct the path (a path starting with '/' is from the bundle root), "
+            "or use a full URL.",
+            path,
+        )
+    ]
+
+
 def _validate_okf2_sources(
     path: Path,
     frontmatter: dict,
     body: str,
     bundle_root: Path,
     report: Report,
+    version: str | None = _CURRENT_VERSION,
 ) -> None:
-    """Validate the OKF 0.2 `sources` block and footnote integrity (E8, W9, W12, W13)."""
+    """Validate the ``sources`` block and footnote integrity (W9, W12, W13, W20, E8)."""
     sources = frontmatter.get("sources")
 
     # W9 — deprecated body # Citations section
@@ -517,79 +814,158 @@ def _validate_okf2_sources(
             path,
         )
 
-    if sources is None:
-        return
+    sources_list = _as_list(sources)
+    older = _is_older_bundle(version)
 
-    # Normalize to list if it's a bare mapping
-    if isinstance(sources, dict):
-        sources_list = [sources]
-    elif isinstance(sources, list):
-        sources_list = sources
-    else:
-        return
-
-    # E8 — each entry must have `resource`
     valid_ids: set[str] = set()
+    first_index: dict[str, int] = {}
+    reported_duplicates: set[str] = set()
     for i, entry in enumerate(sources_list):
         if not isinstance(entry, dict):
             continue
-        if not entry.get("resource"):
-            report.add_error(
-                "E8",
-                f"File '{path}': sources entry [{i}] is missing required 'resource' field. "
-                "Fix: add 'resource: <URI-or-path>' to the sources entry.",
+
+        # E8 — two entries of one file with the same id
+        entry_id = entry.get("id")
+        if not _is_absent(entry_id):
+            key = str(entry_id)
+            valid_ids.add(key)
+            if key in first_index and key not in reported_duplicates:
+                reported_duplicates.add(key)
+                report.add_error(
+                    "E8",
+                    f"File '{path}': sources entries [{first_index[key]}] and [{i}] have "
+                    f"the same id '{key}'. Fix: give each sources entry its own 'id'.",
+                    path,
+                )
+            first_index.setdefault(key, i)
+
+        # W20 — an entry with no resource is ignored
+        resource = entry.get("resource")
+        if _is_absent(resource):
+            report.add_warning(
+                "W20",
+                f"File '{path}': sources entry [{i}] has no 'resource' and is ignored. "
+                "Fix: add 'resource: <URI-or-path>' to the entry, or remove it.",
                 path,
             )
+            continue
 
-        # Collect valid IDs for W12 footnote checking
-        entry_id = entry.get("id")
-        if entry_id:
-            valid_ids.add(str(entry_id))
-
-        # W13 — broken path-form resource (skip URLs and scope descriptors)
-        resource = entry.get("resource")
-        if resource and isinstance(resource, str):
-            _check_resource_path(path, resource, bundle_root, report)
+        # W13 — a path-form resource that does not exist
+        for finding in _path_field_findings(
+            path,
+            f"sources[{i}].resource",
+            resource,
+            bundle_root,
+            older=older,
+            is_source_resource=True,
+        ):
+            report.add_warning(finding.code, finding.message, path)
 
     # W12 — footnote reference [^id] with no matching sources[].id
-    footnote_refs = set(_FOOTNOTE_REF_RE.findall(body))
-    for ref_id in footnote_refs:
+    for ref_id in sorted(set(_FOOTNOTE_REF_RE.findall(body))):
         if ref_id not in valid_ids:
             report.add_warning(
                 "W12",
                 f"File '{path}': footnote reference '[^{ref_id}]' has no matching "
-                "sources entry with id '{ref_id}'. "
+                f"sources entry with id '{ref_id}'. "
                 f"Fix: add a sources entry with 'id: {ref_id}' or remove the footnote.",
                 path,
             )
 
 
-def _check_resource_path(
-    doc_path: Path,
-    resource: str,
+def _validate_okf3_path_fields(
+    path: Path,
+    frontmatter: dict,
     bundle_root: Path,
     report: Report,
+    version: str | None = _CURRENT_VERSION,
 ) -> None:
-    """Emit W13 if *resource* is a path-form string that does not resolve."""
-    # Skip URLs (contain "://") and scope descriptors (no file separators and no extension)
-    if "://" in resource or resource.startswith("mailto:"):
+    """Check the path fields other than ``sources[].resource`` (W13, 0.3 bundles only)."""
+    if _is_older_bundle(version):
         return
-    # Skip apparent scope descriptors: no "/" or "\" and no "." extension
-    if "/" not in resource and "\\" not in resource and "." not in resource:
+    fields: list[tuple[str, object]] = [
+        ("resource", frontmatter.get("resource")),
+        ("computation", frontmatter.get("computation")),
+        ("superseded_by", frontmatter.get("superseded_by")),
+    ]
+    for owner in ("executor", "attester"):
+        for item in _as_list(frontmatter.get(owner)):
+            if isinstance(item, dict):
+                fields.append((f"{owner}.resource", item.get("resource")))
+    for field, value in fields:
+        for finding in _path_field_findings(
+            path, field, value, bundle_root, older=False, is_source_resource=False
+        ):
+            report.add_warning(finding.code, finding.message, path)
+
+
+def _declares_list_superseded_by(schema: object) -> bool:
+    """Return whether *schema* (``allOf`` included) declares ``superseded_by`` as a list."""
+    if not isinstance(schema, dict):
+        return False
+    properties = schema.get("properties")
+    if isinstance(properties, dict):
+        declared = properties.get("superseded_by")
+        if isinstance(declared, dict) and declared.get("type") == "array":
+            return True
+    parts = schema.get("allOf")
+    return isinstance(parts, list) and any(_declares_list_superseded_by(part) for part in parts)
+
+
+def _schema_file_of(root: Path) -> str | None:
+    """Return the file of ``_schema/`` in *root* that declares ``superseded_by`` as a list."""
+    schema_dir = root / "_schema"
+    if not schema_dir.is_dir():
+        return None
+    y = make_yaml()
+    for candidate in sorted(schema_dir.iterdir()):
+        loaded = _load_schema_file(candidate, y)
+        if loaded is not None and _declares_list_superseded_by(loaded[1]):
+            return f"_schema/{candidate.name}"
+    return None
+
+
+def _supersession_schema_hint(type_name: str, schema: dict | None, root: Path) -> str:
+    """Return the text for a project schema that declares ``superseded_by`` as a list."""
+    if not _declares_list_superseded_by(schema):
+        return ""
+    return schema_hint_text(_schema_file_of(root), type_name)
+
+
+def _validate_supersession(
+    path: Path,
+    frontmatter: dict,
+    report: Report,
+    *,
+    root: Path,
+    bundle_root: Path | None,
+    schema_hint: str,
+) -> None:
+    """Check ``superseded_by`` against ``status`` (W23, both cases).
+
+    W23 — ``superseded_by`` is a list: OKF 0.3 takes a single path, and the message
+    gives what is needed to choose the main replacement. W23 — ``superseded_by`` is
+    set and ``status`` is not ``deprecated``.
+    """
+    value = frontmatter.get("superseded_by")
+    if _is_absent(value):
         return
-
-    # Attempt to resolve relative to bundle root and doc parent
-    for base in (bundle_root, doc_path.parent):
-        candidate = (base / resource).resolve()
-        if candidate.exists():
-            return
-
-    report.add_warning(
-        "W13",
-        f"File '{doc_path}': resource path '{resource}' does not resolve to an existing file. "
-        "Fix: correct the path or use a full URL.",
-        doc_path,
-    )
+    if isinstance(value, list):
+        lookup = bundle_lookup(path, root) if bundle_root is not None else None
+        report.add_warning(
+            "W23",
+            list_message(path, list(value), lookup, schema_hint=schema_hint),
+            path,
+        )
+    if str(frontmatter.get("status", "")).strip().lower() != "deprecated":
+        report.add_warning(
+            "W23",
+            f"File '{path}': superseded_by is set but status is "
+            f"'{frontmatter.get('status', '')}', not 'deprecated'. "
+            "Fix: add 'status: deprecated' to the frontmatter, or remove superseded_by "
+            "if this concept is not replaced.",
+            path,
+        )
 
 
 # @implements_req SwRS-OKFSCHEMA-CORE-006
@@ -597,51 +973,48 @@ def _validate_okf2_verified(
     path: Path,
     frontmatter: dict,
     report: Report,
+    version: str | None = _CURRENT_VERSION,
 ) -> None:
-    """Validate the OKF 0.2 `verified` block (E9, W10)."""
-    verified = frontmatter.get("verified")
-    if verified is None:
-        return
+    """Validate the ``verified`` block (W10, W21).
 
-    # Normalize bare mapping to one-element list per OKF 0.2 §11 MUST
-    if isinstance(verified, dict):
-        entries = [verified]
-    elif isinstance(verified, list):
-        entries = verified
-    else:
-        return
-
-    for i, entry in enumerate(entries):
+    W21 — an entry with no ``by`` or no ``at`` (in a 0.3 bundle, also an ``at`` that
+    cannot be read). The event is ignored for the trust tier.
+    W10 — a ``by`` value that is in no known actor form.
+    """
+    for i, entry in enumerate(_as_list(frontmatter.get("verified"))):
         if not isinstance(entry, dict):
             continue
 
         by = entry.get("by")
         at = entry.get("at")
 
-        if not by:
-            report.add_error(
-                "E9",
-                f"File '{path}': verified entry [{i}] is missing required 'by' field. "
-                "Fix: add 'by: <actor-string>' to the verified entry.",
-                path,
-            )
-        elif not isinstance(by, str) or not _ACTOR_RE.match(by):
+        problems: list[str] = []
+        if _is_absent(by):
+            problems.append("it has no 'by'")
+        if _is_absent(at):
+            problems.append("it has no 'at'")
+        elif not _is_older_bundle(version) and _parse_instant(at) is None:
+            problems.append(f"its 'at' value '{at}' cannot be read")
+        if problems:
             report.add_warning(
-                "W10",
-                f"File '{path}': verified entry [{i}] has malformed 'by' value '{by}'. "
-                "OKF 0.2 actors are '<producer>/<version>' "
-                "(e.g. 'reference_agent/gemini-2.5-pro'), "
-                "'human:<id>' or 'process:<id>'; any '<prefix>:<identifier>' is also accepted. "
-                "Only a 'human:<id>' actor makes the concept human-reviewed. "
-                f"Fix: correct the 'by' value in verified entry [{i}].",
+                "W21",
+                f"File '{path}': verified entry [{i}] is incomplete: {' and '.join(problems)}, "
+                "so it is ignored for the trust tier. "
+                "Fix: write 'by: <actor>' (such as 'human:<id>') and 'at: <ISO 8601 "
+                "date-time with an offset>' (a date alone is the start of that day in UTC).",
                 path,
             )
 
-        if not at:
-            report.add_error(
-                "E9",
-                f"File '{path}': verified entry [{i}] is missing required 'at' field. "
-                "Fix: add 'at: <ISO-8601-date>' to the verified entry.",
+        if not _is_absent(by) and (not isinstance(by, str) or not _ACTOR_RE.match(by)):
+            report.add_warning(
+                "W10",
+                f"File '{path}': verified entry [{i}] has malformed 'by' value '{by}'. "
+                "OKF 0.3 actors are '<producer>/<version>' "
+                "(e.g. 'reference_agent/gemini-2.5-pro'), "
+                "'human:<id>', 'team:<id>' or 'process:<id>'; "
+                "any '<prefix>:<identifier>' is also accepted. "
+                "Only a 'human:<id>' actor makes the concept human-reviewed. "
+                f"Fix: correct the 'by' value in verified entry [{i}].",
                 path,
             )
 
@@ -651,19 +1024,21 @@ def _validate_okf2_lifecycle(
     frontmatter: dict,
     report: Report,
 ) -> None:
-    """Validate OKF 0.2 lifecycle fields `status` and `stale_after` (W11, W16).
+    """Validate the lifecycle field ``stale_after`` (W11, W16).
 
-    W11 — ``stale_after`` (bare date or ISO 8601 datetime with UTC offset) has passed.
-    W16 — ``stale_after`` cannot be parsed, so the staleness check is disabled.
+    W11 — ``stale_after`` (a date or an ISO 8601 date-time with an offset) has been
+    reached, in UTC.
+    W16 — ``stale_after`` cannot be read, so the concept is not considered fresh.
     """
     stale_after = frontmatter.get("stale_after")
     if _has_unparseable_stale_after(frontmatter):
         report.add_warning(
             "W16",
-            f"File '{path}' has an unparseable stale_after value '{stale_after}'; "
-            "staleness is not checked. "
-            "Fix: use an ISO 8601 datetime with a UTC offset such as "
-            "'2026-12-31T00:00:00Z' (a bare date 'YYYY-MM-DD' is also accepted).",
+            f"File '{path}' has an unreadable stale_after value '{stale_after}'; "
+            "the concept is not considered fresh. "
+            "Fix: use an ISO 8601 date-time with an offset such as "
+            "'2026-12-31T00:00:00Z' (a date alone 'YYYY-MM-DD' is the start of that "
+            "day in UTC).",
             path,
         )
     elif _is_stale(frontmatter):
@@ -675,35 +1050,54 @@ def _validate_okf2_lifecycle(
         )
 
 
-def _has_nested_lists(value: object) -> bool:
-    """Recursively check if *value* contains any nested list structures.
-
-    A list is "unflatten" if it contains nested lists (e.g.
-    ``tags: [[a, b], c]``).
-    """
-    if isinstance(value, list):
-        for item in value:
-            if isinstance(item, list):
-                return True
-            if _has_nested_lists(item):
-                return True
-    elif isinstance(value, dict):
-        for v in value.values():
-            if _has_nested_lists(v):
-                return True
-    return False
+#: Keys whose block lists ``lint`` leaves as written; W7 gives the inline form for them.
+_LEFT_BLOCK_KEYS = frozenset({"sources", "verified", "parameters"})
 
 
-def _has_block_lists(fm_text: str) -> bool:
-    """Check if frontmatter contains block-style (multi-line) lists.
+def _block_list_keys(fm_text: str) -> list[str]:
+    """Return the top-level keys whose value is a block-style (multi-line) list.
 
     Uses ruamel.yaml to detect ``flow_style()`` on CommentedSeq objects.
     Block-style lists expand the frontmatter vertically, which reduces
     the amount of content visible to coding agents that load only the
     first *n* lines of a file.
 
-    Block-style *mappings* (dicts) are exempt — OKF 0.2 fields like
-    ``generated``, ``sources``, ``verified`` are naturally block-mapped.
+    Block-style *mappings* (dicts) are exempt, as ``generated`` is naturally
+    block-mapped.
+
+    Args:
+        fm_text:
+            Raw YAML frontmatter text without ``---`` delimiters.
+
+    Returns:
+        The keys, in file order; empty when the text is invalid or has none.
+
+    Examples:
+        >>> _block_list_keys("\ntags:\n  - a\nkind: [x]\n")
+        ['tags']
+    """
+    from ruamel.yaml.comments import CommentedSeq
+
+    y = make_yaml()
+    try:
+        data = y.load(fm_text)
+    except Exception:  # noqa: BLE001
+        return []
+    if not isinstance(data, dict):
+        return []
+
+    return [
+        str(key)
+        for key, value in data.items()
+        if isinstance(value, CommentedSeq)
+        and hasattr(value, "fa")
+        and hasattr(value.fa, "flow_style")
+        and value.fa.flow_style() is False
+    ]
+
+
+def _has_block_lists(fm_text: str) -> bool:
+    """Check if frontmatter contains block-style (multi-line) lists.
 
     Args:
         fm_text:
@@ -712,25 +1106,47 @@ def _has_block_lists(fm_text: str) -> bool:
     Returns:
         ``True`` when at least one *list* uses block style.
     """
-    from ruamel.yaml.comments import CommentedSeq
+    return bool(_block_list_keys(fm_text))
 
-    y = make_yaml()
-    try:
-        data = y.load(fm_text)
-    except Exception:  # noqa: BLE001
-        return False
-    if not isinstance(data, dict):
-        return False
 
-    for value in data.values():
-        if (
-            isinstance(value, CommentedSeq)
-            and hasattr(value, "fa")
-            and hasattr(value.fa, "flow_style")
-            and value.fa.flow_style() is False
-        ):
-            return True
-    return False
+def _inline_form(fm_text: str, key: str) -> str:
+    """Return ``key: <inline list>`` for the value of *key*, as one line of YAML.
+
+    Examples:
+        >>> _inline_form("\nsources:\n  - id: a\n    resource: b\n", "sources")
+        'sources: [{id: a, resource: b}]'
+    """
+    import io
+
+    data = make_yaml().load(fm_text)
+    out = io.StringIO()
+    yaml = make_yaml()
+    yaml.default_flow_style = True
+    yaml.width = 10**6
+    yaml.dump({key: data[key]}, out)
+    return out.getvalue().strip()
+
+
+def _block_list_message(path: Path, fm_text: str, keys: list[str]) -> str:
+    """Return the W7 text for the block lists *keys* of *path*."""
+    fixable = [key for key in keys if key not in _LEFT_BLOCK_KEYS]
+    by_hand = [key for key in keys if key in _LEFT_BLOCK_KEYS]
+    parts = [
+        f"File '{path}' has block-style lists in frontmatter "
+        f"({', '.join(repr(key) for key in keys)})."
+    ]
+    if fixable:
+        names = ", ".join(repr(key) for key in fixable)
+        parts.append(
+            f"Fix for {names}: write each inline (e.g. 'tags: [a, b]'), "
+            "or run 'okf-schema lint --path <bundle>' to do it."
+        )
+    for key in by_hand:
+        parts.append(
+            f"'lint' leaves '{key}' as it is. Fix for '{key}': replace the block with this "
+            f"inline form, written by hand: {_inline_form(fm_text, key)}"
+        )
+    return " ".join(parts)
 
 
 def _check_broken_links(
@@ -753,7 +1169,175 @@ def _check_broken_links(
         ['missing.md#part']
     """
     for target in find_broken_links(body, path, bundle_root):
-        report.add_warning("W2", f"Broken cross-link '{target}' in '{path}'", path)
+        report.add_warning(
+            "W2",
+            f"Broken cross-link '{target}' in '{path}': no such file in the bundle. "
+            "Fix: point the link at an existing file of the bundle, or remove the link.",
+            path,
+        )
+
+
+def _validate_document(
+    path: Path,
+    text: str,
+    report: Report,
+    *,
+    root: Path,
+    schemas: dict[str, dict] | None,
+    check_links: bool,
+    project_root: Path | None,
+    link_context: _FileLinkContext | None,
+    version: str | None,
+    bundle_root: Path | None,
+    body_links: bool,
+) -> None:
+    """Apply the one shared rule set of ``validate`` and ``validate-md`` to a document.
+
+    Both entry points read the file and call this function, so a rule is written
+    once. The rule set is the OKF 0.3 one; *version* only selects the three
+    differences that older bundles keep (path resolution of
+    ``sources[].resource``, no check of the other path fields, no W22 and no
+    unreadable-date W21).
+
+    Args:
+        path:
+            Markdown document.
+        text:
+            Its text.
+        report:
+            Report to append findings to.
+        root:
+            Directory that ``/`` paths start from: the bundle root, or the folder of
+            a standalone file.
+        schemas:
+            Optional schema database mapping type to schema.
+        check_links:
+            Enable opt-in ``x-okf-link`` target checking.
+        project_root:
+            Explicit project root for project-relative links.
+        link_context:
+            Shared cache of the file-link checker.
+        version:
+            Version declared by the bundle, ``None`` when none.
+        bundle_root:
+            Bundle root for ``x-okf-link`` checks, or ``None``.
+        body_links:
+            Report broken links of the body (W2); a bundle does, standalone files
+            do not.
+    """
+    fm_text, body = extract_frontmatter(text)
+
+    # W19 — no frontmatter: the file is not a concept
+    if fm_text is None:
+        report.add_warning("W19", _not_a_concept_message(path, "no YAML frontmatter"), path)
+        return
+
+    # E1 — parseable frontmatter
+    frontmatter = load_frontmatter(fm_text)
+    if frontmatter is None:
+        report.add_error("E1", f"File '{path}' has unparseable YAML frontmatter", path)
+        return
+
+    # W19 — no type: the file is not a concept
+    if not has_type(frontmatter):
+        report.add_warning(
+            "W19",
+            _not_a_concept_message(path, "frontmatter but no 'type' field"),
+            path,
+        )
+        return
+
+    type_str = str(frontmatter["type"]).strip()
+    schema_hint = _supersession_schema_hint(
+        type_str, schemas.get(type_str) if schemas is not None else None, root
+    )
+    # Schema validation (E4 / W6)
+    if schemas is not None:
+        if type_str in schemas:
+            schema_errors = validate_against_schema(frontmatter, schemas[type_str], type_str)
+            for err_msg in schema_errors:
+                if err_msg.startswith(("[superseded_by]", "[replaced_by]")) and schema_hint:
+                    err_msg = f"{err_msg} {schema_hint}"
+                report.add_error(
+                    "E4",
+                    f"Schema validation failed for '{path}': {err_msg}",
+                    path,
+                )
+            if check_links:
+                for diagnostic in check_file_links(
+                    frontmatter,
+                    schemas[type_str],
+                    path,
+                    bundle_root=bundle_root,
+                    project_root=project_root,
+                    _context=link_context,
+                ):
+                    add_finding = (
+                        report.add_error if diagnostic.severity == "error" else report.add_warning
+                    )
+                    add_finding(diagnostic.code, diagnostic.message, path)
+        else:
+            report.add_warning(
+                "W6",
+                f"No schema found for type '{type_str}' in '{path}'. "
+                f"Fix: add '{type_str}.schema.yaml' to the bundle's '_schema/' directory, "
+                f"or change 'type' in '{path.name}' to a type that has a schema.",
+                path,
+            )
+
+    # W7 — block-style (multi-line) lists in frontmatter
+    block_keys = _block_list_keys(fm_text)
+    if block_keys:
+        report.add_warning("W7", _block_list_message(path, fm_text, block_keys), path)
+
+    # W1 — missing recommended fields
+    for field_name in ("title", "description"):
+        if field_name not in frontmatter or not frontmatter[field_name]:
+            report.add_warning(
+                "W1",
+                f"Missing recommended field '{field_name}' in '{path}'. "
+                f"Fix: add '{field_name}: <text>' to the frontmatter.",
+                path,
+            )
+
+    # W3 — missing provenance timestamp (accepts either generated.at or legacy timestamp)
+    generated = frontmatter.get("generated")
+    has_generated_at = isinstance(generated, dict) and not _is_absent(generated.get("at"))
+    has_timestamp = not _is_absent(frontmatter.get("timestamp"))
+    if not has_generated_at and not has_timestamp:
+        report.add_warning(
+            "W3",
+            f"No provenance timestamp in '{path}'. "
+            "Add 'generated.at: <ISO-8601-datetime>' to the frontmatter.",
+            path,
+        )
+
+    # W2 — broken cross-links
+    if body_links:
+        _check_broken_links(body, path, report, root)
+
+    _validate_okf2_generated(path, frontmatter, report, version)
+    _validate_okf2_sources(path, frontmatter, body, root, report, version)
+    _validate_okf3_path_fields(path, frontmatter, root, report, version)
+    _validate_okf2_verified(path, frontmatter, report, version)
+    _validate_okf2_lifecycle(path, frontmatter, report)
+    _validate_supersession(
+        path,
+        frontmatter,
+        report,
+        root=root,
+        bundle_root=bundle_root,
+        schema_hint=schema_hint,
+    )
+
+
+def _not_a_concept_message(path: Path, missing: str) -> str:
+    """Return the W19 message of *path*, which has *missing* (a ``no ...`` phrase)."""
+    return (
+        f"File '{path}' is not a concept: it has {missing}. "
+        "It is left out of the bundle's relations (list, search, graph, backlinks, "
+        "indexes). Fix: add frontmatter with a 'type' field to make it a concept."
+    )
 
 
 # @implements_req SwRS-OKFSCHEMA-CORE-006
@@ -766,10 +1350,17 @@ def validate_concept(
     check_links: bool = False,
     project_root: Path | None = None,
     _link_context: _FileLinkContext | None = None,
+    _version: str | None | bool = False,
 ) -> None:
-    r"""Validate a single concept (non-reserved) ``.md`` file.
+    r"""Validate a single non-reserved ``.md`` file of a bundle.
 
-    Checks E1, E2, E4, E5, E7-E9, W1, W2, W3, W6-W13, W16.
+    .. versionchanged:: 0.20.0
+        A file with no frontmatter, or no ``type``, gives W19 alone: it is not a
+        concept. Nested lists, a sources entry with no ``resource``, and an
+        incomplete ``verified`` entry are no longer errors (W20, W21).
+
+    Checks E1, E4, E8, W1, W2, W3, W6-W13, W16, W19-W23. The rules are the ones
+    :func:`validate_markdown_files` applies.
 
     Args:
         path:
@@ -795,104 +1386,20 @@ def validate_concept(
         ...     report = Report()
         ...     validate_concept(path, report, Path(directory), schemas=None)
     """
-    text = path.read_text(encoding="utf-8")
-    fm_text, body = extract_frontmatter(text)
-
-    # E1 — parseable frontmatter
-    if fm_text is None:
-        report.add_error("E1", f"File '{path}' has no YAML frontmatter", path)
-        return
-
-    frontmatter = parse_yaml(fm_text)
-    if frontmatter is None:
-        report.add_error("E1", f"File '{path}' has unparseable YAML frontmatter", path)
-        return
-
-    # E2 — non-empty type field
-    type_val = frontmatter.get("type")
-    if not type_val or not str(type_val).strip():
-        report.add_error("E2", f"File '{path}' has frontmatter but no 'type' field", path)
-    else:
-        type_str = str(type_val).strip()
-        # Schema validation (E4 / W6)
-        if schemas is not None:
-            if type_str in schemas:
-                schema_errors = validate_against_schema(frontmatter, schemas[type_str], type_str)
-                for err_msg in schema_errors:
-                    report.add_error(
-                        "E4",
-                        f"Schema validation failed for '{path}': {err_msg}",
-                        path,
-                    )
-                if check_links:
-                    for diagnostic in check_file_links(
-                        frontmatter,
-                        schemas[type_str],
-                        path,
-                        bundle_root=bundle_root,
-                        project_root=project_root,
-                        _context=_link_context,
-                    ):
-                        add_finding = (
-                            report.add_error
-                            if diagnostic.severity == "error"
-                            else report.add_warning
-                        )
-                        add_finding(diagnostic.code, diagnostic.message, path)
-            else:
-                report.add_warning(
-                    "W6",
-                    f"No schema found for type '{type_str}' in '{path}'",
-                    path,
-                )
-
-    # E5 — unflatten lists in frontmatter
-    if _has_nested_lists(frontmatter):
-        report.add_error(
-            "E5",
-            f"File '{path}' has nested list structures in frontmatter",
-            path,
-        )
-
-    # W7 — block-style (multi-line) lists in frontmatter
-    if _has_block_lists(fm_text):
-        report.add_warning(
-            "W7",
-            f"File '{path}' has block-style lists in frontmatter. "
-            "Use inline notation (e.g. 'tags: [a, b]') to keep frontmatter compact. "
-            "Run 'okf-schema lint --path <bundle>' to auto-fix.",
-            path,
-        )
-
-    # W1 — missing recommended fields
-    for field_name in ("title", "description"):
-        if field_name not in frontmatter or not frontmatter[field_name]:
-            report.add_warning(
-                "W1",
-                f"Missing recommended field '{field_name}' in '{path}'",
-                path,
-            )
-
-    # W3 — missing provenance timestamp (accepts either generated.at or legacy timestamp)
-    generated = frontmatter.get("generated")
-    has_generated_at = isinstance(generated, dict) and bool(generated.get("at"))
-    has_timestamp = bool(frontmatter.get("timestamp"))
-    if not has_generated_at and not has_timestamp:
-        report.add_warning(
-            "W3",
-            f"No provenance timestamp in '{path}'. "
-            "Add 'generated.at: <ISO-8601-datetime>' to the frontmatter.",
-            path,
-        )
-
-    # W2 — broken cross-links
-    _check_broken_links(body, path, report, bundle_root)
-
-    # OKF 0.2: validate generated, sources, verified, and lifecycle fields
-    _validate_okf2_generated(path, frontmatter, report)
-    _validate_okf2_sources(path, frontmatter, body, bundle_root, report)
-    _validate_okf2_verified(path, frontmatter, report)
-    _validate_okf2_lifecycle(path, frontmatter, report)
+    version = bundle_version(bundle_root) if _version is False else cast("str | None", _version)
+    _validate_document(
+        path,
+        path.read_text(encoding="utf-8"),
+        report,
+        root=bundle_root,
+        schemas=schemas,
+        check_links=check_links,
+        project_root=project_root,
+        link_context=_link_context,
+        version=version,
+        bundle_root=bundle_root,
+        body_links=True,
+    )
 
 
 def validate_index(
@@ -1059,36 +1566,6 @@ def validate_log(
     _check_broken_links(body, path, report, bundle_root or path.parent)
 
 
-def _check_reserved_file_naming(
-    path: Path,
-    report: Report,
-    bundle_root: Path,
-) -> None:
-    """Check for E6: reserved file naming conflicts.
-
-    Flags when a reserved file (``index.md`` or ``log.md``) exists in
-    an unexpected location. ``log.md`` must only exist at bundle root.
-    ``index.md`` is allowed at any directory level.
-
-    Args:
-        path:
-            Path to the reserved file.
-        report:
-            Report to append findings to.
-        bundle_root:
-            Root directory of the OKF bundle.
-    """
-    filename = path.name
-    if filename == "log.md":
-        is_root = path.parent.resolve() == bundle_root.resolve()
-        if not is_root:
-            report.add_error(
-                "E6",
-                f"Reserved file '{path}' is not at bundle root (log.md must be at bundle root)",
-                path,
-            )
-
-
 # @implements_req SwRS-OKFSCHEMA-CORE-001
 def validate_bundle(
     bundle: Path,
@@ -1100,10 +1577,18 @@ def validate_bundle(
     """Run the full validation suite over *bundle*.
 
     Orchestrates all validators and emits W4 (missing index.md) for
-    directories that contain markdown files but no ``index.md``. Concept
+    directories that contain concepts but no ``index.md``. Concept
     documents may appear at the bundle root or in subdirectories, as allowed
-    by OKF 0.2. Non-markdown files are ignored by document validation and may
-    be kept in the bundle as attachments or other referenced resources.
+    by OKF 0.3. Non-markdown files are ignored by document validation and may
+    be kept in the bundle as attachments or other referenced resources. A
+    Markdown file with no frontmatter, or no ``type``, is not a concept: it
+    gets W19 alone. Files and directories whose name starts with ``.`` are
+    left out.
+
+    .. versionchanged:: 0.20.0
+        The declared ``okf_version`` selects the rules (W24 for an unknown
+        value), a file that is not a concept gives W19, and a bundle that holds a
+        link to the outside is refused.
 
     Args:
         bundle:
@@ -1118,6 +1603,11 @@ def validate_bundle(
 
     Returns:
         A :class:`Report` containing all errors and warnings.
+
+    Raises:
+        BundleBoundaryError:
+            When a file or directory below the root has a real path outside the
+            bundle. A :class:`FileNotFoundError`.
     """
     report = Report()
 
@@ -1125,7 +1615,11 @@ def validate_bundle(
         report.add_error("E0", f"Bundle path '{bundle}' is not a directory")
         return report
 
-    # Track directories that contain markdown files
+    ensure_self_contained(bundle)
+    version = bundle_version(bundle)
+    _report_unknown_version(report, bundle, version)
+
+    # Track directories that contain concepts
     dirs_with_md: set[Path] = set()
     link_context = _FileLinkContext()
 
@@ -1138,17 +1632,17 @@ def validate_bundle(
         report.add_error("E11", f"Schema '{type_name}': {problem}")
 
     for path in collect_markdown_files(bundle):
-        dirs_with_md.add(path.parent)
-
         filename = path.name
 
         if filename in RESERVED_FILES:
+            dirs_with_md.add(path.parent)
             if filename == "index.md":
                 validate_index(path, report, bundle)
             elif filename == "log.md":
                 validate_log(path, report, bundle)
-            _check_reserved_file_naming(path, report, bundle)
         else:
+            if is_concept_file(path):
+                dirs_with_md.add(path.parent)
             validate_concept(
                 path,
                 report,
@@ -1157,6 +1651,7 @@ def validate_bundle(
                 check_links=check_links,
                 project_root=project_root,
                 _link_context=link_context,
+                _version=version,
             )
 
     # W14 — OKFKB computed reverse derivations are missing, stale, or based
@@ -1195,7 +1690,9 @@ def validate_bundle(
         if not index_file.exists():
             report.add_warning(
                 "W4",
-                f"No 'index.md' in directory '{directory.relative_to(bundle)}'",
+                f"No 'index.md' in directory '{directory.relative_to(bundle)}'. "
+                "Fix: run 'okf-schema index --path <bundle>' to create it, "
+                "or add the file by hand.",
                 directory,
             )
 
@@ -1212,9 +1709,13 @@ def validate_markdown_files(
 ) -> Report:
     """Validate standalone markdown files (not part of an OKF bundle).
 
-    Validates each file using E1, E2, E4, E5, E7-E9 and W1, W3,
-    W6-W13 and W16 rules.
-    Bundle-specific constraints (W4, E6, W5) are not applied. File-link
+    .. versionchanged:: 0.20.0
+        Applies the same rule set as :func:`validate_bundle` to each file (a file
+        with no frontmatter, or no ``type``, gives W19). The version is read from
+        *bundle_root* when it is given; W24 is reported once for an unknown one.
+
+    Validates each file using E1, E4, E8 and W1, W3, W6-W13, W16, W19-W22 rules.
+    Bundle-specific constraints (W2, W4, W5) are not applied. File-link
     annotations are checked only when explicitly enabled and roots are supplied
     or can be derived from the document's containing Git repository.
 
@@ -1226,7 +1727,8 @@ def validate_markdown_files(
         check_links:
             Enable opt-in ``x-okf-link`` target checking.
         bundle_root:
-            Optional bundle root for bundle-relative and filename-stem links.
+            Optional bundle root for bundle-relative and filename-stem links, and
+            for the declared version.
         project_root:
             Explicit project root for project-relative links. If unavailable,
             the containing Git root of each document is used.
@@ -1236,109 +1738,27 @@ def validate_markdown_files(
     """
     report = Report()
     link_context = _FileLinkContext()
+    version = bundle_version(bundle_root)
+    _report_unknown_version(report, bundle_root, version)
 
     for path in sorted(file_paths):
         if not path.is_file():
             report.add_warning("W0", f"Path is not a file: {path}", path)
             continue
 
-        text = path.read_text(encoding="utf-8")
-        fm_text, body = extract_frontmatter(text)
-
-        # E1 — parseable frontmatter
-        if fm_text is None:
-            report.add_error("E1", f"File '{path}' has no YAML frontmatter", path)
-            continue
-
-        frontmatter = parse_yaml(fm_text)
-        if frontmatter is None:
-            report.add_error("E1", f"File '{path}' has unparseable YAML frontmatter", path)
-            continue
-
-        # E2 — non-empty type field
-        type_val = frontmatter.get("type")
-        if not type_val or not str(type_val).strip():
-            report.add_error("E2", f"File '{path}' has frontmatter but no 'type' field", path)
-        else:
-            type_str = str(type_val).strip()
-            # Schema validation (E4 / W6)
-            if schemas is not None:
-                if type_str in schemas:
-                    schema_errors = validate_against_schema(
-                        frontmatter, schemas[type_str], type_str
-                    )
-                    for err_msg in schema_errors:
-                        report.add_error(
-                            "E4",
-                            f"Schema validation failed for '{path}': {err_msg}",
-                            path,
-                        )
-                    if check_links:
-                        for diagnostic in check_file_links(
-                            frontmatter,
-                            schemas[type_str],
-                            path,
-                            bundle_root=bundle_root,
-                            project_root=project_root,
-                            _context=link_context,
-                        ):
-                            add_finding = (
-                                report.add_error
-                                if diagnostic.severity == "error"
-                                else report.add_warning
-                            )
-                            add_finding(diagnostic.code, diagnostic.message, path)
-                else:
-                    report.add_warning(
-                        "W6",
-                        f"No schema found for type '{type_str}' in '{path}'",
-                        path,
-                    )
-
-        # E5 — unflatten lists in frontmatter
-        if _has_nested_lists(frontmatter):
-            report.add_error(
-                "E5",
-                f"File '{path}' has nested list structures in frontmatter",
-                path,
-            )
-
-        # W7 — block-style (multi-line) lists in frontmatter
-        if _has_block_lists(fm_text):
-            report.add_warning(
-                "W7",
-                f"File '{path}' has block-style lists in frontmatter. "
-                "Use inline notation (e.g. 'tags: [a, b]') to keep frontmatter compact. "
-                "Run 'okf-schema lint --path <bundle>' to auto-fix.",
-                path,
-            )
-
-        # W1 — missing recommended fields
-        for field_name in ("title", "description"):
-            if field_name not in frontmatter or not frontmatter[field_name]:
-                report.add_warning(
-                    "W1",
-                    f"Missing recommended field '{field_name}' in '{path}'",
-                    path,
-                )
-
-        # W3 — missing provenance timestamp (accepts either generated.at or legacy timestamp)
-        generated = frontmatter.get("generated")
-        has_generated_at = isinstance(generated, dict) and bool(generated.get("at"))
-        has_timestamp = bool(frontmatter.get("timestamp"))
-        if not has_generated_at and not has_timestamp:
-            report.add_warning(
-                "W3",
-                f"No provenance timestamp in '{path}'. "
-                "Add 'generated.at: <ISO-8601-datetime>' to the frontmatter.",
-                path,
-            )
-
-        # OKF 0.2: validate generated, sources, verified, and lifecycle fields
-        _validate_okf2_generated(path, frontmatter, report)
-        # For standalone files (no bundle_root), use path.parent as root for resource checks
-        _validate_okf2_sources(path, frontmatter, body, path.parent, report)
-        _validate_okf2_verified(path, frontmatter, report)
-        _validate_okf2_lifecycle(path, frontmatter, report)
+        _validate_document(
+            path,
+            path.read_text(encoding="utf-8"),
+            report,
+            # Without a bundle root, ``/`` paths start from the folder of the file.
+            root=bundle_root if bundle_root is not None else path.parent,
+            schemas=schemas,
+            check_links=check_links,
+            project_root=project_root,
+            link_context=link_context,
+            version=version,
+            bundle_root=bundle_root,
+            body_links=False,
+        )
 
     return report

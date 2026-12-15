@@ -243,7 +243,7 @@ accepted_in_files:
 
 ## Report fields
 
-`format_version` is `2` in every mode. In the old modes the report keeps its
+`format_version` is `3` in every mode. In the old modes the report keeps its
 shape; the fields below exist in the new mode only. Generate it with
 `okfreq generate-report`.
 

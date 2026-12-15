@@ -1,7 +1,8 @@
 r"""Format YAML frontmatter in Open Knowledge Format (OKF) bundles.
 
-Formatting preserves comments and quoting through ``ruamel.yaml`` while
-flattening nested lists. Linting additionally uses compact flow-style lists
+Formatting preserves comments and quoting through ``ruamel.yaml`` and rewrites only
+the lines of the top-level keys it changes; every other line keeps its exact bytes.
+Nested lists are never flattened. Linting additionally uses compact flow-style lists
 and can synchronize ``links`` and ``backlinks`` from markdown bodies.
 
 Examples:
@@ -13,18 +14,27 @@ Examples:
 from __future__ import annotations
 
 import difflib
-import io
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
+from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
+from ruamel.yaml.error import YAMLError
 
 from okf_schema._internal.utils import (
     RESERVED_FILES,
     build_link_graph,
     collect_markdown_files,
+    ensure_self_contained,
+    is_concept_file,
 )
-from okf_schema._internal.yaml import extract_frontmatter, make_yaml
+from okf_schema._internal.yaml import (
+    extract_frontmatter,
+    make_yaml,
+    rewrite_frontmatter,
+    write_text_keeping_newlines,
+)
 from okf_schema.okfkb.derivations import (
     DERIVATION_COMMENT,
     build_derivation_graph,
@@ -42,6 +52,18 @@ class FormattedResult:
     path: Path
     changed: bool
     diff: str | None = None
+
+
+def _load_round_trip(y: YAML, fm_text: str) -> Any:
+    """Load *fm_text* in round-trip mode, ``None`` when it is not valid YAML.
+
+    A file whose frontmatter cannot be parsed is left untouched; ``validate`` and
+    ``lint`` report it as E1.
+    """
+    try:
+        return y.load(fm_text)
+    except YAMLError:
+        return None
 
 
 def _migrate_legacy_timestamp(data: dict) -> bool:
@@ -63,85 +85,43 @@ def _migrate_legacy_timestamp(data: dict) -> bool:
     return True
 
 
-def flatten_value(value: object) -> object:
-    """Recursively flatten nested lists; pass through scalars and dicts.
-
-    Args:
-        value:
-            Any Python value, including a scalar, dictionary, or list.
-
-    Returns:
-        The same value with all nested lists flattened into a single
-        one-dimensional list. Dicts inside lists are preserved.
-
-    Examples:
-        >>> from okf_schema.formatter import flatten_value
-        >>> flatten_value(["alpha", ["beta", ["gamma"]]])
-        ['alpha', 'beta', 'gamma']
-    """
-    if isinstance(value, list):
-        flat: list[object] = []
-        for item in value:
-            flattened = flatten_value(item)
-            if isinstance(flattened, list):
-                flat.extend(flattened)
-            else:
-                flat.append(flattened)
-        return flat
-    return value
-
-
 def format_frontmatter(text: str) -> str | None:
-    r"""Extract frontmatter, flatten nested lists, and re-serialize.
+    r"""Extract frontmatter and move a legacy ``timestamp`` into ``generated.at``.
 
-    Uses ``ruamel.yaml`` round-trip mode so that comments and quotes
-    are preserved wherever possible.
+    Uses ``ruamel.yaml`` round-trip mode and writes again only the lines of the
+    keys it changes; every other line keeps its exact bytes. Nested lists are not
+    flattened.
+
+    .. versionchanged:: 0.20.0
+        Nested lists are no longer flattened, and unchanged lines keep their bytes.
 
     Args:
         text:
             Full markdown file content.
 
     Returns:
-        The full text with flattened frontmatter, or ``None`` when no
-        frontmatter block is present.
+        The full text, or ``None`` when no frontmatter block is present.
 
     Examples:
         >>> from okf_schema.formatter import format_frontmatter
-        >>> text = "---\ntags:\n  - alpha\n  - [beta, gamma]\n---\nBody\n"
-        >>> formatted = format_frontmatter(text)
-        >>> formatted.splitlines()[1:5]
-        ['tags:', '- alpha', '- beta', '- gamma']
+        >>> text = "---\ntags: [[a, b], c]\ntimestamp: 2026-01-01\n---\nBody\n"
+        >>> format_frontmatter(text).splitlines()[1:4]
+        ['tags: [[a, b], c]', 'generated:', '  at: 2026-01-01']
     """
-    fm_text, body = extract_frontmatter(text)
+    fm_text, _ = extract_frontmatter(text)
     if fm_text is None:
         return None
 
     y = make_yaml()
-    data = y.load(fm_text)
+    data = _load_round_trip(y, fm_text)
     if data is None or not isinstance(data, dict):
         return text
-
-    changed = False
+    before = y.load(fm_text)
 
     # Migrate deprecated OKF 0.1 provenance without inventing an actor. Keep
     # the value and key position stable so the rewrite remains mechanical.
-    changed = _migrate_legacy_timestamp(data)
-
-    for key in list(data.keys()):
-        value = data[key]
-        if isinstance(value, list):
-            flat = flatten_value(value)
-            if flat != value:
-                data[key] = flat
-                changed = True
-
-    if not changed:
-        return text
-
-    buf = io.StringIO()
-    y.dump(data, buf)
-    new_fm = buf.getvalue().rstrip("\n")
-    return f"---\n{new_fm}\n---\n{body}"
+    _migrate_legacy_timestamp(data)
+    return rewrite_frontmatter(text, fm_text, before, data, y)
 
 
 def _fix_whitespace(text: str) -> str:
@@ -151,24 +131,29 @@ def _fix_whitespace(text: str) -> str:
 
 
 def lint_frontmatter(text: str) -> str | None:
-    r"""Extract frontmatter, flatten nested lists, and convert to inline.
+    r"""Make block lists inline, move a legacy ``timestamp`` and strip trailing spaces.
 
-    Uses ``ruamel.yaml`` round-trip mode so that comments and quotes
-    are preserved wherever possible.  This keeps frontmatter compact,
-    which is important for coding agents that load only the first *n*
-    lines of a file.
+    Uses ``ruamel.yaml`` round-trip mode and writes again only the lines of the
+    keys it changes, so quotes, spacing, comments and key order stay as written.
+    A list that is already inline is not touched, and nested lists are never
+    flattened: a block list that holds lists becomes inline with the same nesting.
+    This keeps frontmatter compact, which is important for coding agents that load
+    only the first *n* lines of a file.
 
-    OKF 0.2 list-of-mapping fields (``sources``, ``verified``, ``parameters``)
-    are exempted from inline-forcing so that their block style is preserved
-    for readability.
+    The list-of-mapping fields (``sources``, ``verified``, ``parameters``) are
+    exempted from inline-forcing so that their block style is preserved for
+    readability.
+
+    .. versionchanged:: 0.20.0
+        Nested lists are no longer flattened, and unchanged lines keep their bytes.
 
     Args:
         text:
             Full markdown file content.
 
     Returns:
-        The full text with flattened and inline lists, or ``None`` when
-        no frontmatter block is present.
+        The full text with inline lists, or ``None`` when no frontmatter block is
+        present.
 
     Examples:
         >>> from okf_schema.formatter import lint_frontmatter
@@ -177,59 +162,37 @@ def lint_frontmatter(text: str) -> str | None:
         >>> linted.splitlines()[1]
         'tags: [alpha, beta]'
     """
-    # OKF 0.2: these list-of-mapping fields must stay block-style for readability
+    # These list-of-mapping fields stay block-style for readability.
     _list_of_mapping_fields = frozenset({"sources", "verified", "parameters"})
 
-    fm_text, body = extract_frontmatter(text)
+    fm_text, _ = extract_frontmatter(text)
     if fm_text is None:
         return None
 
     y = make_yaml()
-    data = y.load(fm_text)
+    data = _load_round_trip(y, fm_text)
     if data is None or not isinstance(data, dict):
         return text
-
-    changed = False
+    before = y.load(fm_text)
 
     # Migrate deprecated OKF 0.1 provenance without inventing an actor. Keep
     # the value and key position stable so the rewrite remains mechanical.
-    changed = _migrate_legacy_timestamp(data)
+    _migrate_legacy_timestamp(data)
 
     for key in list(data.keys()):
         value = data[key]
         if key in _list_of_mapping_fields:
-            # Exempt from inline-forcing; still flatten genuinely nested scalar lists
-            if isinstance(value, list):
-                flat = flatten_value(value)
-                if (
-                    isinstance(flat, list)
-                    and flat != value
-                    and not any(isinstance(item, dict) for item in flat)
-                ):
-                    data[key] = flat
-                    changed = True
             continue
-        if isinstance(value, list):
-            flat = flatten_value(value)
-            if flat != value:
-                data[key] = flat
-                changed = True
         # Only set flow style on lists (CommentedSeq), not on block-mapped dicts
         if (
             isinstance(value, CommentedSeq)
             and hasattr(value, "fa")
             and hasattr(value.fa, "set_flow_style")
+            and value.fa.flow_style() is False
         ):
             value.fa.set_flow_style()
-            changed = True
 
-    if not changed:
-        return _fix_whitespace(text)
-
-    buf = io.StringIO()
-    y.dump(data, buf)
-    new_fm = buf.getvalue().rstrip("\n")
-    return _fix_whitespace(f"---\n{new_fm}\n---\n{body}")
+    return _fix_whitespace(rewrite_frontmatter(text, fm_text, before, data, y))
 
 
 def _update_frontmatter_links(
@@ -261,39 +224,26 @@ def _update_frontmatter_links(
         return None
 
     y = make_yaml()
-    data = y.load(fm_text)
+    data = _load_round_trip(y, fm_text)
     if data is None or not isinstance(data, dict):
         return text
-
-    changed = False
+    before = y.load(fm_text)
 
     # Update links (outgoing)
     existing_links = data.get("links")
     if existing_links != outgoing:
-        from ruamel.yaml.comments import CommentedSeq
-
         links_seq = CommentedSeq(outgoing)
         links_seq.fa.set_flow_style()
         data["links"] = links_seq
-        changed = True
 
     # Update backlinks (incoming)
     existing_backlinks = data.get("backlinks")
     if existing_backlinks != incoming:
-        from ruamel.yaml.comments import CommentedSeq
-
         backlinks_seq = CommentedSeq(incoming)
         backlinks_seq.fa.set_flow_style()
         data["backlinks"] = backlinks_seq
-        changed = True
 
-    if not changed:
-        return _fix_whitespace(text)
-
-    buf = io.StringIO()
-    y.dump(data, buf)
-    new_fm = buf.getvalue().rstrip("\n")
-    return _fix_whitespace(f"---\n{new_fm}\n---\n{body}")
+    return _fix_whitespace(rewrite_frontmatter(text, fm_text, before, data, y))
 
 
 # @implements_req SwRS-OKFSCHEMA-OKFKB-006
@@ -307,9 +257,10 @@ def _update_frontmatter_derivations(
         return None
 
     y = make_yaml()
-    data = y.load(fm_text)
+    data = _load_round_trip(y, fm_text)
     if data is None or not isinstance(data, CommentedMap):
         return text
+    before = y.load(fm_text)
 
     has_ownership_comment = f"# {DERIVATION_COMMENT}\nderives_to:" in fm_text
     derives_to = CommentedSeq(expected)
@@ -322,10 +273,8 @@ def _update_frontmatter_derivations(
     if not has_ownership_comment:
         data.yaml_set_comment_before_after_key("derives_to", before=DERIVATION_COMMENT)
 
-    buf = io.StringIO()
-    y.dump(data, buf)
-    new_fm = buf.getvalue().rstrip("\n")
-    return _fix_whitespace(f"---\n{new_fm}\n---\n{body}")
+    force = () if has_ownership_comment else ("derives_to",)
+    return _fix_whitespace(rewrite_frontmatter(text, fm_text, before, data, y, force=force))
 
 
 def format_file(
@@ -364,7 +313,7 @@ def format_file(
         return False
 
     if not check and not diff:
-        path.write_text(result, encoding="utf-8")
+        write_text_keeping_newlines(path, result)
 
     return True
 
@@ -396,8 +345,12 @@ def format_bundle(
         ...     format_bundle(Path(directory), check=True, diff=True)
         []
     """
+    ensure_self_contained(bundle)
     results: list[FormattedResult] = []
     for path in collect_markdown_files(bundle):
+        if path.name not in RESERVED_FILES and not is_concept_file(path):
+            results.append(FormattedResult(path=path, changed=False))  # not a concept
+            continue
         text = path.read_text(encoding="utf-8")
         original = text
         formatted = format_frontmatter(text)
@@ -418,7 +371,7 @@ def format_bundle(
             )
 
         if not check and not diff:
-            path.write_text(formatted, encoding="utf-8")
+            write_text_keeping_newlines(path, formatted)
 
         results.append(FormattedResult(path=path, changed=True, diff=diff_str))
 
@@ -468,6 +421,7 @@ def lint_bundle(
         ...     lint_bundle(Path(directory), check=True, diff=False, links=True)
         []
     """
+    ensure_self_contained(bundle)
     # Pre-compute managed graphs when links mode is enabled.
     outgoing_graph: dict[str, list[str]] = {}
     incoming_graph: dict[str, list[str]] = {}
@@ -484,6 +438,9 @@ def lint_bundle(
 
     results: list[FormattedResult] = []
     for path in collect_markdown_files(bundle):
+        if path.name not in RESERVED_FILES and not is_concept_file(path):
+            results.append(FormattedResult(path=path, changed=False))  # not a concept
+            continue
         text = path.read_text(encoding="utf-8")
         original = text
         linted = lint_frontmatter(text)
@@ -529,7 +486,7 @@ def lint_bundle(
             )
 
         if not check and not diff:
-            path.write_text(linted, encoding="utf-8")
+            write_text_keeping_newlines(path, linted)
 
         results.append(FormattedResult(path=path, changed=True, diff=diff_str))
 

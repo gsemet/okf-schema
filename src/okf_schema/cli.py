@@ -16,8 +16,9 @@ from typing import Any
 import click
 
 from okf_schema import __version__
+from okf_schema._internal.findings_output import echo_findings
 from okf_schema._internal.models import BundleStats
-from okf_schema._internal.utils import collect_markdown_files
+from okf_schema._internal.utils import BundleBoundaryError
 from okf_schema._internal.yaml import make_yaml
 from okf_schema.api import (
     _resolve_concept_file,
@@ -34,7 +35,6 @@ from okf_schema.okfkb.cli import kb
 from okf_schema.okfkb.patterns import INIT_PATTERNS, list_patterns
 from okf_schema.projection import ProjectionError
 from okf_schema.skill_cli import _register_install_skills
-from okf_schema.validator import log_heading_findings
 
 
 class _HelpCommand(click.Command):
@@ -160,7 +160,7 @@ def init(
     schema_dir.mkdir(parents=True)
 
     index_path = bundle_dir / "index.md"
-    index_path.write_text('---\nokf_version: "0.2"\n---\n\n', encoding="utf-8")
+    index_path.write_text('---\nokf_version: "0.3"\n---\n\n', encoding="utf-8")
 
     log_path = bundle_dir / "log.md"
     today = datetime.date.today().isoformat()
@@ -367,6 +367,9 @@ def validate(
             check_links=check_links,
             project_root=project_root,
         )
+    except BundleBoundaryError as exc:
+        click.echo(f"Error: {exc}", err=True)
+        ctx.exit(2)
     except (FileNotFoundError, NotADirectoryError) as exc:  # pragma: no cover
         click.echo(f"Error: {exc}", err=True)
         ctx.exit(1)
@@ -375,29 +378,7 @@ def validate(
         _echo(ctx, "Bundle is conformant (0 errors, 0 warnings).")
         ctx.exit(0)
 
-    # Group findings by file
-    by_file: dict[str, dict[str, list[str]]] = {}
-    for finding in report.errors:
-        path_str = str(finding.path) if finding.path else "<bundle>"
-        by_file.setdefault(path_str, {"errors": [], "warnings": []})
-        by_file[path_str]["errors"].append(f"[{finding.code}] {finding.message}")
-    for finding in report.warnings:
-        path_str = str(finding.path) if finding.path else "<bundle>"
-        by_file.setdefault(path_str, {"errors": [], "warnings": []})
-        by_file[path_str]["warnings"].append(f"[{finding.code}] {finding.message}")
-    for finding in report.infos:
-        path_str = str(finding.path) if finding.path else "<bundle>"
-        by_file.setdefault(path_str, {"errors": [], "warnings": []})
-        by_file[path_str].setdefault("infos", []).append(f"[{finding.code}] {finding.message}")
-
-    for path_str in sorted(by_file):
-        _echo(ctx, f"\n{path_str}")
-        for msg in by_file[path_str]["errors"]:
-            click.echo(f"  ERROR   {msg}", err=True)
-        for msg in by_file[path_str]["warnings"]:
-            click.echo(f"  WARNING {msg}", err=True)
-        for msg in by_file[path_str].get("infos", []):
-            click.echo(f"  INFO    {msg}", err=True)
+    echo_findings(report, header=lambda text: _echo(ctx, text), unnamed="<bundle>")
 
     error_count = len(report.errors)
     warning_count = len(report.warnings)
@@ -514,29 +495,7 @@ def validate_md(
         _echo(ctx, "All files validated successfully (0 errors, 0 warnings).")
         ctx.exit(0)
 
-    # Group findings by file
-    by_file: dict[str, dict[str, list[str]]] = {}
-    for finding in report.errors:
-        path_str = str(finding.path) if finding.path else "<unknown>"
-        by_file.setdefault(path_str, {"errors": [], "warnings": []})
-        by_file[path_str]["errors"].append(f"[{finding.code}] {finding.message}")
-    for finding in report.warnings:
-        path_str = str(finding.path) if finding.path else "<unknown>"
-        by_file.setdefault(path_str, {"errors": [], "warnings": []})
-        by_file[path_str]["warnings"].append(f"[{finding.code}] {finding.message}")
-    for finding in report.infos:
-        path_str = str(finding.path) if finding.path else "<unknown>"
-        by_file.setdefault(path_str, {"errors": [], "warnings": []})
-        by_file[path_str].setdefault("infos", []).append(f"[{finding.code}] {finding.message}")
-
-    for path_str in sorted(by_file):
-        _echo(ctx, f"\n{path_str}")
-        for msg in by_file[path_str]["errors"]:
-            click.echo(f"  ERROR   {msg}", err=True)
-        for msg in by_file[path_str]["warnings"]:
-            click.echo(f"  WARNING {msg}", err=True)
-        for msg in by_file[path_str].get("infos", []):
-            click.echo(f"  INFO    {msg}", err=True)
+    echo_findings(report, header=lambda text: _echo(ctx, text), unnamed="<unknown>")
 
     error_count = len(report.errors)
     warning_count = len(report.warnings)
@@ -593,12 +552,17 @@ def lint(
     links: bool,
     link_projection: bool,
 ) -> None:
-    """Lint frontmatter: flatten nested lists and convert block-style to inline.
+    """Lint frontmatter: convert block-style lists to inline.
 
-    Normalizes YAML frontmatter by flattening nested lists and converting
-    block-style (multi-line) lists to inline notation.  This keeps
-    frontmatter compact, which is important for coding agents that load
-    only the first *n* lines of a file.
+    Normalizes YAML frontmatter by converting block-style (multi-line) lists to
+    inline notation, moving a legacy ``timestamp`` to ``generated.at`` and removing
+    trailing spaces.  This keeps frontmatter compact, which is important for
+    coding agents that load only the first *n* lines of a file.  ``sources``,
+    ``verified`` and ``parameters`` stay in block form.
+
+    Only the lines of the keys it changes are written again: quotes, spacing,
+    comments, key order and every nested list keep their exact bytes. An inline list
+    is never touched, and nested lists are never flattened.
 
     With ``--links/--no-links`` (default: ``--links``), also updates ``links``
     (outgoing) and ``backlinks`` (incoming) frontmatter fields
@@ -612,8 +576,18 @@ def lint(
     Every ``log.md`` heading must be exactly ``## YYYY-MM-DD``, newest first, one
     per date: ``W5`` and ``W18`` are printed, and ``--check`` fails on them.
 
+    After its changes, ``lint`` prints every error and every warning it did not fix:
+    the same findings as ``okf-schema validate`` run without options on the bundle it
+    leaves. ``--check`` and ``--diff`` write nothing, so they print what ``validate``
+    reports on the files as they are. Exit codes do not change: ``--check`` fails on a
+    pending change and on ``W5`` or ``W18``, and a link leaving the bundle exits 2.
+
     .. versionchanged:: 0.17.0
         Add ``--link-projection`` and the ``log.md`` heading check.
+
+    .. versionchanged:: 0.20.0
+        Print every remaining finding, not only ``W5`` and ``W18``; nested lists are
+        no longer flattened, and unchanged lines keep their bytes.
 
     Args:
         ctx:
@@ -638,6 +612,9 @@ def lint(
         results = lint_bundle(
             bundle_path, check=check, diff=diff, links=links, projection=link_projection
         )
+    except BundleBoundaryError as exc:
+        click.echo(f"Error: {exc}", err=True)
+        ctx.exit(2)
     except (FileNotFoundError, NotADirectoryError) as exc:  # pragma: no cover
         click.echo(f"Error: {exc}", err=True)
         ctx.exit(1)
@@ -646,30 +623,29 @@ def lint(
         ctx.exit(1)
 
     changed = [r for r in results if r.changed]
-    log_findings = [
-        finding
-        for path in collect_markdown_files(Path(bundle_path))
-        if path.name == "log.md"
-        for finding in log_heading_findings(path)
-    ]
-    for finding in log_findings:
-        click.echo(f"WARNING [{finding.code}] {finding.message}", err=True)
+    try:
+        report = validate_bundle(bundle_path)
+    except BundleBoundaryError as exc:  # pragma: no cover - lint_bundle refused it first
+        click.echo(f"Error: {exc}", err=True)
+        ctx.exit(2)
+    # The headings of ``log.md`` are the one finding that fails ``--check``.
+    log_findings = [f for f in report.warnings if f.code in {"W5", "W18"}]
 
     if diff:
         for r in changed:
             if r.diff:
                 click.echo(r.diff)
+        echo_findings(report, header=lambda text: _echo(ctx, text))
         ctx.exit(0)
 
     if check:
         if changed:
             for r in changed:
                 _echo(ctx, f"Would lint: {r.path}")
-            ctx.exit(1)
-        if log_findings:
-            ctx.exit(1)
-        _echo(ctx, "All files are properly linted.")
-        ctx.exit(0)
+        elif not log_findings:
+            _echo(ctx, "All files are properly linted.")
+        echo_findings(report, header=lambda text: _echo(ctx, text))
+        ctx.exit(1 if changed or log_findings else 0)
 
     # In-place mode
     if changed:
@@ -678,6 +654,7 @@ def lint(
         _echo(ctx, f"Linted {len(changed)} file(s).")
     else:
         _echo(ctx, "All files are already linted.")
+    echo_findings(report, header=lambda text: _echo(ctx, text))
 
 
 # ---------------------------------------------------------------------------
@@ -706,12 +683,17 @@ def list_cmd(ctx: click.Context, bundle_path: str) -> None:
     # @implements_req SwRS-OKFSCHEMA-CORE-005
     try:
         concepts = list_bundle(bundle_path)
+    except BundleBoundaryError as exc:
+        click.echo(f"Error: {exc}", err=True)
+        ctx.exit(2)
     except (FileNotFoundError, NotADirectoryError) as exc:  # pragma: no cover
         click.echo(f"Error: {exc}", err=True)
         ctx.exit(2)
 
     for concept in concepts:
-        stale_marker = " [STALE]" if concept.stale else ""
+        stale_marker = (
+            " [STALE]" if concept.stale else (" [STALE?]" if concept.stale_malformed else "")
+        )
         click.echo(f"{concept.path}  {concept.type}  {concept.title}{stale_marker}")
 
 
@@ -806,7 +788,9 @@ def trust(
 
     Prints ``trust: <tier>`` (``unverified``, ``machine-confirmed``
     or ``human-reviewed``, derived from the ``verified`` field)
-    and, when ``stale_after`` has been reached, ``stale: true``.
+    and, when ``stale_after`` has been reached, ``stale: true``. A
+    ``stale_after`` that cannot be read prints ``stale: malformed``: the concept
+    is not considered fresh.
     The concept is resolved as ``show`` resolves it.
     A file that is not valid UTF-8 is refused with exit 2.
     Nothing is written.
@@ -837,6 +821,8 @@ def trust(
     click.echo(f"trust: {detail.trust_tier}")
     if detail.stale:
         click.echo("stale: true")
+    elif detail.stale_malformed:
+        click.echo("stale: malformed")
 
 
 # ---------------------------------------------------------------------------
@@ -865,6 +851,9 @@ def index(ctx: click.Context, bundle_path: str) -> None:
     # @implements_req SwRS-OKFSCHEMA-CORE-004
     try:
         updates = index_bundle(bundle_path)
+    except BundleBoundaryError as exc:
+        click.echo(f"Error: {exc}", err=True)
+        ctx.exit(2)
     except (FileNotFoundError, NotADirectoryError) as exc:  # pragma: no cover
         click.echo(f"Error: {exc}", err=True)
         ctx.exit(2)
@@ -921,6 +910,9 @@ def stats(ctx: click.Context, bundle_path: str) -> None:
     """
     try:
         s = stats_bundle(bundle_path)
+    except BundleBoundaryError as exc:
+        click.echo(f"Error: {exc}", err=True)
+        ctx.exit(2)
     except (FileNotFoundError, NotADirectoryError) as exc:  # pragma: no cover
         click.echo(f"Error: {exc}", err=True)
         ctx.exit(2)
@@ -1009,6 +1001,9 @@ def backlinks(
     target_list = [t if t.endswith(".md") else f"{t}.md" for t in targets]
     try:
         results = backlinks_bundle(bundle_path, target_list)
+    except BundleBoundaryError as exc:
+        click.echo(f"Error: {exc}", err=True)
+        ctx.exit(2)
     except (FileNotFoundError, NotADirectoryError) as exc:  # pragma: no cover
         click.echo(f"Error: {exc}", err=True)
         ctx.exit(2)

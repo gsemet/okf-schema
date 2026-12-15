@@ -223,13 +223,14 @@ def test_validate_okf2_generated_no_generated_no_timestamp_no_finding(tmp_path: 
 
 
 # @tests_req SwRS-OKFSCHEMA-CORE-006#S4
-def test_validate_okf2_generated_e7_generated_missing_at(tmp_path: Path) -> None:
-    """E7: generated block present but missing `at`."""
+def test_validate_okf2_generated_missing_at_is_not_reported_here(tmp_path: Path) -> None:
+    """A generated block without `at` is not an error: W3 reports the missing instant."""
     path = tmp_path / "f.md"
     path.touch()
     report = Report()
     _validate_okf2_generated(path, {"generated": {"by": "bot:ci"}}, report)
-    assert any(f.code == "E7" for f in report.errors)
+    assert report.errors == []
+    assert report.warnings == []
 
 
 def test_validate_okf2_generated_w8_timestamp_present_no_generated(tmp_path: Path) -> None:
@@ -253,13 +254,14 @@ def test_validate_okf2_generated_valid_generated_no_finding(tmp_path: Path) -> N
     assert report.warnings == []
 
 
-def test_validate_okf2_generated_generated_non_dict_no_e7(tmp_path: Path) -> None:
-    """Non-dict `generated` value does not emit E7 (E4 handles schema errors)."""
+def test_validate_okf2_generated_generated_non_dict_no_finding(tmp_path: Path) -> None:
+    """Non-dict `generated` value emits nothing here (E4 handles schema errors)."""
     path = tmp_path / "f.md"
     path.touch()
     report = Report()
     _validate_okf2_generated(path, {"generated": "invalid"}, report)
-    assert not any(f.code == "E7" for f in report.errors)
+    assert report.errors == []
+    assert report.warnings == []
 
 
 # ---------------------------------------------------------------------------
@@ -277,13 +279,14 @@ def test_validate_okf2_sources_no_sources_no_findings(tmp_path: Path) -> None:
 
 
 # @tests_req SwRS-OKFSCHEMA-CORE-006#S4
-def test_validate_okf2_sources_e8_entry_missing_resource(tmp_path: Path) -> None:
-    """E8: sources entry missing `resource`."""
+def test_validate_okf2_sources_entry_missing_resource_is_w20(tmp_path: Path) -> None:
+    """W20: a sources entry without `resource` is a warning, not an error."""
     path = tmp_path / "f.md"
     path.touch()
     report = Report()
     _validate_okf2_sources(path, {"sources": [{"id": "ref-1", "title": "X"}]}, "", tmp_path, report)
-    assert any(f.code == "E8" for f in report.errors)
+    assert report.errors == []
+    assert [f.code for f in report.warnings] == ["W20"]
 
 
 def test_validate_okf2_sources_valid_sources_no_e8(tmp_path: Path) -> None:
@@ -415,22 +418,24 @@ def test_validate_okf2_verified_no_verified_no_findings(tmp_path: Path) -> None:
 
 
 # @tests_req SwRS-OKFSCHEMA-CORE-006#S4
-def test_validate_okf2_verified_e9_missing_by(tmp_path: Path) -> None:
-    """E9: verified entry missing `by`."""
+def test_validate_okf2_verified_missing_by_is_w21(tmp_path: Path) -> None:
+    """W21: a verified entry without `by` is a warning, not an error."""
     path = tmp_path / "f.md"
     path.touch()
     report = Report()
     _validate_okf2_verified(path, {"verified": [{"at": "2026-01-01"}]}, report)
-    assert any(f.code == "E9" for f in report.errors)
+    assert report.errors == []
+    assert [f.code for f in report.warnings] == ["W21"]
 
 
-def test_validate_okf2_verified_e9_missing_at(tmp_path: Path) -> None:
-    """E9: verified entry missing `at`."""
+def test_validate_okf2_verified_missing_at_is_w21(tmp_path: Path) -> None:
+    """W21: a verified entry without `at` is a warning, not an error."""
     path = tmp_path / "f.md"
     path.touch()
     report = Report()
     _validate_okf2_verified(path, {"verified": [{"by": "human:alice"}]}, report)
-    assert any(f.code == "E9" for f in report.errors)
+    assert report.errors == []
+    assert [f.code for f in report.warnings] == ["W21"]
 
 
 # @tests_req SwRS-OKFSCHEMA-CORE-006#S5
@@ -636,15 +641,16 @@ def test_validate_concept_okf2_neither_generated_nor_timestamp_emits_w3(tmp_path
     assert any(f.code == "W3" for f in report.warnings)
 
 
-def test_validate_concept_okf2_e7_generated_missing_at(tmp_path: Path) -> None:
-    """E7: generated block without at field."""
+def test_validate_concept_okf2_generated_missing_at_gives_w3_alone(tmp_path: Path) -> None:
+    """A generated block without `at` is W3 only: no error, no W22."""
     path = tmp_path / "concept.md"
     path.write_text(
         "---\ntype: concept\ntitle: T\ndescription: D\ngenerated:\n  by: bot:test\n---\n"
     )
     report = Report()
     validate_concept(path, report, tmp_path, None)
-    assert any(f.code == "E7" for f in report.errors)
+    assert report.errors == []
+    assert [f.code for f in report.warnings if f.code in {"W3", "W22"}] == ["W3"]
 
 
 def test_validate_concept_okf2_stale_concept_emits_w11(tmp_path: Path) -> None:
@@ -692,7 +698,7 @@ def test_validate_markdown_files_okf2_w8_via_validate_md(tmp_path: Path) -> None
 def test_validate_markdown_files_okf2_verified_fields_validated_via_validate_md(
     tmp_path: Path,
 ) -> None:
-    """E9 emitted by validate_markdown_files for invalid verified block."""
+    """W21 emitted by validate_markdown_files for a verified entry with no `by` and no `at`."""
     path = tmp_path / "f.md"
     path.write_text(
         "---\ntype: concept\ntitle: T\ndescription: D\n"
@@ -700,4 +706,5 @@ def test_validate_markdown_files_okf2_verified_fields_validated_via_validate_md(
         "verified:\n  - method: peer-review\n---\n"
     )
     report = validate_markdown_files([path])
-    assert any(f.code == "E9" for f in report.errors)
+    assert report.errors == []
+    assert any(f.code == "W21" for f in report.warnings)

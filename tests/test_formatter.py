@@ -6,56 +6,12 @@ from pathlib import Path
 
 from okf_schema.formatter import (
     FormattedResult,
-    flatten_value,
     format_bundle,
     format_file,
     format_frontmatter,
     lint_bundle,
     lint_frontmatter,
 )
-
-# ---------------------------------------------------------------------------
-# flatten_value
-# ---------------------------------------------------------------------------
-
-
-def test_flatten_value_flat_scalar() -> None:
-    """Scalars pass through unchanged."""
-    assert flatten_value("hello") == "hello"
-    assert flatten_value(42) == 42
-    assert flatten_value(True) is True
-
-
-def test_flatten_value_flat_list() -> None:
-    """Already-flat lists are unchanged."""
-    assert flatten_value(["a", "b", "c"]) == ["a", "b", "c"]
-
-
-def test_flatten_value_nested_list() -> None:
-    """Nested lists are flattened."""
-    assert flatten_value([["a", "b"], "c"]) == ["a", "b", "c"]
-
-
-def test_flatten_value_deeply_nested_list() -> None:
-    """Deeply nested lists are fully flattened."""
-    assert flatten_value([[["a"]], "b"]) == ["a", "b"]
-
-
-def test_flatten_value_dict_passthrough() -> None:
-    """Dicts pass through unchanged."""
-    assert flatten_value({"key": "value"}) == {"key": "value"}
-
-
-def test_flatten_value_list_with_dicts() -> None:
-    """Dicts inside lists are preserved, lists inside lists flattened."""
-    assert flatten_value([[{"a": 1}], "b"]) == [{"a": 1}, "b"]
-
-
-def test_flatten_value_mixed_nesting() -> None:
-    """Complex mixed nesting is flattened correctly."""
-    value = [["a", ["b", "c"]], [["d"]], "e"]
-    assert flatten_value(value) == ["a", "b", "c", "d", "e"]
-
 
 # ---------------------------------------------------------------------------
 # format_frontmatter
@@ -68,16 +24,11 @@ def test_format_frontmatter_no_frontmatter() -> None:
     assert format_frontmatter(text) is None
 
 
-# @tests_req SwRS-OKFSCHEMA-CORE-003#S1
-def test_format_frontmatter_flatten_nested_tags() -> None:
-    """Flattens nested list values in frontmatter."""
+# @tests_req SwRS-OKFSCHEMA-CORE-003#S4
+def test_format_frontmatter_keeps_nested_lists() -> None:
+    """Nested lists are not flattened, under any key."""
     text = "---\ntags: [[a, b], c]\n---\n\n# Hello\n"
-    result = format_frontmatter(text)
-    assert result is not None
-    assert "tags:" in result
-    assert "- a" in result or "[a, b, c]" in result
-    # Ensure nested structure is gone
-    assert "[[" not in result
+    assert format_frontmatter(text) == text
 
 
 def test_format_frontmatter_preserves_non_list_values() -> None:
@@ -106,20 +57,10 @@ def test_format_frontmatter_idempotent() -> None:
     assert result2 == result1
 
 
-def test_format_frontmatter_deeply_nested() -> None:
-    """Handles deeply nested lists."""
-    text = "---\ntags: [[[a]], b]\n---\n\n# Hello\n"
-    result = format_frontmatter(text)
-    assert result is not None
-    assert "[[[" not in result
-
-
-def test_format_frontmatter_multiple_list_fields() -> None:
-    """Flattens all list fields in frontmatter."""
-    text = "---\ntags: [[a], b]\ncategories: [[x], y]\n---\n\n# Hello\n"
-    result = format_frontmatter(text)
-    assert result is not None
-    assert "[[" not in result
+def test_format_frontmatter_keeps_deeply_nested_lists() -> None:
+    """Deeply nested lists and several list fields keep their bytes."""
+    text = "---\ntags: [[[a]], b]\ncategories: [[x], y]\n---\n\n# Hello\n"
+    assert format_frontmatter(text) == text
 
 
 # ---------------------------------------------------------------------------
@@ -130,11 +71,11 @@ def test_format_frontmatter_multiple_list_fields() -> None:
 def test_format_file_in_place_modifies_file(tmp_path: Path) -> None:
     """In-place mode writes corrected content to file."""
     path = tmp_path / "concept.md"
-    path.write_text("---\ntags: [[a, b], c]\n---\n\n# Hello\n")
+    path.write_text("---\ntimestamp: 2026-01-01T00:00:00Z\n---\n\n# Hello\n")
     changed = format_file(path)
     assert changed is True
     content = path.read_text()
-    assert "[[" not in content
+    assert "generated:" in content and "timestamp:" not in content
 
 
 def test_format_file_in_place_no_change(tmp_path: Path) -> None:
@@ -149,7 +90,7 @@ def test_format_file_in_place_no_change(tmp_path: Path) -> None:
 def test_format_file_check_mode_detects_changes(tmp_path: Path) -> None:
     """Check mode returns True when changes needed, no file modification."""
     path = tmp_path / "concept.md"
-    original = "---\ntags: [[a, b], c]\n---\n\n# Hello\n"
+    original = "---\ntimestamp: 2026-01-01T00:00:00Z\n---\n\n# Hello\n"
     path.write_text(original)
     changed = format_file(path, check=True)
     assert changed is True
@@ -169,12 +110,12 @@ def test_format_file_check_mode_no_changes(tmp_path: Path) -> None:
 def test_format_file_diff_mode_returns_diff(tmp_path: Path) -> None:
     """Diff mode returns unified diff string."""
     path = tmp_path / "concept.md"
-    path.write_text("---\ntags: [[a, b], c]\n---\n\n# Hello\n")
+    path.write_text("---\ntimestamp: 2026-01-01T00:00:00Z\n---\n\n# Hello\n")
     changed = format_file(path, diff=True)
     assert changed is True
     # diff is stored in a side channel or returned — we'll check the file
     # wasn't modified
-    assert "[[" in path.read_text()
+    assert "timestamp:" in path.read_text()
 
 
 def test_format_file_skip_no_frontmatter(tmp_path: Path) -> None:
@@ -192,7 +133,7 @@ def test_format_file_preserves_body(tmp_path: Path) -> None:
     """Body content is preserved after formatting."""
     path = tmp_path / "concept.md"
     body = "\n# Title\n\nSome body text.\n\n- list item\n"
-    path.write_text(f"---\ntags: [[a, b], c]\n---\n{body}")
+    path.write_text(f"---\ntimestamp: 2026-01-01T00:00:00Z\n---\n{body}")
     format_file(path)
     content = path.read_text()
     assert "# Title" in content
@@ -209,8 +150,12 @@ def test_format_bundle_formats_all_concepts(tmp_path: Path) -> None:
     """Formats all concept files in a bundle."""
     bundle = tmp_path / "bundle"
     bundle.mkdir()
-    (bundle / "concept1.md").write_text("---\ntags: [[a, b], c]\n---\n\n# One\n")
-    (bundle / "concept2.md").write_text("---\ntags: [[x], y]\n---\n\n# Two\n")
+    (bundle / "concept1.md").write_text(
+        "---\ntype: concept\ntimestamp: 2026-01-01T00:00:00Z\n---\n\n# One\n"
+    )
+    (bundle / "concept2.md").write_text(
+        "---\ntype: concept\ntimestamp: 2026-01-01T00:00:00Z\n---\n\n# Two\n"
+    )
     results = format_bundle(bundle)
     assert len(results) == 2
     assert all(isinstance(r, FormattedResult) for r in results)
@@ -232,7 +177,7 @@ def test_format_bundle_check_mode_no_modification(tmp_path: Path) -> None:
     """Check mode does not modify any files."""
     bundle = tmp_path / "bundle"
     bundle.mkdir()
-    original = "---\ntags: [[a, b], c]\n---\n\n# One\n"
+    original = "---\ntype: concept\ntimestamp: 2026-01-01T00:00:00Z\n---\n\n# One\n"
     (bundle / "concept.md").write_text(original)
     results = format_bundle(bundle, check=True)
     assert len(results) == 1
@@ -244,7 +189,9 @@ def test_format_bundle_diff_mode_returns_diffs(tmp_path: Path) -> None:
     """Diff mode returns diff strings in results."""
     bundle = tmp_path / "bundle"
     bundle.mkdir()
-    (bundle / "concept.md").write_text("---\ntags: [[a, b], c]\n---\n\n# One\n")
+    (bundle / "concept.md").write_text(
+        "---\ntype: concept\ntimestamp: 2026-01-01T00:00:00Z\n---\n\n# One\n"
+    )
     results = format_bundle(bundle, diff=True)
     assert len(results) == 1
     assert results[0].changed is True
@@ -267,7 +214,9 @@ def test_format_bundle_nested_directories(tmp_path: Path) -> None:
     bundle.mkdir()
     sub = bundle / "sub"
     sub.mkdir()
-    (sub / "nested.md").write_text("---\ntags: [[a], b]\n---\n\n# Nested\n")
+    (sub / "nested.md").write_text(
+        "---\ntype: concept\ntimestamp: 2026-01-01T00:00:00Z\n---\n\n# Nested\n"
+    )
     results = format_bundle(bundle)
     assert len(results) == 1
     assert results[0].changed is True
@@ -619,3 +568,95 @@ def test_lint_frontmatter_removes_redundant_legacy_timestamp() -> None:
     assert result is not None
     assert "timestamp:" not in result
     assert "at: '2026-02-01T00:00:00Z'" in result
+
+
+# ---------------------------------------------------------------------------
+# Unchanged values are not rewritten (OKF 0.3 section 4)
+# ---------------------------------------------------------------------------
+
+_QUIRKY_FRONTMATTER = (
+    "type:   concept\n"
+    "title:    'Quoted   title'\n"
+    "# a comment that stays\n"
+    "description: >-\n"
+    "  A long text that\n"
+    "  is folded here.\n"
+    "count: 0x1F\n"
+    "when: 2026-01-01\n"
+    "ratio: 1.50\n"
+    'quote: "double"\n'
+)
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-003#S3
+def test_lint_rewrites_only_the_changed_key() -> None:
+    """Quotes, spacing, line breaks, number forms, comments and order keep their bytes."""
+    text = f"---\n{_QUIRKY_FRONTMATTER}tags:\n  - a\n  - b\nlast:   kept\n---\n\nBody.\n"
+    result = lint_frontmatter(text)
+    assert result == f"---\n{_QUIRKY_FRONTMATTER}tags: [a, b]\nlast:   kept\n---\n\nBody.\n"
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-003#S4
+def test_lint_makes_nested_block_lists_inline_with_the_same_nesting() -> None:
+    """A block list that holds lists becomes inline; nothing is flattened."""
+    text = "---\ntype: concept\ntags:\n  - [a, b]\n  - c\n---\n\nBody.\n"
+    result = lint_frontmatter(text)
+    assert result == "---\ntype: concept\ntags: [[a, b], c]\n---\n\nBody.\n"
+    assert lint_frontmatter(result) == result
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-003#S4
+def test_lint_keeps_an_inline_nested_list_and_is_stable() -> None:
+    """An inline ``[[a, b], c]`` keeps its bytes under any key, and a second run is quiet."""
+    text = "---\ntype: concept\ntags: [[a, b], c]\nitems: [[1, 2], [3, [4, 5]]]\n---\n\nBody.\n"
+    assert lint_frontmatter(text) == text
+    assert format_frontmatter(text) == text
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-003#S4
+def test_lint_leaves_list_of_mapping_fields_in_block_form() -> None:
+    """``sources`` keeps its block form, and the other keys keep their bytes."""
+    text = (
+        "---\ntype:  concept\nsources:\n  - id: a\n    resource: 'x.md'\n"
+        "tags:\n  - t\n---\n\nBody.\n"
+    )
+    result = lint_frontmatter(text)
+    assert result == (
+        "---\ntype:  concept\nsources:\n  - id: a\n    resource: 'x.md'\ntags: [t]\n---\n\nBody.\n"
+    )
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-003#S3
+def test_format_moves_timestamp_and_keeps_every_other_line() -> None:
+    """Only ``timestamp`` is written again; the other lines keep their bytes."""
+    text = f"---\n{_QUIRKY_FRONTMATTER}timestamp: 2026-01-01T00:00:00Z\nlast:   kept\n---\n\nB\n"
+    result = format_frontmatter(text)
+    assert result is not None
+    assert result.startswith(f"---\n{_QUIRKY_FRONTMATTER}generated:\n  at: ")
+    assert result.endswith("last:   kept\n---\n\nB\n")
+    assert format_frontmatter(result) == result
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-003#S3
+def test_lint_strips_trailing_spaces_and_keeps_the_rest() -> None:
+    """Trailing spaces are removed; nothing else moves."""
+    text = "---\ntype: concept   \ntitle:   'T'\n---\n\nBody.  \n"
+    assert lint_frontmatter(text) == "---\ntype: concept\ntitle:   'T'\n---\n\nBody.\n"
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-003#S3
+def test_writers_never_turn_line_feeds_into_crlf_and_keep_crlf_files(tmp_path: Path) -> None:
+    """On every system a changed file keeps its line breaks: LF stays LF, CRLF stays CRLF."""
+    from okf_schema.api import lint_bundle
+
+    root = tmp_path / "bundle"
+    root.mkdir()
+    unix = root / "unix.md"
+    dos = root / "dos.md"
+    unix.write_bytes(b"---\ntype: concept\ntags:\n  - a\n  - b\n---\n\n# U\n")
+    dos.write_bytes(b"---\r\ntype: concept\r\ntags:\r\n  - a\r\n  - b\r\n---\r\n\r\n# D\r\n")
+    assert all(result.changed for result in lint_bundle(root, links=False) if result.path.name)
+    assert unix.read_bytes() == b"---\ntype: concept\ntags: [a, b]\n---\n\n# U\n"
+    assert dos.read_bytes() == b"---\r\ntype: concept\r\ntags: [a, b]\r\n---\r\n\r\n# D\r\n"
+    format_file(unix, check=False)
+    assert b"\r" not in unix.read_bytes()

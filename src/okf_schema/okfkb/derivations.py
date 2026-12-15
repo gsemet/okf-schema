@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from okf_schema._internal.utils import RESERVED_FILES, collect_markdown_files
+from okf_schema._internal.utils import RESERVED_FILES, collect_markdown_files, is_concept_file
 from okf_schema._internal.yaml import extract_frontmatter, make_yaml, parse_yaml
 
 DERIVATION_COMMENT = "knowledge graph fields generated automatically — do not edit manually"
@@ -71,6 +71,8 @@ def _content_documents(bundle: Path) -> dict[str, Path]:
     for path in collect_markdown_files(bundle):
         if path.name in RESERVED_FILES or "_schema" in path.relative_to(bundle).parts:
             continue
+        if not is_concept_file(path):
+            continue  # a file that is not a concept is in no relation
         documents[document_id(path, bundle)] = path
     return documents
 

@@ -58,7 +58,7 @@ def test_empty_bundle_no_markdown_files_at_all(tmp_path: Path) -> None:
 
 
 def test_concept_edge_cases_concept_with_empty_type(tmp_path: Path) -> None:
-    """Concept with type: '' triggers E2."""
+    """A file with type: '' is not a concept: W19, and no error."""
     bundle = tmp_path / "bundle"
     bundle.mkdir()
     (bundle / "empty-type.md").write_text(
@@ -67,17 +67,19 @@ def test_concept_edge_cases_concept_with_empty_type(tmp_path: Path) -> None:
     )
 
     report = validate_bundle(bundle)
-    assert any(f.code == "E2" for f in report.errors)
+    assert report.errors == []
+    assert any(f.code == "W19" for f in report.warnings)
 
 
 def test_concept_edge_cases_concept_with_no_frontmatter_at_all(tmp_path: Path) -> None:
-    """Concept with no frontmatter triggers E1."""
+    """A file with no frontmatter is not a concept: W19, and no error."""
     bundle = tmp_path / "bundle"
     bundle.mkdir()
     (bundle / "no-fm.md").write_text("# Heading\n\nBody.\n", encoding="utf-8")
 
     report = validate_bundle(bundle)
-    assert any(f.code == "E1" for f in report.errors)
+    assert report.errors == []
+    assert any(f.code == "W19" for f in report.warnings)
 
 
 def test_concept_edge_cases_concept_with_very_long_title(tmp_path: Path) -> None:
@@ -317,7 +319,7 @@ def test_formatter_edge_cases_format_idempotency(tmp_path: Path) -> None:
     bundle = tmp_path / "bundle"
     bundle.mkdir()
     (bundle / "concept.md").write_text(
-        "---\ntype: concept\ntitle: Test\ntags: [[a, b], c]\n---\n\nBody.\n",
+        "---\ntype: concept\ntitle: Test\ntimestamp: 2026-01-01T00:00:00Z\n---\n\nBody.\n",
         encoding="utf-8",
     )
 
@@ -329,7 +331,7 @@ def test_formatter_edge_cases_format_idempotency(tmp_path: Path) -> None:
 
 
 def test_formatter_edge_cases_format_deeply_nested_lists(tmp_path: Path) -> None:
-    """Deeply nested lists are fully flattened."""
+    """Deeply nested lists keep their structure and bytes."""
     bundle = tmp_path / "bundle"
     bundle.mkdir()
     (bundle / "deep.md").write_text(
@@ -337,10 +339,9 @@ def test_formatter_edge_cases_format_deeply_nested_lists(tmp_path: Path) -> None
         encoding="utf-8",
     )
 
+    before = (bundle / "deep.md").read_text(encoding="utf-8")
     format_bundle(bundle)
-    text = (bundle / "deep.md").read_text(encoding="utf-8")
-    # After flattening, tags should be a flat list
-    assert "tags:" in text
+    assert (bundle / "deep.md").read_text(encoding="utf-8") == before
 
 
 def test_formatter_edge_cases_format_preserves_comments(tmp_path: Path) -> None:

@@ -72,6 +72,10 @@ When a requirement bundle is validated, okfreq SHALL check schemas, identities, 
 - WHEN validation, indexing, coverage generation or reporting is requested
 - THEN the operation fails with the document path instead of silently omitting
   the requirement from counts or generating a misleading report
+- AND a Markdown file under `tiers/` with no frontmatter stays such an error, even though
+  `okf-schema validate` only warns about it (`W19`): a requirements bundle has no
+  annexes, and the message says to move the file outside `tiers/` or give it
+  frontmatter
 
 ### Scenario S3: Keep prose guidance advisory
 

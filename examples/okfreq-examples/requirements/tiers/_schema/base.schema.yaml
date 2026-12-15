@@ -52,7 +52,8 @@ properties:
         agreement. Allowed only where approval_lock is true for the requirement's tier
         and scope.
       - deprecated: no longer in force and not replaced; kept for history.
-      - superseded: replaced by the requirements listed in superseded_by; kept for history.
+      - superseded: replaced by the requirement at superseded_by (the main replacement),
+        and by those in replaced_by when there are several; kept for history.
       OKF consumers read the generated status mapped by x-okf-status-projection.
     x-okf-status-projection:
       draft: draft
@@ -151,6 +152,20 @@ properties:
         link-projection: Depends on
     description: Other requirement IDs this one depends on.
   superseded_by:
+    type: string
+    x-okf-link:
+      resolution: path-field
+      syntax: plain
+      tooltip_shows_fields:
+      - description
+      preview_shows_fields:
+      - description
+      link-projection: Superseded by
+    description: Path of the requirement that replaces this one, the main
+      replacement, written from tiers/ as in
+      /swrs/core/SwRS-EXAMPLE-CORE-002.md; required when the lifecycle is
+      superseded and forbidden otherwise.
+  replaced_by:
     type: array
     items:
       type: string
@@ -162,9 +177,9 @@ properties:
         - description
         preview_shows_fields:
         - description
-        link-projection: Superseded by
-    description: Requirement IDs that replace this one; required when the
-      lifecycle is superseded and forbidden otherwise.
+        link-projection: Replaced by
+    description: IDs of the other requirements that replace this one, besides
+      the main one at superseded_by; allowed only beside superseded_by.
   supersedes:
     type: array
     items:

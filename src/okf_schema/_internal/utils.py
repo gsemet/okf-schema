@@ -7,13 +7,14 @@ link-graph construction for the package's validation and reporting layers.
 from __future__ import annotations
 
 import contextlib
+import os
 import re
 from collections.abc import Iterable
 from pathlib import Path
 from urllib.parse import unquote
 
 from okf_schema._internal.models import ConceptInfo
-from okf_schema._internal.yaml import extract_frontmatter, parse_yaml
+from okf_schema._internal.yaml import extract_frontmatter, load_frontmatter, parse_yaml
 from okf_schema.projection import strip_links_section
 
 RESERVED_FILES = {"index.md", "log.md"}
@@ -21,19 +22,286 @@ ISO8601_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 MARKDOWN_LINK_RE = re.compile(r"!?\[([^\]]*)\]\(([^)]+)\)")
 
 
+BOUNDARY_REFUSAL = "Concept path is outside the bundle"
+"""Start of the message of :class:`BundleBoundaryError`, before ``: PATH``."""
+
+
+class BundleBoundaryError(FileNotFoundError):
+    """A bundle holds a file or directory whose real path is outside the bundle.
+
+    .. versionadded:: 0.20.0
+
+    The message is ``Concept path is outside the bundle: PATH (bundle: BUNDLE)``,
+    where ``PATH`` is the link as seen from the bundle root. Commands print it
+    after ``Error:`` and exit with code 2.
+
+    Attributes:
+        link:
+            The first offending link, relative to the bundle root, with ``/``
+            separators.
+        bundle:
+            The bundle that holds it.
+    """
+
+    def __init__(self, link: str, bundle: Path) -> None:
+        self.link = link
+        self.bundle = bundle
+        super().__init__(
+            f"{BOUNDARY_REFUSAL}: {link} (bundle: {bundle}). "
+            "Copy the content into the bundle, or remove the link."
+        )
+
+
+def _real(path: str | Path) -> str:
+    """Return the real path of *path*, normalized for comparison on any host."""
+    return os.path.normcase(os.path.realpath(path))
+
+
+def _is_inside(real_path: str, real_root: str) -> bool:
+    """Return whether the normalized real *real_path* is *real_root* or below it."""
+    if real_path == real_root:
+        return True
+    return real_path.startswith(real_root.rstrip(os.sep) + os.sep)
+
+
+def _walk_bundle(bundle: Path) -> tuple[list[Path], list[Path]]:
+    """Walk *bundle* once and return its Markdown files and its outside links.
+
+    Any file or directory below the root whose name starts with ``.`` is left
+    out first, with everything below it. An entry whose real path is outside
+    the bundle is an outside link: it is recorded and never opened or entered.
+    A link whose target is inside the bundle is kept when it is a file and is
+    not entered when it is a directory (its target is walked where it lives).
+
+    Args:
+        bundle:
+            Bundle root, as the caller wrote it.
+
+    Returns:
+        The Markdown files and the outside links, as paths below *bundle*.
+    """
+    files: list[Path] = []
+    outside: list[Path] = []
+    real_root = _real(bundle)
+    stack: list[tuple[Path, str]] = [(bundle, real_root)]
+    while stack:
+        directory, real_directory = stack.pop()
+        try:
+            with os.scandir(directory) as scanned:
+                entries = sorted(scanned, key=lambda entry: entry.name)
+        except OSError:
+            continue
+        for entry in entries:
+            if entry.name.startswith("."):
+                continue
+            expected = os.path.join(real_directory, os.path.normcase(entry.name))
+            actual = _real(entry.path)
+            linked = actual != expected
+            if linked and not _is_inside(actual, real_root):
+                outside.append(Path(entry.path))
+                continue
+            if entry.is_dir():
+                if not linked:
+                    stack.append((Path(entry.path), actual))
+            elif entry.name.endswith(".md") and entry.is_file():
+                files.append(Path(entry.path))
+    return sorted(files), sorted(outside)
+
+
+# @implements_req SwRS-OKFSCHEMA-CORE-010
+def ensure_self_contained(bundle: Path) -> None:
+    """Refuse a *bundle* that holds a link to something outside of it.
+
+    .. versionadded:: 0.20.0
+
+    Looks at every file and directory below the root, ``_schema/`` included,
+    after leaving out the names that start with ``.``. The check uses real
+    paths only: it never opens a target. The bundle root itself may be reached
+    through a link.
+
+    Args:
+        bundle:
+            Bundle root directory.
+
+    Raises:
+        BundleBoundaryError:
+            When a file or directory below the root has a real path outside the
+            bundle. A :class:`FileNotFoundError` subclass.
+
+    Examples:
+        >>> from tempfile import TemporaryDirectory
+        >>> with TemporaryDirectory() as directory:
+        ...     ensure_self_contained(Path(directory))
+    """
+    _files, outside = _walk_bundle(bundle)
+    if outside:
+        link = outside[0].relative_to(bundle).as_posix()
+        raise BundleBoundaryError(link, bundle)
+
+
 def collect_markdown_files(bundle: Path) -> Iterable[Path]:
     """Yield every ``.md`` file under *bundle*, sorted alphabetically.
+
+    .. versionchanged:: 0.20.0
+        Files and directories below the root whose name starts with ``.`` are
+        left out, and a bundle that holds a link to the outside is refused.
 
     Args:
         bundle:
             Directory to search recursively.
 
     Yields:
-        Paths to regular Markdown files.
+        Paths to regular Markdown files, concepts and reserved files alike.
+
+    Raises:
+        BundleBoundaryError:
+            When a file or directory below the root has a real path outside the
+            bundle (see :func:`ensure_self_contained`).
     """
-    for path in sorted(bundle.rglob("*.md")):
-        if path.is_file():
+    files, outside = _walk_bundle(bundle)
+    if outside:
+        raise BundleBoundaryError(outside[0].relative_to(bundle).as_posix(), bundle)
+    yield from files
+
+
+def is_concept_file(path: Path) -> bool:
+    """Return whether the Markdown file *path* is a concept.
+
+    .. versionadded:: 0.20.0
+
+    A reserved file (``index.md``, ``log.md``) is not a concept. Any other file
+    is one when its frontmatter has a non-empty ``type``. A file with no
+    frontmatter, or with no ``type``, is an annex: it is left out of the
+    bundle's relations. A file whose frontmatter cannot be parsed is still a
+    concept, so that validation reports it.
+
+    Args:
+        path:
+            Markdown file to inspect.
+
+    Returns:
+        ``True`` for a concept, an unparseable-frontmatter file included.
+
+    Examples:
+        >>> from tempfile import TemporaryDirectory
+        >>> with TemporaryDirectory() as directory:
+        ...     note = Path(directory) / "note.md"
+        ...     _ = note.write_text("# Just a note\n")
+        ...     is_concept_file(note)
+        False
+    """
+    if path.name in RESERVED_FILES:
+        return False
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return False
+    fm_text, _body = extract_frontmatter(text)
+    if fm_text is None:
+        return False
+    frontmatter = load_frontmatter(fm_text)
+    if frontmatter is None:
+        return True
+    return has_type(frontmatter)
+
+
+def has_type(frontmatter: dict) -> bool:
+    """Return whether *frontmatter* has a non-empty ``type`` value."""
+    value = frontmatter.get("type")
+    return value is not None and bool(str(value).strip())
+
+
+def collect_concept_files(bundle: Path) -> Iterable[Path]:
+    """Yield the concept files of *bundle*, sorted, annexes and reserved files left out.
+
+    .. versionadded:: 0.20.0
+
+    Args:
+        bundle:
+            Bundle root directory.
+
+    Yields:
+        Paths of the files for which :func:`is_concept_file` is ``True``.
+
+    Raises:
+        BundleBoundaryError:
+            When the bundle holds a link to the outside.
+    """
+    for path in collect_markdown_files(bundle):
+        if is_concept_file(path):
             yield path
+
+
+_URI_SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.\-]+:")
+
+
+# @implements_req SwRS-OKFSCHEMA-CORE-006
+def resolve_path_value(
+    value: str,
+    source: Path,
+    bundle_root: Path,
+    *,
+    from_root: bool = False,
+) -> Path | None:
+    """Resolve a path field of a concept to the file it names (OKF 0.3 §6.2).
+
+    .. versionadded:: 0.20.0
+
+    One resolver serves every path field. A value with a URI scheme is a URL. A
+    value that starts with ``/`` resolves from the bundle root; any other value
+    from the directory of *source* (or from the bundle root when *from_root*).
+    Percent-encoding is decoded and a ``#fragment`` is ignored. A path that
+    leaves the bundle, symbolic links followed, is external. The check is
+    lexical first, so a path that visibly leaves the bundle never touches the
+    file system.
+
+    Args:
+        value:
+            Field value as written.
+        source:
+            File that holds the field.
+        bundle_root:
+            Bundle root directory.
+        from_root:
+            Resolve a relative value from the bundle root instead of the
+            directory of *source*.
+
+    Returns:
+        The absolute path to look for, or ``None`` for a URL, an empty path, or
+        a path that leaves the bundle.
+
+    Examples:
+        >>> resolve_path_value("https://example.com/x", Path("/b/a.md"), Path("/b")) is None
+        True
+        >>> resolve_path_value("../../x.md", Path("/b/a/c.md"), Path("/b")) is None
+        True
+    """
+    if _URI_SCHEME_RE.match(value):
+        return None
+    text = unquote(value.partition("#")[0])
+    if not text:
+        return None
+    root = os.path.abspath(bundle_root)
+    base = root if text.startswith("/") or from_root else os.path.abspath(source.parent)
+    joined = os.path.normpath(os.path.join(base, text.lstrip("/")))
+    if not _is_inside(os.path.normcase(joined), os.path.normcase(root)):
+        return None
+    if not _is_inside(_real(joined), _real(root)):
+        return None
+    return Path(joined)
+
+
+def path_exists(path: Path) -> bool:
+    """Return whether *path* exists, ``False`` for a name no file can carry."""
+    try:
+        return path.exists()
+    except (OSError, ValueError):
+        return False
+
+
+def root_relative(path: Path, bundle_root: Path) -> str:
+    """Return *path* relative to *bundle_root*, with ``/`` separators."""
+    return Path(os.path.relpath(path, os.path.abspath(bundle_root))).as_posix()
 
 
 def _is_external_link(target: str) -> bool:
@@ -187,6 +455,9 @@ def find_broken_links(
 def has_markdown_files(dir_path: Path) -> bool:
     """Return whether *dir_path* or any descendant contains Markdown files.
 
+    .. versionchanged:: 0.20.0
+        Files and directories whose name starts with ``.`` are left out.
+
     Args:
         dir_path:
             Directory to search recursively.
@@ -196,7 +467,27 @@ def has_markdown_files(dir_path: Path) -> bool:
     """
     if not dir_path.is_dir():
         return False
-    return any(item.is_file() for item in dir_path.rglob("*.md"))
+    return bool(_walk_bundle(dir_path)[0])
+
+
+def has_concept_files(dir_path: Path) -> bool:
+    """Return whether *dir_path* or any descendant has content for an index.
+
+    .. versionadded:: 0.20.0
+
+    Args:
+        dir_path:
+            Directory to search recursively.
+
+    Returns:
+        ``True`` when a concept file or a reserved file (``index.md``, ``log.md``) is
+        present. A directory that holds only files that are not concepts is not.
+    """
+    if not dir_path.is_dir():
+        return False
+    return any(
+        path.name in RESERVED_FILES or is_concept_file(path) for path in _walk_bundle(dir_path)[0]
+    )
 
 
 def get_concept_info(path: Path) -> ConceptInfo:
@@ -289,7 +580,8 @@ def build_link_graph(bundle: Path) -> tuple[dict[str, list[str]], dict[str, list
     - *incoming* maps each concept's relative path to the list of
       concept paths that link to it.
 
-    Reserved files (``index.md``, ``log.md``) are excluded.
+    Reserved files (``index.md``, ``log.md``) and files that are not concepts
+    (no frontmatter, or no ``type``) are excluded, as sources and as targets.
 
     Args:
         bundle:
@@ -317,17 +609,28 @@ def build_link_graph(bundle: Path) -> tuple[dict[str, list[str]], dict[str, list
         True
     """
     outgoing: dict[str, list[str]] = {}
+    annexes: set[str] = set()
 
     for path in collect_markdown_files(bundle):
         if path.name in RESERVED_FILES:
             continue
         rel = path.relative_to(bundle).as_posix()
+        if not is_concept_file(path):
+            annexes.add(rel)  # a file that is not a concept is in no relation
+            continue
         text = path.read_text(encoding="utf-8")
         _fm_text, body = extract_frontmatter(text)
         # The generated Links section mirrors frontmatter relations, not authored links.
         links = extract_outgoing_links(strip_links_section(body), path, bundle)
         if links:
             outgoing[rel] = links
+
+    if annexes:
+        outgoing = {
+            source: kept
+            for source, targets in outgoing.items()
+            if (kept := [target for target in targets if target not in annexes])
+        }
 
     # Build reverse mapping (backlinks)
     incoming: dict[str, list[str]] = {}

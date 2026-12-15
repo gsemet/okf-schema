@@ -23,7 +23,7 @@
     },
     "format_version": {
       "type": "integer",
-      "const": 2
+      "const": 3
     },
     "generated_at": {
       "type": "string",
@@ -283,6 +283,12 @@
           }
         },
         "superseded_by": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "replaced_by": {
           "type": "array",
           "items": {
             "type": "string"

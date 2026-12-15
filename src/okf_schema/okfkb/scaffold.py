@@ -45,7 +45,7 @@ SCHEMA_FILES: tuple[str, ...] = (
 
 _INDEX_TEMPLATE = """\
 ---
-okf_version: "0.2"
+okf_version: "0.3"
 links: []
 backlinks: []
 ---

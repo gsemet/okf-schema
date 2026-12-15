@@ -97,7 +97,9 @@ satisfied. It is not an issue title, design choice, code comment, or task.
   observe.
 - **Authored derivation points upward.** Author `derives_from`; let `okfreq`
   compute reverse `derived_by` links. Likewise author `superseded_by` (through
-  `okfreq supersede OLD NEW...`) and let `okfreq` compute `supersedes`; use
+  `okfreq supersede OLD NEW...`: the first NEW is the main replacement, written as one
+  `superseded_by` path; the others are `replaced_by` IDs) and let `okfreq` compute
+  `supersedes`; use
   `relates_to` for lateral links with no derivation or replacement meaning.
 - **Leaf requirements connect to evidence.** Place `@implements_req <ID>` near
    the relevant production behavior and `@tests_req <ID>` near each relevant
@@ -267,9 +269,10 @@ Neither API executes tests or treats a marker as proof beyond the configured
 traceability report.
 
 `implemented_in_files`, `tested_in_files` and `accepted_in_files` use exact project-relative paths.
-`derives_from`, `derived_by`, `depends_on`, `superseded_by`, `supersedes`, and
+`derives_from`, `derived_by`, `depends_on`, `replaced_by`, `supersedes`, and
 `relates_to` use case-sensitive Markdown
-filename stems without `.md`. Preserve the existing requirement-ID graph
+filename stems without `.md`; `superseded_by` is one path (`/` from `tiers/`, or
+relative to the file). Preserve the existing requirement-ID graph
 validation and use matching requirement IDs and basenames for file navigation.
 `external_id` is not a local-file annotation. Initialization preserves existing
 schemas, so inspect them rather than assuming they already contain these hints.

@@ -121,6 +121,8 @@ def test_built_wheel_contains_canonical_skill_trees_unchanged(tmp_path: Path) ->
         }
         assert {path.parts[0] for path in packaged_files} == set(_SKILL_ROOTS)
         assert packaged_files == canonical_files
+        for name in ("okf-v0.3.md", "migrate-to-okf-0.3.md"):
+            assert Path("okf-schema") / "references" / name in packaged_files
 
         for relative_file in canonical_files:
             member = f"{resource_prefix}{relative_file.as_posix()}"
@@ -189,9 +191,9 @@ def test_installed_wheel_commands_install_complete_families_without_source_check
         "okfreq": ("okfreq", "okfreq-gardening", "okfreq-setup"),
     }
     nested_files = {
-        "okf-schema": "references/okf-v0.2.md",
-        "okfkb": "references/lifecycle-and-taxonomy.md",
-        "okfreq": "references/operations.md",
+        "okf-schema": ("references/okf-v0.3.md", "references/migrate-to-okf-0.3.md"),
+        "okfkb": ("references/lifecycle-and-taxonomy.md",),
+        "okfreq": ("references/operations.md",),
     }
 
     imported_module = subprocess.run(
@@ -219,9 +221,10 @@ def test_installed_wheel_commands_install_complete_families_without_source_check
             skill_file = destination / skill_root / "SKILL.md"
             assert skill_file.is_file()
             assert skill_file.read_text(encoding="utf-8")
-        nested_file = destination / skill_roots[0] / nested_files[executable]
-        assert nested_file.is_file()
-        assert nested_file.read_text(encoding="utf-8")
+        for name in nested_files[executable]:
+            nested_file = destination / skill_roots[0] / name
+            assert nested_file.is_file()
+            assert nested_file.read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize(
@@ -252,6 +255,27 @@ def test_source_checkout_commands_install_families(
     assert f"Destination: {destination}" in result.stdout
     for skill_root in skill_roots:
         assert (destination / skill_root / "SKILL.md").is_file()
+
+
+def test_okf_schema_skill_ships_and_links_the_0_3_references(tmp_path: Path) -> None:
+    """The OKF 0.3 summary and the migration guide are installed and linked from SKILL.md."""
+    from okf_schema.skill_installer import install_skill_family
+
+    destination = tmp_path / "agent-skills"
+    install_skill_family("okf-schema", destination)
+    skill_root = destination / "okf-schema"
+    skill = (skill_root / "SKILL.md").read_text(encoding="utf-8")
+
+    for name in ("okf-v0.3.md", "migrate-to-okf-0.3.md"):
+        assert (skill_root / "references" / name).is_file()
+        assert f"](references/{name})" in skill or f"](./references/{name})" in skill
+    assert (
+        (skill_root / "references" / "okf-v0.3.md")
+        .read_text(encoding="utf-8")
+        .startswith("<!-- Source:")
+    )
+    for name in ("okf-v0.2.md", "okf-v0.1.md"):
+        assert (skill_root / "references" / name).is_file()
 
 
 # @tests_req SwRS-OKFSCHEMA-OKFREQ-008#S1

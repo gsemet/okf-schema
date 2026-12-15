@@ -1,6 +1,39 @@
 # Validation Error & Warning Codes
 
-This reference documents all validation codes returned by okf-schema's validation commands (`validate` and `validate-md`).
+This reference documents all validation codes returned by okf-schema's validation commands (`validate` and `validate-md`). The tool targets OKF 0.3 and still reads 0.2 and 0.1 bundles.
+
+## Declared version
+
+`okf_version` in the frontmatter of the root `index.md` tells which rules apply.
+A YAML number (`0.3`) reads like the quoted value `"0.3"`.
+
+| Declared version | Rules applied |
+|------------------|---------------|
+| `"0.3"` | OKF 0.3 |
+| `"0.2"`, `"0.1"`, or none (no root `index.md`, no frontmatter, no key, an empty value) | OKF 0.3, with three differences for an older bundle (below) |
+| Any other value (`"v0.2"`, `"0.2.1"`, `"1.0"`, a typo) | OKF 0.3, best effort, and the warning W24. The bundle is never refused |
+
+The three differences for an older bundle:
+
+1. a path in `sources[].resource` is also tried from the bundle root, and accepted there with no finding;
+2. the path fields other than `sources[].resource` (`resource`, `computation`, `executor.resource`, `attester.resource`, `superseded_by`) are not checked;
+3. incomplete provenance gives no new warning: W22 is not given, and an unreadable date in `verified[].at` is not part of W21.
+
+Every other rule is the same for all bundles. An older bundle can get new warnings, a lower trust tier or a different staleness. Its version alone never gives an error.
+
+## Retired codes
+
+A code that starts with `E` stays an error, so each softened rule has a new `W` code. These codes are retired and are never reused:
+
+| Retired | Rule in OKF 0.2 | Now |
+|---------|-----------------|-----|
+| E2 | no or empty `type` | W19: the file is not a concept |
+| E5 | nested list in frontmatter | none: a list inside a list is accepted under any key |
+| E6 | `log.md` not at the bundle root | none: `log.md` is accepted at any level (E3, W2, W5 and W18 apply to it) |
+| E7 | `generated` without `at` | W3 |
+| E9 | `verified` entry without `by` or `at` | W21 |
+
+E1 for a file with no frontmatter, and E8 for a `sources` entry with no `resource`, also changed: see W19 and W20. A null, `""` or `[]` value counts as an absent value in every rule.
 
 ## Error Codes (E0–E11)
 
@@ -17,21 +50,22 @@ Errors represent conformance violations that must be fixed before the validation
 
 ---
 
-### E1: Missing or Unparseable Frontmatter
+### E1: Unparseable Frontmatter
 
 **Severity**: Error
 
-**Description**: A markdown file lacks YAML frontmatter (the `---` delimiter at the start) or contains unparseable YAML.
+**Description**: A markdown file opens a frontmatter block (`---`) that contains unparseable YAML, or frontmatter that is not a YAML mapping. A file with no frontmatter at all is not an error: it is not a concept (W19).
 
 **Example**:
 ```markdown
-# My Document
-
-This file has no frontmatter.
+---
+type: concept
+title: [unclosed
+---
 ```
 
 **How to Fix**:
-Add proper YAML frontmatter at the beginning of the file:
+Correct the YAML so that the frontmatter is a mapping:
 ```markdown
 ---
 type: concept
@@ -46,29 +80,9 @@ Document content here.
 
 ---
 
-### E2: Missing or Empty `type` Field
+### E2: Retired
 
-**Severity**: Error
-
-**Description**: The frontmatter is valid YAML, but the `type` field is missing, null, or empty.
-
-**Example**:
-```yaml
----
-title: My Concept
-description: A concept without a type
----
-```
-
-**How to Fix**:
-Add a non-empty `type` field to the frontmatter:
-```yaml
----
-type: concept
-title: My Concept
-description: A concept without a type
----
-```
+E2 (missing or empty `type`) is retired and is not reused. A file with no `type` is not a concept and gets W19.
 
 ---
 
@@ -110,120 +124,47 @@ Examine the schema error message and adjust the frontmatter to match the schema 
 
 ---
 
-### E5: Nested List Structures in Frontmatter
+### E5: Retired
+
+E5 (nested lists in frontmatter) is retired and is not reused. A list inside a list is accepted under any key, in every bundle, and no command flattens it: an inline `[[a, b], c]` keeps its bytes. A project schema can still refuse a nested list, which gives E4.
+
+---
+
+### E6: Retired
+
+E6 (`log.md` not at the bundle root) is retired and is not reused. `log.md` is accepted at any level. E3, W2, W5 and W18 apply to it.
+
+---
+
+### E7: Retired
+
+E7 (`generated` block without `at`) is retired and is not reused. W3 is now the only finding for a missing `generated.at`.
+
+---
+
+### E8: Duplicate `sources` ID
 
 **Severity**: Error
 
-**Description**: The frontmatter contains nested list structures, which indicate flatten-able content. This is considered an error because coding agents typically load only the first N lines of a file, and nested structures expand the frontmatter unnecessarily.
-
-**Example**:
-```yaml
----
-type: concept
-tags: [[common, important], [ai, llm]]  # Nested lists
----
-```
-
-**How to Fix**:
-Flatten nested lists into a single level:
-```yaml
----
-type: concept
-tags: [common, important, ai, llm]
----
-```
-
----
-
-### E6: Reserved File Not at Bundle Root
-
-**Severity**: Error (OKF bundle validation only)
-
-**Description**: A reserved file is located in an unexpected directory. Specifically, `log.md` must be at the bundle root.
-
-**How to Fix**:
-Move the file to the correct location. For `log.md`, it must be at the root of your OKF bundle.
-
----
-
-### E7: `generated` Block Missing `at` Field
-
-**Severity**: Error (OKF 0.2)
-
-**Description**: A frontmatter `generated` block is present but the required `at` field is missing.
-
-**Example**:
-```yaml
----
-type: concept
-generated:
-  by: "human:alice"    # missing `at`
----
-```
-
-**How to Fix**:
-Add the required `at` field:
-```yaml
----
-type: concept
-generated:
-  at: "2026-08-10T14:00:00Z"
-  by: "human:alice"
----
-```
-
-Fix: `okf-schema lint --path <bundle>`
-
----
-
-### E8: `sources` Entry Missing `resource` Field
-
-**Severity**: Error (OKF 0.2)
-
-**Description**: A `sources` list entry is missing the required `resource` field.
+**Description**: Two entries of the `sources` list of one file hold the same `id`. Footnotes could not tell them apart. This rule is ours: OKF 0.3 does not state it as an error. A `sources` entry with no `resource` is a warning, W20.
 
 **Example**:
 ```yaml
 sources:
   - id: paper-1
-    title: "My Paper"   # missing `resource`
+    resource: "https://example.com/a.pdf"
+  - id: paper-1            # same id
+    resource: "https://example.com/b.pdf"
 ```
 
 **How to Fix**:
-Add the required `resource` field:
-```yaml
-sources:
-  - id: paper-1
-    resource: "https://example.com/paper.pdf"
-    title: "My Paper"
-```
-
-Fix: add `resource: <URI-or-path>` to the sources entry.
+Give each `sources` entry its own `id`.
 
 ---
 
-### E9: `verified` Entry Missing `by` or `at` Field
+### E9: Retired
 
-**Severity**: Error (OKF 0.2)
-
-**Description**: A `verified` list entry is missing the required `by` or `at` field.
-
-**Example**:
-```yaml
-verified:
-  - method: "peer-review"   # missing `by` and `at`
-```
-
-**How to Fix**:
-Add the required fields:
-```yaml
-verified:
-  - by: "human:alice"
-    at: "2026-08-10"
-    method: "peer-review"
-```
-
-Fix: add `by: <actor>` and `at: <ISO-8601-date>` to the verified entry.
+E9 (`verified` entry without `by` or `at`) is retired and is not reused. The entry is ignored for the trust tier and gets W21.
 
 ---
 
@@ -271,7 +212,7 @@ map every lifecycle value to an OKF status.
 
 ---
 
-## Warning Codes (W0–W18)
+## Warning Codes (W0–W24)
 
 Warnings indicate best-practice violations or missing metadata. Validation passes with warnings unless `--strict` mode is enabled.
 
@@ -356,7 +297,8 @@ until `okf-schema index` or a manual fix removes them. `okfkb validate` and
 **Severity**: Warning
 
 **Description**: The frontmatter lacks `generated.at`, which records document
-provenance. A legacy `timestamp` suppresses W3 but separately triggers W8.
+provenance. W3 is the only finding for a missing `generated.at`, with or without a
+`generated` block. A legacy `timestamp` suppresses W3 but separately triggers W8.
 
 **How to Fix**:
 Add `generated.at` in ISO 8601 format:
@@ -375,13 +317,13 @@ generated:
 
 **Severity**: Warning (OKF bundle validation only)
 
-**Description**: A directory contains markdown files but no `index.md` file. The `index.md` serves as a directory listing and introduction.
+**Description**: A directory contains markdown files but no `index.md` file. The `index.md` serves as a directory listing and introduction. A directory that holds only files that are not concepts (W19) does not need one.
 
 **How to Fix**:
 Create an `index.md` file in the directory:
 ```markdown
 ---
-okf_version: "0.1"
+okf_version: "0.3"
 ---
 
 # Category Name
@@ -483,18 +425,20 @@ To automatically fix all W7 warnings in an OKF bundle, run:
 okf-schema lint --path <bundle>
 ```
 
-> **Note (OKF 0.2)**: The `sources`, `verified`, and `parameters` list-of-mapping
+> **Note**: The `sources`, `verified`, and `parameters` list-of-mapping
 > fields are **exempted** from inline-forcing by `okf-schema lint`. Their block style
-> is preserved for readability.
+> is preserved for readability, so `lint` can still print W7 for one of them: the
+> message then gives the inline form to write by hand. A nested list is never
+> flattened; a block list that holds lists becomes inline with the same nesting.
 
 ---
 
 ### W8: Deprecated `timestamp` Field
 
-**Severity**: Warning (OKF 0.2 migration)
+**Severity**: Warning (migration from an older bundle)
 
 **Description**: The frontmatter uses the deprecated OKF 0.1 `timestamp` field instead
-of the OKF 0.2 `generated.at` field.
+of the `generated.at` field.
 
 **Example**:
 ```yaml
@@ -518,10 +462,10 @@ Stable code: `W8`
 
 ### W9: Deprecated Body `# Citations` Section
 
-**Severity**: Warning (OKF 0.2 migration)
+**Severity**: Warning (migration from an older bundle)
 
-**Description**: The document body contains a `# Citations` heading. In OKF 0.2,
-citations move to the `sources` frontmatter field with markdown footnotes.
+**Description**: The document body contains a `# Citations` heading. Since OKF 0.2,
+citations belong in the `sources` frontmatter field, with markdown footnotes.
 
 **How to Fix**:
 1. Add a `sources:` frontmatter list with entries having `resource` and optional `id`.
@@ -547,16 +491,16 @@ Stable code: `W9`
 
 ### W10: Unrecognized Actor String in `verified[].by`
 
-**Severity**: Warning (OKF 0.2)
+**Severity**: Warning
 
-**Description**: A `verified` entry's `by` is in none of the OKF 0.2 actor forms
+**Description**: A `verified` entry's `by` is in none of the OKF 0.3 actor forms
 (spec section 7): `<producer>/<version>` for agents and tools
-(`reference_agent/gemini-2.5-pro`), `human:<id>` for a person, `process:<id>` for
-an automated process. okf-schema also accepts any `<prefix>:<identifier>`
-(`bot:okf-schema`). A dot is allowed in the producer and the prefix
-(`langchain.agents/0.3`). The warning does not change the trust tier: an entry
-whose `by` is `human:<id>` makes the concept human-reviewed, and any other
-non-empty actor, warned or not, makes it machine-confirmed. To be read as
+(`reference_agent/gemini-2.5-pro`), `human:<id>` for a person, `team:<id>` for a
+team, `process:<id>` for an automated process. okf-schema also accepts any
+`<prefix>:<identifier>` (`bot:okf-schema`). A dot is allowed in the producer and the
+prefix (`langchain.agents/0.3`). The warning does not change the trust tier: a
+current entry whose `by` is `human:<id>` makes the concept human-reviewed, and any
+other non-empty actor, warned or not, makes it machine-confirmed. To be read as
 human-reviewed, the actor must be `human:` followed by an identifier: `human:`
 alone counts as machine-confirmed and is warned W10.
 
@@ -584,20 +528,21 @@ Stable code: `W10`
 
 ### W11: Stale File
 
-**Severity**: Warning (OKF 0.2)
+**Severity**: Warning
 
-**Description**: The `stale_after` date or instant has been reached, meaning the
-document may contain outdated information. OKF 0.2 defines `stale_after` as an
-ISO 8601 datetime with an explicit UTC offset (`Z` or `±HH:MM`), compared as an
-instant against the current time in UTC. A bare `YYYY-MM-DD` date is still
-accepted and is stale from the start of that day. Unquoted YAML timestamps are
-handled the same way as quoted strings. A value that cannot be interpreted is
+**Description**: The `stale_after` instant has been reached, meaning the
+document may contain outdated information. `stale_after` is an ISO 8601 datetime
+with an explicit UTC offset (`Z` or `±HH:MM`), or a date alone, which means the
+start of that day in UTC. The concept is stale when the current instant, in UTC, is
+at or after it, so the result does not depend on the time zone of the machine.
+Unquoted YAML timestamps are handled the same way as quoted strings. An empty or
+null `stale_after` is the same as none. A value that cannot be interpreted is
 reported as W16 instead.
 
 **Example**:
 ```yaml
 stale_after: 2025-01-01T00:00:00Z   # past instant → W11
-stale_after: "2025-01-01"           # past date (legacy form) → W11
+stale_after: "2025-01-01"           # past date (start of the day, UTC) → W11
 ```
 
 **How to Fix**:
@@ -612,10 +557,10 @@ Stable code: `W11`
 
 ### W12: Unmatched Footnote Reference
 
-**Severity**: Warning (OKF 0.2)
+**Severity**: Warning
 
 **Description**: A body footnote reference `[^id]` has no corresponding entry in the
-`sources` frontmatter list with a matching `id`.
+`sources` frontmatter list with a matching `id`. The message prints the source id.
 
 **Example**:
 ```markdown
@@ -635,12 +580,30 @@ Stable code: `W12`
 
 ---
 
-### W13: Broken Path in `resource` Field
+### W13: Path Field Does Not Resolve
 
-**Severity**: Warning (OKF 0.2)
+**Severity**: Warning
 
-**Description**: A `sources[].resource` value contains a path-form string that
-does not resolve to an existing file. URL and scope-descriptor forms are skipped.
+**Description**: A path field names a file that does not exist. One resolver serves
+every path field:
+
+- a value with a URI scheme is a URL and is not checked on disk;
+- a value that starts with `/` resolves from the bundle root;
+- any other path resolves from the directory of the file that holds it;
+- percent-encoding is decoded and a `#fragment` is ignored;
+- a path that leaves the bundle, symbolic links followed, is external: it is never
+  read or tested on disk, and no missing file is reported.
+
+| Field | Checked in |
+|-------|------------|
+| `sources[].resource` | every bundle. In an older bundle a path is also tried from the bundle root, and accepted there with no finding |
+| `resource`, `computation`, `executor.resource`, `attester.resource`, `superseded_by` | OKF 0.3 bundles only |
+
+A `sources[].resource` that is a scope descriptor rather than a path is not
+reported. The message names the field, the value and the directory it was resolved
+from. When the file exists from the bundle root, it gives the `/` form to write.
+Path fields are not graph edges: `graph`, `backlinks` and the `links` and
+`backlinks` written by `lint` keep using Markdown links of the body only.
 
 **Example**:
 ```yaml
@@ -649,7 +612,8 @@ sources:
 ```
 
 **How to Fix**:
-Correct the path or use a full URL:
+Correct the path, write it from the bundle root (`/docs/file.pdf`) or from the
+directory of the file, or use a full URL:
 ```yaml
 sources:
   - resource: "https://example.com/paper.pdf"
@@ -709,15 +673,17 @@ is never emitted when file-link checking is disabled.
 
 ### W16: Unparseable `stale_after`
 
-**Severity**: Warning (OKF 0.2)
+**Severity**: Warning
 
-**Description**: `stale_after` is present but is not a bare ISO date or an ISO 8601
-datetime with an explicit UTC offset, so the staleness check (W11) cannot run and
-the concept would otherwise be treated as fresh without any signal. Typical causes
-are a typo (`tomorrow`), a datetime without an offset such as
-`2026-12-31T00:00:00` (it names a different instant in every timezone, so it is not
-guessed), or a non-string value such as a number. An empty or null `stale_after` is
-treated as absent and does not trigger W16.
+**Description**: `stale_after` is present but is not a date or an ISO 8601
+datetime with an explicit UTC offset, so the staleness check (W11) cannot run. The
+concept is never presented as fresh: `okf-schema trust` prints `stale: malformed`,
+`okf-schema list` prints `[STALE?]` where it prints `[STALE]` for a stale concept,
+and the API gives `stale_malformed` (`stale` stays `False`). Typical causes are a
+typo (`tomorrow`), a datetime without an offset such as `2026-12-31T00:00:00` (it
+names a different instant in every timezone, so it is not guessed), or a non-string
+value such as a number. An empty or null `stale_after` is treated as absent and does
+not trigger W16.
 
 **Example**:
 ```yaml
@@ -775,6 +741,177 @@ append new entries to the existing section of their date.
 
 ---
 
+### W19: File Is Not a Concept
+
+**Severity**: Warning (OKF bundle validation only)
+
+**Description**: A `.md` file that is not reserved (`index.md`, `log.md`) has no
+frontmatter, or has frontmatter with no `type`. It is not a concept: it can be an
+annex, a `README.md` or an `AGENTS.md`. W19 is the only finding for the file, and
+no other check runs on it. The message says which of the two is missing.
+
+The file is left out of the bundle's relations: `list`, `search`, `graph`,
+`backlinks`, the generated indexes, the okfkb navigation commands and the concept
+counts of `stats`. `lint` and `okfkb update` never write `links`, `backlinks` or
+`derives_to` in it. A concept may link to it, and the link is valid for W2. A
+directory that holds only such files does not need an `index.md` (W4). `show` still
+prints it.
+
+W19 fails `okf-schema validate --strict`, like every warning. `okfkb validate` (and
+`okf-schema kb validate`) prints it but does not fail on it; any other warning still
+fails there. `okfreq` keeps an error for a `.md` under `tiers/` with no frontmatter
+or no `id`: an annex of a requirements bundle goes outside `tiers/`.
+
+**Example**:
+```markdown
+# Notes
+
+This file has no frontmatter.
+```
+
+**How to Fix**:
+Nothing, if the file is an annex. To make it a concept, add frontmatter with a
+`type`:
+```markdown
+---
+type: concept
+title: Notes
+---
+```
+
+---
+
+### W20: Source Entry Without `resource`
+
+**Severity**: Warning
+
+**Description**: A `sources` entry has no `resource`. The entry is ignored.
+
+**Example**:
+```yaml
+sources:
+  - id: paper-1
+    title: "My Paper"   # missing `resource`
+```
+
+**How to Fix**:
+Add `resource: <URI-or-path>` to the entry, or remove it:
+```yaml
+sources:
+  - id: paper-1
+    resource: "https://example.com/paper.pdf"
+    title: "My Paper"
+```
+
+---
+
+### W21: Incomplete `verified` Entry
+
+**Severity**: Warning
+
+**Description**: A `verified` entry has no `by` or no `at`. The event is ignored for
+the trust tier. In an OKF 0.3 bundle, W21 also reports an `at` that cannot be read.
+A single mapping in `verified` reads as a list of one event.
+
+**Example**:
+```yaml
+verified:
+  - method: "peer-review"   # missing `by` and `at`
+```
+
+**How to Fix**:
+Add both fields:
+```yaml
+verified:
+  - by: "human:alice"
+    at: "2026-08-10"
+    method: "peer-review"
+```
+
+---
+
+### W22: Incomplete `generated` Block
+
+**Severity**: Warning (OKF 0.3 bundles only)
+
+**Description**: A `generated` block has no `by`, or has an `at` that cannot be
+read. W22 never reports a missing `at`: W3 does. It is not given for a bundle that
+declares `"0.1"`, `"0.2"` or no version.
+
+**Example**:
+```yaml
+generated:
+  at: "2026-08-10T14:00:00Z"   # missing `by`
+```
+
+**How to Fix**:
+Set `generated.by` to the producer (`<producer>/<version>`, `human:<id>`) and
+`generated.at` to an ISO 8601 date-time with an offset (a date alone is the start
+of that day in UTC):
+```yaml
+generated:
+  at: "2026-08-10T14:00:00Z"
+  by: "human:alice"
+```
+
+---
+
+### W23: `superseded_by` Not Used as OKF 0.3 Defines It
+
+**Severity**: Warning (every bundle)
+
+**Description**: OKF 0.3 defines `superseded_by` as one path to the concept that
+replaces this one, written with `status: deprecated`. W23 has two cases:
+
+- `superseded_by` is a list. The message says that OKF 0.3 takes a single path and
+  that the order of the old list means nothing. It gives the rule of choice (the main
+  replacement is the one a reader who follows a link to this document should land
+  on, because links are rewritten to it) and one block per list item: its title,
+  description and state, then the two fields to paste if this item is the main one,
+  `superseded_by` with its path in the `/` form and `replaced_by` with the other
+  items. An item is looked up as a path, as a path without `.md`, then as a file name
+  without `.md`. An item that matches no file, or several, is shown as such and has
+  no field to paste. `validate-md` without `--bundle-root` looks nothing up.
+  When the project's own schema still declares `superseded_by` as a list, the message
+  also names the schema file and the two properties to write in it.
+- `superseded_by` is set and `status` is not `deprecated`. Add `status: deprecated`.
+
+`replaced_by` is our own OKF-KB extension: a list of the other replacements, in the
+same forms as `supersedes` and `contradicted_by`. `kb_status: superseded` is written
+together with `status: deprecated`. `okfkb update` rewrites links to a deprecated
+concept to its `superseded_by` path; `replaced_by` is never used for a link.
+
+**Example**:
+```yaml
+status: deprecated
+superseded_by: [/findings/new-a.md, /findings/new-b.md]   # a list → W23
+```
+
+**How to Fix**:
+Keep one path and move the others:
+```yaml
+status: deprecated
+superseded_by: /findings/new-a.md
+replaced_by: [/findings/new-b.md]
+```
+
+---
+
+### W24: Unknown OKF Version
+
+**Severity**: Warning (once per bundle, on the root `index.md`)
+
+**Description**: `okf_version` is a value this tool does not know (`"v0.2"`,
+`"0.2.1"`, `"1.0"`, a typo). The known versions are `"0.1"`, `"0.2"` and `"0.3"`.
+The OKF 0.3 rules were applied, best effort: the bundle is never refused. The
+message gives the value found. `validate-md` reads the version from `--bundle-root`
+when it is given.
+
+**How to Fix**: Write `okf_version: "0.3"` in the frontmatter of the root
+`index.md`, or the older version the bundle was written for.
+
+---
+
 ## Informational Codes (I1)
 
 Informational findings explain a situation without asking for a fix. They are
@@ -825,6 +962,24 @@ findings as `Finding` records with `code`, `message` and `path`.
 |-----------|---------|
 | **0** | Validation passed (no errors; warnings allowed unless `--strict` mode; informational findings never fail) |
 | **1** | Validation failed (errors found, or warnings in `--strict` mode) |
+| **2** | The bundle holds a link that leaves it (see below). No finding is printed, nothing is written and nothing outside the bundle is read |
+
+### A link that leaves the bundle
+
+`validate`, `list`, `index`, `backlinks`, `lint`, `stats` and the okfkb commands
+refuse a bundle that holds a link to the outside: any file or directory below the
+bundle root whose real path is outside it (a symbolic link, a Windows junction),
+`_schema/` and the schema files in it included. The command prints
+`Error: Concept path is outside the bundle: PATH (bundle: BUNDLE)`, where `PATH`
+is the link as seen from the bundle root, and exits with code 2, whatever the
+options (`--strict`, `--check` and `--diff` included). Dot names (`.venv`) and links
+whose target is inside the bundle are not concerned.
+
+**How to fix**: copy the content into the bundle, or remove the link. To share
+schemas between bundles, copy them into each one, or name their directory with
+`--schema-db`, which is not a link. URLs, Markdown links and path fields are not
+concerned. `okfreq validate` and `okfreq lint` report the refusal as one of their
+errors and exit with 2 when it is reported, 1 for any other error.
 
 ---
 
@@ -850,9 +1005,10 @@ Use `--strict` in CI/CD pipelines to enforce best practices.
 
 When validating an OKF bundle, the following checks are applied:
 
-**All Markdown files**: E1, E2, E4, E5, E7-E10, W1, W2, W3, W6-W16
+**All Markdown files**: E1, E4, E8, E10, W1, W2, W3, W6-W13, W16, W19-W23 (a file that is not a concept gets W19 only)
+**Root `index.md`**: W24
 **Schema directory**: W17, I1 (reported for every schema file that yields no schema)
-**Reserved files**: E3, E6, and W2 for `index.md` and `log.md`
+**Reserved files**: E3, and W2 for `index.md` and `log.md`
 **Bundle structure**: W4
 
 Non-Markdown files are not concept documents and are ignored by document
@@ -863,29 +1019,35 @@ Markdown concepts.
 
 When validating standalone markdown files without a bundle, the following checks are applied:
 
-**All files**: E1, E2, E4, E5, E7-E10, W1, W3, W6-W13, W15, W16
+**All files**: E1, E4, E8, E10, W1, W3, W6-W13, W15, W16, W19-W23
 **Schema directory** (`--schemas-dir`): W17, I1
 
 **Not applied** (bundle-specific):
 - W2 (broken links require a common root for resolution)
 - W4 (directory structure validation)
 - W14 (OKFKB derivation graphs require a bundle and local schema)
-- E3, E6 (bundle structure rules)
+- E3 (bundle structure rules)
+- W24 (needs the root `index.md`; given when `--bundle-root` names a bundle that declares an unknown version)
 
 ---
 
 ## Examples
 
-### Example 1: Fix E1 + E2
+### Example 1: Fix E1 (and W19)
 
 **Original**:
 ```markdown
+---
+title: [My Concept
+---
+
 # My Concept
 
 Description of the concept.
 ```
 
-**Problem**: No frontmatter (E1)
+**Problem**: Unparseable frontmatter (E1). A file with no frontmatter at all gets W19
+instead: it is not a concept, and nothing else is checked.
 
 **Fixed**:
 ```markdown

@@ -152,16 +152,16 @@ def test_end_to_end_workflow_format_then_validate_consistency(tmp_path: Path) ->
         encoding="utf-8",
     )
 
-    # Validate before format — should have E5
+    # A nested list is valid OKF 0.3: no error before formatting
     report_before = validate_bundle(bundle)
-    assert any(f.code == "E5" for f in report_before.errors)
+    assert report_before.errors == []
 
     # Format
     format_bundle(bundle)
 
-    # Validate after format — E5 should be gone
+    # No error after formatting either
     report_after = validate_bundle(bundle)
-    assert not any(f.code == "E5" for f in report_after.errors)
+    assert report_after.errors == []
 
 
 def test_end_to_end_workflow_index_regenerates_all_indices(tmp_path: Path) -> None:

@@ -21,9 +21,16 @@ requirements/
     ├── _schema/strs.schema.yaml
     ├── _schema/swrs.schema.yaml
     ├── index.md               generated navigation block + authored introduction
+                               (frontmatter `okf_version: "0.3"`)
     ├── log.md                 authored dated change history
     ├── strs/                  stakeholder requirements
     └── swrs/                  software requirements
+
+  Every `.md` file under `tiers/` is a requirement or a reserved file: a file with
+  no frontmatter or no `id` is an error, so an annex (a note, a README, a design
+  document) lives outside `tiers/`, for example next to `config.yml`. A link on
+  disk that leaves `tiers/` is reported by `okfreq validate` and `okfreq lint`
+  (exit code 2); okfreq still loads `tiers/` itself as before.
 
   Generated reports are written to `dist/requirements-report.json`,
   `dist/requirements-report.schema.json`, and `dist/requirements-report.md` by
@@ -217,7 +224,7 @@ validate it with `okfreq validate .`.
 Add a tier under `tiers` with a unique folder and prefix. For example, an
 architecture tier could derive from `StRS` and be a parent of `SwRS`. Authored
 links use `derives_from`; reverse `derived_by` links are computed. Replacement
-links follow the same direction: `superseded_by` is authored and `supersedes` is
+links follow the same direction: `superseded_by` (one path) and `replaced_by` (the other IDs) are authored and `supersedes` is
 computed, while `relates_to` is authored only.
 
 Requirement documents may contain additional frontmatter fields because the

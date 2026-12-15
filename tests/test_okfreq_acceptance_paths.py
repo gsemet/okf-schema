@@ -711,7 +711,7 @@ def test_report_fields_validate_against_the_report_schema(tmp_path: Path, waived
     Draft202012Validator(report_schema()).validate(data)
     record = _strs_record(data)["stakeholder_test_coverage"]
     assert ("acceptance_exemption" in record) is waived
-    assert data["format_version"] == 2
+    assert data["format_version"] == 3
     assert data["stakeholder_test_coverage"]["paths"] == {"total": 2, "tested": 1, "accepted": 1}
     assert data["coverage_definition"]["stakeholder_test_coverage_mode"] == NEW_MODE
     assert "main path" in data["coverage_definition"]["stakeholder_tests"]

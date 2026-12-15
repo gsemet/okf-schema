@@ -173,6 +173,7 @@ class ConceptSummary:
     type: str
     title: str
     stale: bool = False
+    stale_malformed: bool = False
 
 
 @dataclass
@@ -181,6 +182,9 @@ class ConceptDetail:
 
     .. versionchanged:: 0.19.0
         Add ``raw``, the exact stored text.
+
+    .. versionchanged:: 0.20.0
+        Add ``stale_malformed``.
 
     Attributes:
         frontmatter:
@@ -191,7 +195,10 @@ class ConceptDetail:
             Trust tier derived from ``verified``:
             ``unverified``, ``machine-confirmed`` or ``human-reviewed``.
         stale:
-            ``True`` once ``stale_after`` has been reached.
+            ``True`` once ``stale_after`` has been reached, in UTC.
+        stale_malformed:
+            ``True`` when ``stale_after`` is set but cannot be read. ``stale``
+            is then ``False``, and the concept is not to be considered fresh.
         raw:
             The concept file's exact stored text, decoded as UTF-8,
             line endings and any byte order mark kept.
@@ -202,6 +209,7 @@ class ConceptDetail:
     trust_tier: str = "unverified"
     stale: bool = False
     raw: str = ""
+    stale_malformed: bool = False
 
 
 @dataclass

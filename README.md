@@ -13,7 +13,10 @@
 with JSONSchema validation of the frontmatter metadata, and formatting capabilities while preserving comments.
 
 OKF is a markdown-based knowledge format where each concept is a markdown file with YAML frontmatter.
-See the [OKF specification](https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md) for the full format definition.
+See the [OKF specification](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md) for the full format definition.
+This version targets **OKF 0.3** (`okf_version: "0.3"` in new bundles) and still reads 0.2 and 0.1 bundles;
+the 0.3 text is in [`skills/okf-schema/references/okf-v0.3.md`](skills/okf-schema/references/okf-v0.3.md)
+and the [migration guide](skills/okf-schema/references/migrate-to-okf-0.3.md) moves an older bundle to it.
 
 📚 **Full documentation**: [okf-schema.readthedocs.io](https://okf-schema.readthedocs.io/en/stable/)
 
@@ -69,7 +72,7 @@ a validated, searchable knowledge bundle by adding:
 | **Schema-driven frontmatter validation** | Every concept's YAML frontmatter is checked against a JSONSchema. Invalid fields, missing required keys, or wrong types are reported as structured errors. |
 | **Auto-discovered schemas** | Schemas live inside the bundle under `_schema/` (e.g. `_schema/concept.schema.yaml`). The `type` field in a concept's frontmatter tells `okf-schema` which schema file to load. A concept with `type: concept` is validated against `_schema/concept.schema.yaml`. Schemas can be written in **YAML**, **JSON**, or **JSON5** (JSON with comments and trailing commas). |
 | **Bundle integrity checks** | Detects broken internal links, missing `index.md` files, malformed `log.md` entries, and reserved-file violations. |
-| **Safe linting** | Normalizes YAML frontmatter by flattening nested lists and converting block-style to inline notation while preserving inline and block comments, key order, and custom quotes via `ruamel.yaml`. Also auto-updates `links` and `backlinks` fields from markdown body content. |
+| **Safe linting** | Normalizes YAML frontmatter by converting block-style lists to inline notation while preserving inline and block comments, key order, custom quotes and nested lists via `ruamel.yaml`; only the lines of the keys it changes are written again. Also auto-updates `links` and `backlinks` fields from markdown body content, and prints every error and warning it could not fix. |
 | **Analytics** | Bundle statistics. |
 
 See a real schema definition in [`examples/ai-llm-knowledge-base/_schema/concept.schema.yaml`](examples/ai-llm-knowledge-base/_schema/concept.schema.yaml).
@@ -185,7 +188,7 @@ okf-schema init my-bundle
 # Update index.md files for all directories
 okf-schema index --path my-bundle/bundle
 
-# Lint frontmatter (flatten nested lists, inline block-style, auto-update links/backlinks)
+# Lint frontmatter (inline block-style lists, auto-update links/backlinks, print what remains)
 okf-schema lint --path my-bundle/bundle
 
 # Validate bundle structure and frontmatter
@@ -308,7 +311,7 @@ Before packaging or distributing a bundle, run these three commands in order and
 
 ```bash
 okf-schema index --path my-bundle/bundle    # regenerate index.md files
-okf-schema lint --path my-bundle/bundle     # flatten nested lists, inline block lists, update links/backlinks
+okf-schema lint --path my-bundle/bundle     # inline block lists, update links/backlinks, print remaining findings
 okf-schema validate --path my-bundle/bundle --strict # check structure, schema, and links; fail on warnings
 ```
 
@@ -468,7 +471,7 @@ The `okfkb` binary is a standalone alias for `okf-schema kb` — both are equiva
 | `okfkb install-skills [PATH]` | Deploy bundled skills and guideline into a project; patch `AGENTS.md` |
 | `okfkb new-finding [PATH] --title TEXT` | Create a timestamped, schema-valid empirical Finding |
 | `okfkb update [PATH]` | Regenerate indexes and lint frontmatter (index + lint in one step) |
-| `okfkb validate [PATH]` | Validate bundle with strict mode (warnings as errors) |
+| `okfkb validate [PATH]` | Validate bundle with strict mode (warnings as errors), except `W19` (a `.md` file that is not a concept, such as an annex), which is printed without failing |
 | `okfkb search TEXT` | Ranked case-insensitive substring search across the KB (optionally scoped `--tier`) |
 | `okfkb get ID` | Exact fetch of a single node by id or path |
 | `okfkb read TIER` | Read a whole stable tier (e.g. `concepts`, `principles`) |

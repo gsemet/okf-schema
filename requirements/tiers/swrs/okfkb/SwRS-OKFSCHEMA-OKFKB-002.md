@@ -27,6 +27,7 @@ tested_in_files:
 - tests/test_kb_cli.py
 - tests/test_kb_install.py
 - tests/test_kb_scaffold.py
+- tests/test_shipped_files.py
 - tests/test_skill_installer.py
 depends_on: []
 owner: okf-schema maintainers
@@ -38,6 +39,10 @@ scenarios:
   title: Scaffold a new knowledge base
 - id: S2
   title: Install into existing content
+- id: S3
+  title: Declare the targeted OKF version
+- id: S4
+  title: Ship schemas that follow OKF 0.3 supersession and provenance
 default_owner_email: gaetan@xeberon.net
 ---
 
@@ -66,6 +71,20 @@ overwriting existing authored files.
 - WHEN supporting `okfkb` guidance is installed
 - THEN existing authored files remain unchanged and only missing managed assets
   are added
+
+### Scenario S3: Declare the targeted OKF version
+
+- GIVEN an empty target directory
+- WHEN the user initializes an `okfkb` knowledge base
+- THEN the root `index.md` declares `okf_version: "0.3"`
+
+### Scenario S4: Ship schemas that follow OKF 0.3 supersession and provenance
+
+- GIVEN the knowledge-base schemas shipped with the package
+- WHEN a user scaffolds a knowledge base
+- THEN `superseded_by` is declared as one path (a string) and `replaced_by` as a
+  list, and `generated` and `verified` entries need neither `by` nor `at` from the
+  schema, so an incomplete entry is reported as a warning and never as `E4`
 
 ### Verification notes
 

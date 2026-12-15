@@ -115,7 +115,10 @@ and scan warnings as separate findings.
 3. Use `okfreq graph` to inspect reverse derivation. Rebuild generated
    `derived_by` and `supersedes` only through `okfreq update-coverage` after
    previewing it. Every `superseded` requirement must name its replacements in
-   `superseded_by`; report one that does not instead of guessing a replacement.
+   `superseded_by`; report one that does not instead of guessing a replacement. A
+   `superseded_by` that is a list is an error: the first replacement is the main one
+   only when its author chose it; ask which one a reader following a link to the old
+   requirement should land on.
 4. Never repair an uncertain relationship by guessing. Report it as an open
    discrepancy and ask for a decision.
 5. Preserve all authored and unknown metadata while making approved repairs.
@@ -228,7 +231,8 @@ okfreq supersede OLD-ID REPLACEMENT-ID [REPLACEMENT-ID...] --yes
 ```
 
 Archive never deletes. Supersession requires at least one real replacement
-target and records them all in the `superseded_by` list. A draft
+target; the first is written to `superseded_by` (one path) and the others to the
+`replaced_by` list. A draft
 that was never published may be discarded with `okfreq retire ID --yes`, which
 records the ID in `retired_ids` so the number is never reused; do not delete
 requirement files by hand. Do not

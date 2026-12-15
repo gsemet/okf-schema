@@ -14,6 +14,8 @@ from typing import Any
 
 import click
 
+from okf_schema._internal.findings_output import echo_findings
+from okf_schema._internal.utils import BundleBoundaryError
 from okf_schema.api import update_bundle, validate_bundle
 from okf_schema.okfkb import navigate
 from okf_schema.okfkb.finding import new_finding as _new_finding
@@ -21,6 +23,9 @@ from okf_schema.okfkb.install import install_kb
 from okf_schema.okfkb.scaffold import scaffold_kb
 from okf_schema.skill_cli import _register_install_skills
 from okf_schema.skill_installer import InstallationReport
+
+NOT_A_CONCEPT_CODE = "W19"
+"""Warning code that is printed by ``validate`` but never fails it."""
 
 
 class _HelpCommand(click.Command):
@@ -183,6 +188,14 @@ def update(
     ``okf-schema lint`` — the recommended workflow after editing
     concepts in a knowledge base.
 
+    It then prints every error and every warning it did not fix, the findings of
+    ``okfkb validate`` without ``--check-links``. ``--check`` and ``--diff`` write
+    nothing, so they print what validation reports on the files as they are. Exit
+    codes do not change.
+
+    .. versionchanged:: 0.20.0
+        Print every remaining finding.
+
     Args:
         path:
             Root directory of the knowledge-base bundle.
@@ -202,6 +215,9 @@ def update(
     target = Path(path)
     try:
         result = update_bundle(target, check=check, diff=diff, links=links)
+    except BundleBoundaryError as exc:
+        click.echo(f"Error: {exc}", err=True)
+        sys.exit(2)
     except (FileNotFoundError, NotADirectoryError) as exc:
         click.echo(f"Error: {exc}", err=True)
         sys.exit(1)
@@ -234,14 +250,17 @@ def update(
         for r in changed:
             if r.diff:
                 click.echo(r.diff)
+        _echo_remaining_findings(target)
         return
 
     if check:
         if changed:
             for r in changed:
                 click.echo(f"Would lint: {r.path}")
+            _echo_remaining_findings(target)
             sys.exit(1)
         click.echo("All files are properly linted.")
+        _echo_remaining_findings(target)
         return
 
     if changed:
@@ -250,6 +269,17 @@ def update(
         click.echo(f"Linted {len(changed)} file(s).")
     else:
         click.echo("All files are already linted.")
+    _echo_remaining_findings(target)
+
+
+def _echo_remaining_findings(target: Path) -> None:
+    """Print what ``okfkb validate`` reports on *target*, the findings an update leaves.
+
+    Args:
+        target:
+            Root directory of the knowledge-base bundle.
+    """
+    echo_findings(validate_bundle(target))
 
 
 @kb.command()
@@ -268,7 +298,12 @@ def validate(
     .. versionchanged:: 0.13.0
         Optional annotated file checks reuse the generic validation API.
 
-    This is equivalent to running ``okf-schema validate --strict``.
+    This is equivalent to running ``okf-schema validate --strict``, except that
+    ``W19`` (a ``.md`` file that is not a concept) is printed but does not fail:
+    only the other warnings count. A link leaving the bundle is refused with exit 2.
+
+    .. versionchanged:: 0.20.0
+        ``W19`` does not fail the command; a path leaving the bundle exits 2.
 
     Args:
         path:
@@ -284,6 +319,9 @@ def validate(
     target = Path(path)
     try:
         report = validate_bundle(target, check_links=check_links, project_root=project_root)
+    except BundleBoundaryError as exc:
+        click.echo(f"Error: {exc}", err=True)
+        sys.exit(2)
     except (FileNotFoundError, NotADirectoryError) as exc:
         click.echo(f"Error: {exc}", err=True)
         sys.exit(1)
@@ -292,44 +330,29 @@ def validate(
         click.echo("Bundle is conformant (0 errors, 0 warnings).")
         return
 
-    by_file: dict[str, dict[str, list[str]]] = {}
-    for finding in report.errors:
-        path_str = str(finding.path) if finding.path else "<bundle>"
-        by_file.setdefault(path_str, {"errors": [], "warnings": []})
-        by_file[path_str]["errors"].append(f"[{finding.code}] {finding.message}")
-    for finding in report.warnings:
-        path_str = str(finding.path) if finding.path else "<bundle>"
-        by_file.setdefault(path_str, {"errors": [], "warnings": []})
-        by_file[path_str]["warnings"].append(f"[{finding.code}] {finding.message}")
-    for finding in report.infos:
-        path_str = str(finding.path) if finding.path else "<bundle>"
-        by_file.setdefault(path_str, {"errors": [], "warnings": []})
-        by_file[path_str].setdefault("infos", []).append(f"[{finding.code}] {finding.message}")
-
-    for path_str in sorted(by_file):
-        click.echo(f"\n{path_str}")
-        for msg in by_file[path_str]["errors"]:
-            click.echo(f"  ERROR   {msg}", err=True)
-        for msg in by_file[path_str]["warnings"]:
-            click.echo(f"  WARNING {msg}", err=True)
-        for msg in by_file[path_str].get("infos", []):
-            click.echo(f"  INFO    {msg}", err=True)
+    echo_findings(report)
 
     error_count = len(report.errors)
     warning_count = len(report.warnings)
+    failing_count = sum(1 for w in report.warnings if w.code != NOT_A_CONCEPT_CODE)
     if error_count:
         click.echo(
             f"\nValidation failed: {error_count} error(s), {warning_count} warning(s).",
             err=True,
         )
         sys.exit(1)
-    elif warning_count:
+    elif failing_count:
         click.echo(
             f"\nValidation failed: {error_count} error(s), "
-            f"{warning_count} warning(s) (strict mode).",
+            f"{failing_count} warning(s) (strict mode).",
             err=True,
         )
         sys.exit(1)
+    elif warning_count:
+        click.echo(
+            f"\nBundle is conformant (0 errors, 0 failing warnings, "
+            f"{warning_count} not-a-concept notice(s))."
+        )
     else:
         click.echo("\nBundle is conformant (0 errors, 0 warnings).")
 
@@ -407,6 +430,9 @@ def search(
     target = Path(path)
     try:
         hits = navigate.search(target, text, tiers=list(tiers) or None, limit=limit)
+    except BundleBoundaryError as exc:
+        click.echo(f"Error: {exc}", err=True)
+        sys.exit(2)
     except (FileNotFoundError, NotADirectoryError, ValueError) as exc:
         click.echo(f"Error: {exc}", err=True)
         sys.exit(1)
@@ -458,6 +484,9 @@ def get(
     target = Path(path)
     try:
         node = navigate.get(target, node_id)
+    except BundleBoundaryError as exc:
+        click.echo(f"Error: {exc}", err=True)
+        sys.exit(2)
     except (FileNotFoundError, NotADirectoryError, ValueError) as exc:
         click.echo(f"Error: {exc}", err=True)
         sys.exit(1)
@@ -508,6 +537,9 @@ def read(
     target = Path(path)
     try:
         nodes = navigate.read_tier(target, tier, status=status)
+    except BundleBoundaryError as exc:
+        click.echo(f"Error: {exc}", err=True)
+        sys.exit(2)
     except (FileNotFoundError, NotADirectoryError, ValueError) as exc:
         click.echo(f"Error: {exc}", err=True)
         sys.exit(1)
@@ -569,6 +601,9 @@ def query(
     target = Path(path)
     try:
         nodes = navigate.query(target, expr, limit=limit)
+    except BundleBoundaryError as exc:
+        click.echo(f"Error: {exc}", err=True)
+        sys.exit(2)
     except (FileNotFoundError, NotADirectoryError, ValueError) as exc:
         click.echo(f"Error: {exc}", err=True)
         sys.exit(1)
