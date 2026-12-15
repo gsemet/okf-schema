@@ -140,8 +140,8 @@ def test_init_then_new_creates_a_valid_bundle_that_keeps_the_authored_concept(
     generated = re.search(r"generated:\n  by: ''\n  at: '(\S+)'\n", concept.read_text("utf-8"))
     assert generated is not None
     written = datetime.datetime.strptime(generated.group(1), "%Y-%m-%dT%H:%M:%SZ")
-    written = written.replace(tzinfo=datetime.timezone.utc)
-    now = datetime.datetime.now(datetime.timezone.utc)
+    written = written.replace(tzinfo=datetime.UTC)
+    now = datetime.datetime.now(datetime.UTC)
     assert abs(now - written) < datetime.timedelta(minutes=5)
     base_schema = (bundle / "_schema" / "_base.schema.yaml").read_text(encoding="utf-8")
     assert "timestamp:" not in base_schema

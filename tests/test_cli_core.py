@@ -482,9 +482,9 @@ def _run_new(
     """Run ``new`` and return its result with the UTC times taken just before and after."""
     command = ["--quiet"] if quiet else []
     command += ["new", "--path", str(bundle), "--name", name, *args]
-    before = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+    before = datetime.datetime.now(datetime.UTC).replace(microsecond=0)
     result = CliRunner().invoke(cli, command)
-    after = datetime.datetime.now(datetime.timezone.utc)
+    after = datetime.datetime.now(datetime.UTC)
     return result, before, after
 
 
@@ -535,7 +535,7 @@ def test_new_writes_generated_at_now_and_an_empty_by(tmp_path: Path) -> None:
     assert isinstance(generated["at"], str)
     assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", generated["at"])
     written = datetime.datetime.strptime(generated["at"], "%Y-%m-%dT%H:%M:%SZ").replace(
-        tzinfo=datetime.timezone.utc
+        tzinfo=datetime.UTC
     )
     assert before <= written <= after
 

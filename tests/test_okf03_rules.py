@@ -728,7 +728,7 @@ def test_trust_command_prints_the_current_tier(tmp_path: Path) -> None:
 )
 @Parametrization.case(
     name="native_datetime",
-    value=datetime.datetime(2026, 6, 15, 0, 0, tzinfo=datetime.timezone.utc),
+    value=datetime.datetime(2026, 6, 15, 0, 0, tzinfo=datetime.UTC),
     expected="2026-06-15T00:00:00+00:00",
 )
 @Parametrization.case(
@@ -773,7 +773,7 @@ def test_dates_stale_when_now_reaches_stale_after(
         "2026-06-15T02:00:00+02:00",
         "2026-06-14T13:00:00-11:00",
         datetime.date(2026, 6, 15),
-        datetime.datetime(2026, 6, 15, tzinfo=datetime.timezone.utc),
+        datetime.datetime(2026, 6, 15, tzinfo=datetime.UTC),
     ):
         assert _is_stale({"stale_after": value}) is stale, value
 

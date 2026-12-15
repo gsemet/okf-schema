@@ -161,7 +161,7 @@ For detailed information on `$ref` support and schema composition, see the [full
 
 ## Installation
 
-Use UV to install this tool, or to use in your skill:
+Use UV to install this tool, or to use in your skill. It requires Python 3.12 or later:
 
 ```bash
 uv tool install okf-schema

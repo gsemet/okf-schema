@@ -35,7 +35,7 @@ guideline to follow.
 
 ## Installation
 
-Install or upgrade the Python CLI tool with `uv`:
+Install or upgrade the Python CLI tool with `uv`. It requires Python 3.12 or later:
 
 ```bash
 uv tool install okf-schema

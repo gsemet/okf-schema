@@ -3,7 +3,7 @@ name = "okf-schema"
 version = "0.19.0"
 description = "CLI tool and Python library for working with OKF (Open Knowledge Format) bundles"
 authors = [{ name = "Gaetan Semet", email = "gaetan@xeberon.net" }]
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 readme = "README.md"
 license = "MIT"
 classifiers = [
@@ -11,8 +11,6 @@ classifiers = [
     "Intended Audience :: Developers",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
-    "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Topic :: Software Development :: Libraries :: Python Modules",
@@ -76,7 +74,7 @@ include = ["src/okf_schema"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py310"
+target-version = "py312"
 
 [tool.ruff.lint]
 select = [
@@ -131,7 +129,7 @@ show_missing = true
 skip_covered = false
 
 [tool.mypy]
-python_version = "3.10"
+python_version = "3.12"
 warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = true

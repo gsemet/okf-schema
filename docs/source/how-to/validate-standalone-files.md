@@ -260,7 +260,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.10'
+          python-version: '3.12'
       - run: pip install okf-schema
       - run: |
           okf-schema validate-md \
@@ -275,7 +275,7 @@ Add to `.gitlab-ci.yml`:
 
 ```yaml
 validate:markdown:
-  image: python:3.10
+  image: python:3.12
   script:
     - pip install okf-schema
     - okf-schema validate-md
