@@ -772,8 +772,10 @@ def build_model(root: Path) -> Model:
             coverage_target=target,
             exempt=exempt,
             exemption_reason=_text(fm.get("exemption_reason")),
-            implemented_in=[] if coverage is not None else list(record["implementation"]["files"]),
-            tested_in=[] if coverage is not None else list(record["tests"]["files"]),
+            implemented_in=[]
+            if coverage is not None
+            else sorted(record["implementation"]["files"]),
+            tested_in=[] if coverage is not None else sorted(record["tests"]["files"]),
             scenarios=parse_scenarios(text),
             known_issues=parse_known_issues(text),
             declared=_declared(identifier, fm.get("scenarios"), markers),
