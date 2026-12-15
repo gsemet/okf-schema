@@ -12,6 +12,7 @@ JSON report is now format_version 3.
 
 ### Feat
 
+- **cli**: init and new write OKF 0.3 provenance
 - **okfreq**: write one-page and multi-page HTML reports
 - **okf**: target OKF 0.3 and keep reading 0.2 bundles
 
