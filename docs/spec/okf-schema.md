@@ -859,7 +859,7 @@ A bundle conforms when all of these hold.
 - [ ] Each concept has a `type` that has a schema, a `title`, a `description` and `generated`
       with `at` and `by`.
 - [ ] No part that the tool writes (`links`, `backlinks`, `status` of a projection, the
-      `### Links` section, the body of an `index.md`) was edited by hand.
+      `### Links` section, the zone of an `index.md`) was edited by hand.
 
 ## Reasons for the main choices
 
@@ -934,24 +934,7 @@ generated: {at: "2026-07-01T00:00:00Z", by: "human:ann"}
 # First
 ```
 
-4. **`index` drops the sections that an author wrote.** The body of an `index.md` is
-   written by the tool. A section that an author appended is removed by the next run. Only the
-   frontmatter of the root `index.md` is kept. Keep authored text in a concept and not in an
-   index.
-
-<!-- gap: index-drops-sections file=kept.md -->
-```markdown
----
-type: note
-title: Kept
-description: A concept in an indexed folder.
-generated: {at: "2026-07-01T00:00:00Z", by: "human:ann"}
----
-
-# Kept
-```
-
-5. **Attested Computation is not checked.** OKF 0.3 section 10.2 requires `runtime` for the type
+4. **Attested Computation is not checked.** OKF 0.3 section 10.2 requires `runtime` for the type
    `Attested Computation` and gives `parameters` entries a `name` and a `type`.
    `okf-schema` has no built-in check of these fields. A concept of this type without
    `runtime` is accepted. Only the path fields (`computation`, `executor.resource`,

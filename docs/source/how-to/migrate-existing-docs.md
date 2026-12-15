@@ -80,7 +80,10 @@ Fix errors, add missing fields, and repeat until the bundle is conformant.
 okf-schema index --path my-okf-docs/bundle
 ```
 
-This creates `index.md` files in every directory, giving you a navigable table of contents.
+This creates a missing `index.md` in every directory and keeps the text of the ones
+you already have: it only adds or updates a block between `<!-- okf:index:start -->`
+and `<!-- okf:index:end -->`, giving you a navigable table of contents. Entries you
+wrote that reach no concept are reported as warnings and kept.
 
 ## See also
 

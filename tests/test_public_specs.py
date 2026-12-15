@@ -414,19 +414,6 @@ def _gap_index_old_descriptions(tmp_path: Path) -> None:
     assert "New words" not in text
 
 
-def _gap_index_drops_sections(tmp_path: Path) -> None:
-    bundle, _ = _bundle_of("schema", "index-drops-sections", tmp_path)
-    assert CliRunner().invoke(cli, ["index", "--path", str(bundle)]).exit_code == 0
-    index = bundle / "index.md"
-    index.write_text(
-        index.read_text(encoding="utf-8") + "\n## My hand-written section\n\nText.\n",
-        encoding="utf-8",
-    )
-    assert CliRunner().invoke(cli, ["index", "--path", str(bundle)]).exit_code == 0
-    assert "My hand-written section" not in index.read_text(encoding="utf-8")
-    assert 'okf_version: "0.3"' in index.read_text(encoding="utf-8")
-
-
 def _gap_attested_computation(tmp_path: Path) -> None:
     bundle, _ = _bundle_of("schema", "attested-computation-unchecked", tmp_path)
     assert validate_bundle_cli("schema", bundle).codes == ["W6"]
@@ -457,7 +444,6 @@ GAPS: dict[str, dict[str, Callable[[Path], None]]] = {
         "w7-block-lists": _gap_w7,
         "w13-scope-resource": _gap_w13,
         "index-old-descriptions": _gap_index_old_descriptions,
-        "index-drops-sections": _gap_index_drops_sections,
         "attested-computation-unchecked": _gap_attested_computation,
     },
     "kb": {

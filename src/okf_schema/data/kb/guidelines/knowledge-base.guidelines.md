@@ -111,7 +111,7 @@ the edges. Never hand-edit that section; it is not authored content.
 ## 5. Validate before commit
 
 ```bash
-just knowledge-lint          # auto-format frontmatter + rebuild index
+just knowledge-lint          # auto-format frontmatter + update the index zone (text outside it is kept)
 just knowledge-validate      # 0 errors, 0 warnings required
 just knowledge-lint-check    # verify no pending format changes
 ```

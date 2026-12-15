@@ -186,7 +186,11 @@ def update(
 
     This is equivalent to running ``okf-schema index`` followed by
     ``okf-schema lint`` — the recommended workflow after editing
-    concepts in a knowledge base.
+    concepts in a knowledge base. The index step rewrites only the zone between
+    ``<!-- okf:index:start -->`` and ``<!-- okf:index:end -->`` of each
+    ``index.md``; the rest of the file is the author's. A warning goes to
+    standard error for an index skipped because its comments do not form one
+    zone, and for a list entry outside the zone whose link reaches no concept.
 
     It then prints every error and every warning it did not fix, the findings of
     ``okfkb validate`` without ``--check-links``. ``--check`` and ``--diff`` write
@@ -235,6 +239,9 @@ def update(
             click.echo(f"  {dr.superseded_doc}: {dr.reason}", err=True)
 
     # Report index updates
+    for index_update in result.index_updates:
+        for warning in index_update.warnings:
+            click.echo(f"Warning: {warning}", err=True)
     updated = sum(1 for u in result.index_updates if u.action == "updated")
     created = sum(1 for u in result.index_updates if u.action == "created")
     unchanged = sum(1 for u in result.index_updates if u.action == "unchanged")

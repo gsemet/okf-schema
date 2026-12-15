@@ -2,6 +2,17 @@
 
 ## 2026-12-15
 
+### Keep authored text in `okf-schema index`
+
+- Why: `index` rewrote the whole `index.md` and dropped the sections an author had written
+  (CR-113). It now maintains one marked zone and leaves the rest of the file alone.
+- [SwRS-OKFSCHEMA-CORE-004](swrs/core/SwRS-OKFSCHEMA-CORE-004.md) words the zone in its
+  normative sentence and scenarios S1, S3 and S5, and adds S6 (text outside the zone stays,
+  warnings for entries that reach no concept, indexes skipped when the comments do not form
+  one zone). ID, UUID and description are unchanged; the lifecycle is unchanged and none is
+  approved by this entry.
+- `tests/test_cli_remaining.py` joins its `tested_in_files`.
+
 ### Name the public specifications as documentation
 
 - Why: three public specifications and their human pages now describe the contracts of

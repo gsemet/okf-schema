@@ -220,6 +220,33 @@ def test_lint_and_index_are_deterministic_and_preserve_authored_content(
     assert "- [Timer](timer.md) — The timer counts ticks." in index
 
 
+# @accepts_req StRS-OKFSCHEMA-CORE-002#S2
+def test_index_keeps_the_text_of_an_index_and_updates_only_its_zone(
+    installed_product: InstalledProduct, tmp_path: Path
+) -> None:
+    """An index written by hand keeps its text; a new concept reaches the zone."""
+    bundle = _initialize_bundle(installed_product, tmp_path)
+    _write_concepts(bundle)
+    index = bundle / "concepts" / "index.md"
+    authored = "# Time\n\n## Why\n\nWritten by hand.\n\n* [Clock](./clock.md) - my words\n"
+    index.write_bytes(authored.encode("utf-8"))
+    installed_product.run("okf-schema", "index", "--path", str(bundle), cwd=tmp_path, check=True)
+    (bundle / "concepts" / "alarm.md").write_text(
+        _TIMER.replace("Timer", "Alarm").replace("timer counts ticks", "alarm rings"),
+        encoding="utf-8",
+    )
+
+    installed_product.run("okf-schema", "index", "--path", str(bundle), cwd=tmp_path, check=True)
+    first = _snapshot(tmp_path)
+    installed_product.run("okf-schema", "index", "--path", str(bundle), cwd=tmp_path, check=True)
+
+    text = index.read_text(encoding="utf-8")
+    start = text.index("<!-- okf:index:start -->")
+    assert text[:start].rstrip("\n") == authored.rstrip("\n")
+    assert "- [Alarm](alarm.md) — The alarm rings." in text[start:]
+    assert first == _snapshot(tmp_path)
+
+
 # @accepts_req StRS-OKFSCHEMA-CORE-002#S3
 def test_inspection_reports_matching_concepts_and_changes_no_file(
     installed_product: InstalledProduct, tmp_path: Path
