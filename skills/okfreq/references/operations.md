@@ -47,7 +47,7 @@ okfreq lint . --prose --check-links --project-root .
 okfreq generate-report . --output-json dist/requirements-report.json \
   --output-summary-md dist/requirements-report.md
 okfreq generate-report . --html-single dist/requirements-report.html \
-  --html-site dist/requirements-site
+  --html-site dist/requirements-site --html-chunks dist/requirements-chunks
 ```
 
 `--check` exits non-zero when generated fields are stale. `--diff` prints the
@@ -86,7 +86,10 @@ options, `generate-report` writes JSON, schema and Markdown under the resolved
 bundle's parent's `dist/`; it does not print the report body to stdout. Prefer
 explicit project `dist/` paths for predictable placement. `--html-single FILE`
 writes one self-contained HTML page and `--html-site DIR` a multi-page site
-(`index.html` is its home page); naming either writes only the files you name. The
+(`index.html` is its home page); `--html-chunks DIR` writes the page bodies, `viewer.css`, `viewer.js`,
+`search-index.js` and a `manifest.json` for a site that adds its own head, header and footer (embedding
+and restyling are in the `embedding.md` reference of this skill); naming any of the three writes only
+the files you name. The
 site writer overwrites its own files, keeps any other file and deletes nothing, so
 empty the folder first for a clean site. A bundle that cannot be read writes nothing.
 Both HTML reports ignore retired behaviours (`superseded`, `deprecated`, `archived`)

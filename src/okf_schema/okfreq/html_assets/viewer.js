@@ -1,24 +1,26 @@
 // okfreq HTML report: History, search, Play on the use case map and the use case diagram.
-// Every page reads without this file.
+// Every page reads without this file. Every control is optional: a page without one of them has no
+// error, only no History, no search or no Play. The script sets no inline style; it sets classes.
 "use strict";
 (() => {
   const history = document.getElementById("history");
   const KEY = "okfreq-history";
   const keep = v => { try { localStorage.setItem(KEY, v); } catch (e) { /* the browser refuses storage: History still works */ } };
   const box = document.getElementById("search"), q = document.getElementById("q"), res = document.getElementById("results");
-  if (history) history.onchange = () => { keep(history.checked ? "1" : "0"); if (box && !box.hidden) draw(); };
+  // Search needs its box, its field and its results; with one missing there is no search and "/" is the host's.
+  const search = box && q && res;
+  if (history) {
+    try { history.checked = localStorage.getItem(KEY) === "1"; } catch (e) { /* no storage: History starts off */ }
+    history.addEventListener("change", () => { keep(history.checked ? "1" : "0"); if (search && !box.hidden) draw(); });
+  }
 
   // ---- search; the links of the index are relative to the folder of this script
-  const base = document.currentScript.src.replace(/[^/]*$/, "");
+  const here = document.currentScript;
+  const base = here && here.src ? here.src.replace(/[^/]*$/, "") : "";
   let hits = [], sel = 0;
   const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
   const open = () => { box.hidden = false; q.value = ""; draw(); q.focus(); };
   const close = () => { box.hidden = true; };
-  const opener = document.getElementById("search-open");
-  if (opener) opener.onclick = open;
-  const closer = document.getElementById("search-close");
-  if (closer) closer.onclick = close;
-  if (box) box.onclick = e => { if (e.target === box) close(); };
   // An ID match is a match between the query and the full ID `i` of an entry, by one of two rules: the ID parts (at
   // least two dash-separated parts equal to the last parts of the ID, in any case, the last one compared as a number,
   // so `block-14` finds BLOCK-014 and not BLOCK-140), or a bare number (digits only, the number of the ID's last part).
@@ -48,39 +50,44 @@
     sel = 0; mark();
   }
   const mark = () => res.querySelectorAll("a").forEach(a => a.classList.toggle("sel", +a.dataset.i === sel));
-  if (q) {
-    q.oninput = draw;
-    q.onkeydown = e => {
+  if (search) {
+    const opener = document.getElementById("search-open");
+    if (opener) opener.addEventListener("click", open);
+    const closer = document.getElementById("search-close");
+    if (closer) closer.addEventListener("click", close);
+    box.addEventListener("click", e => { if (e.target === box) close(); });
+    q.addEventListener("input", draw);
+    q.addEventListener("keydown", e => {
       if (e.key === "ArrowDown") sel = Math.min(hits.length - 1, sel + 1);
       else if (e.key === "ArrowUp") sel = Math.max(0, sel - 1);
       else if (e.key === "Enter" && hits[sel]) { location.href = base + hits[sel].h; return; }
       else if (e.key === "Escape") { close(); return; }
       else return;
       e.preventDefault(); mark();
-    };
+    });
+    addEventListener("keydown", e => {
+      if (e.key === "Escape" && !box.hidden) { close(); return; }
+      if (!box.hidden || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.target.isContentEditable) return;
+      // data-okfreq-slash="off" on the search box leaves "/" to the host; the button and Escape still work.
+      if (e.key === "/" && box.getAttribute("data-okfreq-slash") !== "off") { e.preventDefault(); open(); }
+    });
   }
-  addEventListener("keydown", e => {
-    if (!box) return;
-    if (e.key === "Escape" && !box.hidden) { close(); return; }
-    if (!box.hidden || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
-    if (e.key === "/") { e.preventDefault(); open(); }
-  });
 
   // ---- Play a path on the map: a dot walks the path, step by step
-  document.querySelectorAll("[data-play]").forEach(b => { b.hidden = false; });
   const svg = document.querySelector("svg.metro");
   if (!svg) return;
+  document.querySelectorAll("[data-play]").forEach(b => { b.removeAttribute("hidden"); });
   const NS = "http://www.w3.org/2000/svg";
   const tok = document.createElementNS(NS, "circle");
-  tok.setAttribute("r", "8"); tok.setAttribute("class", "tok"); tok.style.opacity = 0; svg.appendChild(tok);
+  tok.setAttribute("r", "8"); tok.setAttribute("class", "tok"); svg.appendChild(tok);
   let run = 0;
-  // The token colour is the colour of the path: --p1, --p2, --p3 (the third for every later path).
+  // The token colour is the colour of the path: the class path-1, path-2 or path-3 (the third for every later path).
   async function play(pi) {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const me = ++run;
     const steps = [...svg.querySelectorAll(`.tr[data-paths~="${pi}"]`)].sort((a, b) => a.getAttribute(`data-step-${pi}`) - b.getAttribute(`data-step-${pi}`));
     svg.classList.add("playing"); svg.querySelectorAll(".on").forEach(x => x.classList.remove("on"));
-    tok.style.fill = `var(--p${Math.min(pi, 2) + 1})`; tok.style.opacity = 1;
+    tok.setAttribute("class", `tok show path-${Math.min(pi, 2) + 1}`);
     for (const tr of steps) {
       if (me !== run) return;
       tr.classList.add("on");
@@ -97,7 +104,7 @@
         requestAnimationFrame(f);
       });
     }
-    setTimeout(() => { if (me === run) { svg.classList.remove("playing"); tok.style.opacity = 0; } }, 1200);
+    setTimeout(() => { if (me === run) { svg.classList.remove("playing"); tok.classList.remove("show"); } }, 1200);
   }
-  document.querySelectorAll("[data-play]").forEach(b => b.onclick = () => play(+b.dataset.play));
+  document.querySelectorAll("[data-play]").forEach(b => b.addEventListener("click", () => play(+b.dataset.play)));
 })();

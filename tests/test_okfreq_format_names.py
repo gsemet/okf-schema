@@ -17,7 +17,6 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
-import pytest
 from jsonschema import Draft202012Validator
 
 from okf_schema.okfreq import html_model
@@ -39,7 +38,6 @@ NAMES: dict[str, Any] = json.loads(
 EMBED = NAMES["embeddable_report"]
 JSON_NAMES = NAMES["json_report"]
 SOURCE = Path(__file__).resolve().parent.parent / "src" / "okf_schema" / "okfreq"
-STAGE_2 = "stage 2 of CR-117 rewrites viewer.css and viewer.js: the names are not live yet"
 
 
 def _asset(name: str) -> str:
@@ -68,7 +66,7 @@ def _live_classes(tmp_path: Path) -> set[str]:
     return classes
 
 
-# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-018#S4
 def test_the_manifest_keeps_the_keys_and_the_files_of_format_1(tmp_path: Path) -> None:
     files = chunks_of(rich_project(tmp_path))
     manifest = manifest_of(files)
@@ -95,7 +93,7 @@ def test_the_manifest_keeps_the_keys_and_the_files_of_format_1(tmp_path: Path) -
     Draft202012Validator(manifest_schema()).validate(manifest)
 
 
-# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-018#S4
 def test_the_bodies_keep_the_wrapper_and_the_classes_of_format_1(tmp_path: Path) -> None:
     files = chunks_of(rich_project(tmp_path / "wrap"))
     for name, data in files.items():
@@ -107,7 +105,7 @@ def test_the_bodies_keep_the_wrapper_and_the_classes_of_format_1(tmp_path: Path)
     assert EMBED["mermaid_class"] in live
 
 
-# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-018#S4
 def test_the_scope_classes_of_format_1_are_the_positions_of_the_palette() -> None:
     names = [name for name in EMBED["classes_scope_and_path"] if name.startswith("area-")]
     live = {scope_class(colour) for colour in html_model.AREA_COLOURS}
@@ -115,20 +113,20 @@ def test_the_scope_classes_of_format_1_are_the_positions_of_the_palette() -> Non
     assert set(names) <= live and len(live) == 17
 
 
-@pytest.mark.skip(reason=STAGE_2)
-# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
-def test_the_path_classes_of_format_1_are_in_the_bodies() -> None:
-    raise AssertionError("path-1 to path-3 are written by stage 2")
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-018#S4
+def test_the_path_classes_of_format_1_are_in_the_bodies(tmp_path: Path) -> None:
+    names = [name for name in EMBED["classes_scope_and_path"] if name.startswith("path-")]
+    assert names == ["path-1", "path-2", "path-3"]
+    assert set(names) <= _live_classes(tmp_path)
 
 
-@pytest.mark.skip(reason=STAGE_2)
-# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-018#S4
 def test_the_colour_settings_of_format_1_are_in_the_stylesheet() -> None:
     sheet = _asset("viewer.css")
     assert all(name in sheet for name in EMBED["settings"])
 
 
-# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-018#S4
 def test_the_script_keeps_the_ids_the_key_and_the_data_of_format_1() -> None:
     script = _asset("viewer.js")
     for identifier in EMBED["ids"]:
@@ -145,13 +143,12 @@ def test_the_script_keeps_the_ids_the_key_and_the_data_of_format_1() -> None:
         assert f'"{name}"' in script, name
 
 
-@pytest.mark.skip(reason=STAGE_2)
-# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-018#S4
 def test_the_script_keeps_the_attribute_that_turns_the_slash_key_off() -> None:
     assert "data-okfreq-slash" in _asset("viewer.js")
 
 
-# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-018#S4
 def test_the_search_data_keeps_its_global(tmp_path: Path) -> None:
     files = chunks_of(rich_project(tmp_path))
     assert (
@@ -159,7 +156,7 @@ def test_the_search_data_keeps_its_global(tmp_path: Path) -> None:
     )
 
 
-# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-018#S4
 def test_every_diagram_page_has_one_mermaid_element(tmp_path: Path) -> None:
     files = chunks_of(rich_project(tmp_path))
     manifest = manifest_of(files)
@@ -169,7 +166,7 @@ def test_every_diagram_page_has_one_mermaid_element(tmp_path: Path) -> None:
         assert found == (1 if "diagram" in page else 0), page["path"]
 
 
-# @tests_req SwRS-OKFSCHEMA-OKFREQ-004#S1
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-004#S5
 def test_the_json_report_keeps_the_keys_of_format_3() -> None:
     schema = report_schema()
     assert schema["properties"]["format_version"]["const"] == JSON_NAMES["format_version"] == 3
@@ -193,14 +190,14 @@ def test_the_json_report_keeps_the_keys_of_format_3() -> None:
     assert not missing, f"keys of format 3 of the JSON report are gone from its schema: {missing}"
 
 
-# @tests_req SwRS-OKFSCHEMA-OKFREQ-004#S1
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-004#S5
 def test_the_example_json_report_validates_against_the_schema() -> None:
     example = REPO_ROOT / "examples" / "okfreq-examples" / "dist" / "requirements-report.json"
     data = json.loads(example.read_text(encoding="utf-8"))
     Draft202012Validator(report_schema()).validate(data)
 
 
-# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-018#S4
 def test_a_tier_other_than_the_two_main_ones_keeps_the_manifest_levels(tmp_path: Path) -> None:
     from okf_schema.okfreq.core import create_requirement, init_requirements
 

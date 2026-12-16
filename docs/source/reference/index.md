@@ -15,4 +15,5 @@ okfreq-cli
 okfreq-frontmatter
 okfreq-configuration
 okfreq-acceptance-paths
+okfreq-report-formats
 ```

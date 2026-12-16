@@ -66,9 +66,26 @@ class MetroMap:
     rows: int
 
 
-def path_colour(index: int) -> str:
-    """Return the CSS colour of path ``index``: the first three paths, then the third again."""
-    return f"var(--p{min(index, MAX_PATH_COLOURS - 1) + 1})"
+def path_class(index: int) -> str:
+    """Return the class of the colour of path ``index``: ``path-1`` to ``path-3``.
+
+    .. versionadded:: 0.20.0
+
+    The first three paths have a colour each; every later path has the third again.
+
+    Args:
+        index:
+            The position of the path on the map, from 0.
+
+    Returns:
+        The class, whose rule in ``viewer.css`` sets the colour from ``--okfreq-p1`` to
+        ``--okfreq-p3``.
+
+    Examples:
+        >>> [path_class(i) for i in range(4)]
+        ['path-1', 'path-2', 'path-3', 'path-3']
+    """
+    return f"path-{min(index, MAX_PATH_COLOURS - 1) + 1}"
 
 
 def _wrap(value: str, width: int) -> list[str]:
@@ -260,15 +277,16 @@ def _pill_width(identifier: str, count: str) -> float:
 
 
 def _pill(
-    left: float, cy: float, identifier: str, count: str, stroke: str, dashed: bool = False
+    left: float, cy: float, identifier: str, count: str, colour: str, dashed: bool = False
 ) -> str:
     width = _pill_width(identifier, count)
     x = f"{left + width / 2:.0f}"
     dash = ' stroke-dasharray="4 3"' if dashed else ""
     return (
-        f'<rect class="pill" x="{left:.0f}" y="{cy - PILL_HEIGHT / 2:.0f}" width="{width:.0f}" '
+        f'<rect class="pill {colour}" x="{left:.0f}" y="{cy - PILL_HEIGHT / 2:.0f}" '
+        f'width="{width:.0f}" '
         f'height="{PILL_HEIGHT}"'
-        f' rx="12" stroke="{stroke}"{dash}/><text class="pt" text-anchor="middle"><tspan x="{x}" '
+        f' rx="12"{dash}/><text class="pt" text-anchor="middle"><tspan x="{x}" '
         f'y="{cy - 3:.0f}">'
         f'{esc(identifier)}</tspan><tspan x="{x}" y="{cy + 11:.0f}">{esc(count)}</tspan></text>'
     )
@@ -506,7 +524,7 @@ def metro_svg(model: Model, paths: list[MainPath], from_dir: str) -> str:
             shift = f"0,{offset:g}" if y1 == y2 else f"{offset:g},{offset:g}"
             transform = f' transform="translate({shift})"' if offset else ""
             parts.append(
-                f'<path class="ln" d="{d}"{transform} stroke="{path_colour(path)}" stroke-width="7"'
+                f'<path class="ln {path_class(path)}" d="{d}"{transform} stroke-width="7"'
                 ' stroke-linecap="round" fill="none"/>'
             )
         parts.append(f'<path class="hit" d="{d}"/>')
@@ -518,7 +536,7 @@ def metro_svg(model: Model, paths: list[MainPath], from_dir: str) -> str:
                     my,
                     edge.via.id,
                     count,
-                    path_colour(edge.paths[0]),
+                    path_class(edge.paths[0]),
                 )
             )
             parts.append(_dots(scenarios_of(model, edge.via), mx, my + PILL_HEIGHT / 2 + 10, True))
@@ -546,7 +564,7 @@ def metro_svg(model: Model, paths: list[MainPath], from_dir: str) -> str:
             tag = "a" if href else "g"
             same = option.id in main_ids
             count = count_of(option.id)
-            pill = "" if same else _pill(stem + 24, row_at, option.id, count, "var(--alt)", True)
+            pill = "" if same else _pill(stem + 24, row_at, option.id, count, "alt", True)
             below = dots_below(node, option)
             owner = (
                 f'<text class="oid"><tspan x="{stem + 22}" y="{row_at - 3}">'
@@ -572,9 +590,9 @@ def metro_svg(model: Model, paths: list[MainPath], from_dir: str) -> str:
             href_attr = f' href="{esc(href)}"' if href else ""
             rows.append(
                 f'<{tag} class="tr opt"{href_attr} data-option=""><title>{esc(label)}</title>'
-                f'<path class="ln" d="M{stem},{row_at} L{stem + (18 if same else 12)},{row_at}" '
-                f'stroke="var(--alt)"'
-                ' stroke-width="2" stroke-dasharray="3 3" fill="none"/>'
+                f'<path class="ln alt" '
+                f'd="M{stem},{row_at} L{stem + (18 if same else 12)},{row_at}" '
+                'stroke-width="2" stroke-dasharray="3 3" fill="none"/>'
                 + ("" if same else f'<circle class="end" cx="{stem + 16}" cy="{row_at}" r="4"/>')
                 + pill
                 + owner
@@ -585,21 +603,21 @@ def metro_svg(model: Model, paths: list[MainPath], from_dir: str) -> str:
             last_row = row_at
             row_at += PILL_HEIGHT + (16 if below else 0) + len(caption) * LINE + 16
         out.append(
-            f'<path d="M{stem},{y + 14} L{stem},{last_row}" stroke="var(--alt)" stroke-width="2"'
+            f'<path class="stem" d="M{stem},{y + 14} L{stem},{last_row}" stroke-width="2"'
             ' stroke-dasharray="3 3" fill="none"/>'
         )
         out.append("".join(rows))
     for node in mp.nodes:
         x, y = x_of(node), y_of(node)
         lead = min(node.paths)
-        ring = f' style="stroke:{path_colour(lead)}"' if node.goal else ""
+        ring = f' class="{path_class(lead)}"' if node.goal else ""
         cls = f"st{' goal' if node.goal else ''}{' join' if len(node.paths) > 1 else ''}"
         others = [p for p in sorted(node.paths) if p != lead]
         tone = ""
         if node.goal and others:
             arc = 3.14159265 * 26 / (2 * (len(others) + 1))
             tone = "".join(
-                f'<circle cx="{x:g}" cy="{y:g}" r="13" class="tone" style="stroke:{path_colour(p)}"'
+                f'<circle cx="{x:g}" cy="{y:g}" r="13" class="tone {path_class(p)}"'
                 f' stroke-dasharray="{arc:.1f} {arc * 2:.1f}" stroke-dashoffset="{-i * 6:.0f}"/>'
                 for i, p in enumerate(others)
             )
@@ -610,8 +628,7 @@ def metro_svg(model: Model, paths: list[MainPath], from_dir: str) -> str:
         ]
         badges = "".join(
             f'<g class="badge"><circle cx="{x - LANE - at * 20:g}" cy="{y + 40:g}" r="9"'
-            f' style="fill:{path_colour(i)};stroke:none"/><text style="fill:var(--paper)" '
-            f'x="{x - LANE - at * 20:g}"'
+            f' class="{path_class(i)}"/><text x="{x - LANE - at * 20:g}"'
             f' y="{y + 44:g}" text-anchor="middle">{i + 1}</text></g>'
             for at, i in enumerate(starts)
         )
@@ -631,7 +648,7 @@ def metro_svg(model: Model, paths: list[MainPath], from_dir: str) -> str:
     full = int(max(width, right + 16) + 0.999)
     return (
         f'<svg class="metro" width="{full}" viewBox="0 0 {full} {view_height:g}" '
-        f'style="min-width:{round(full * 0.85)}px"'
+        f'style="--okfreq-map-width:{round(full * 0.85)}px"'
         ' role="group" aria-label="Map of the use case: states joined by steps, the paths joining '
         "at shared"
         ' states; each cited behaviour is a link">' + "".join(out) + "</svg>"
@@ -642,7 +659,7 @@ def metro_list(model: Model, paths: list[MainPath], from_dir: str) -> str:
     """Draw the same map for narrow screens: one vertical line per path."""
     parts: list[str] = []
     for path_index, path in enumerate(paths):
-        colour = f'style="--pc:{path_colour(path_index)}"'
+        colour = path_class(path_index)
         rows: list[str] = []
         for index, step in enumerate(path.steps):
             options = ""
@@ -673,8 +690,9 @@ def metro_list(model: Model, paths: list[MainPath], from_dir: str) -> str:
             )
         title = esc(path.id or str(path_index + 1))
         parts.append(
-            f'<h3 class="pname" {colour}>Path {title}: {esc(path.title)}</h3><ol class="vline" '
-            f"{colour}>{''.join(rows)}</ol>"
+            f'<h3 class="pname {colour}">Path {title}: {esc(path.title)}</h3>'
+            f'<ol class="vline {colour}">'
+            f"{''.join(rows)}</ol>"
         )
     return f'<div class="metro-list">{"".join(parts)}</div>'
 
@@ -705,6 +723,6 @@ __all__ = [
     "map_summary",
     "metro_list",
     "metro_svg",
-    "path_colour",
+    "path_class",
     "walk_count",
 ]

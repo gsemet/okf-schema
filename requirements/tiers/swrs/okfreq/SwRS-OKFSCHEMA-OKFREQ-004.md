@@ -20,6 +20,7 @@ implemented_in_files:
 - src/okf_schema/okfreq/core.py
 tested_in_files:
 - tests/test_okfreq.py
+- tests/test_okfreq_format_names.py
 owner: okf-schema maintainers
 verification_method: test
 verification_criteria: Focused regression tests and the complete project
@@ -44,6 +45,8 @@ scenarios:
   title: Report unhealthy requirements
 - id: S4
   title: Carry the description of a scope in the reports
+- id: S5
+  title: Describe in the JSON Schema the keys another tool reads
 default_owner_email: gaetan@xeberon.net
 ---
 
@@ -87,6 +90,16 @@ counts as separate inspectable metrics.
   published JSON Schema describes them, `format_version` stays 3 and a scope
   described by nothing gains no key; the Markdown "By scope" table gains `Title`
   and `Description` columns only when a scope is described
+
+### Scenario S5: Describe in the JSON Schema the keys another tool reads
+
+- GIVEN a report written by `okfreq generate-report`
+- WHEN its JSON Schema is read
+- THEN it describes a requirement's `frontmatter` keys `title`, `description` and the lifecycle
+  (named `req_lifecycle` by default, and not required, since a project can rename it), and
+  `scan.source_and_test_directories` with each scope's `title`, `description` and `apart`;
+  `format_version` stays 3 because nothing is removed or renamed, and `marker_coverage` and
+  `legacy` are outside the contract
 
 ### Verification notes
 

@@ -2,6 +2,20 @@
 
 ## 2026-12-16
 
+### Write report page bodies another site can embed and restyle
+
+- Why: a site with its own head, header, footer and style could not show the requirements
+  report without copying its HTML (CR-117). `okfreq generate-report --html-chunks DIR` now
+  writes the page bodies, the stylesheet, the script and a manifest with a format number, and
+  the stylesheet is confined to the report, so a host can restyle it.
+- [SwRS-OKFSCHEMA-OKFREQ-018](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-018.md) (the bodies and the
+  manifest) and [SwRS-OKFSCHEMA-OKFREQ-019](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-019.md) (what a
+  host can customise) are new, proposed and not approved by this entry.
+- [SwRS-OKFSCHEMA-OKFREQ-004](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-004.md) gains S5 (the keys the
+  JSON Schema now describes; the number stays 3) and
+  [SwRS-OKFSCHEMA-OKFREQ-016](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-016.md) gains S12 (the site
+  pages hold the same bodies). Their IDs, UUIDs, descriptions and lifecycles are unchanged.
+
 ### Describe the scopes of a requirement bundle
 
 - Why: a project could not say, in `config.yml`, what each of its scopes is, so the

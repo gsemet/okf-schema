@@ -1,5 +1,13 @@
 # Update Log
 
+## 2026-12-16
+
+- Added a `### Use case diagram` section to `StRS-CORE-001`, a Markdown mark in the `Core`
+  scope description, and a third behaviour `SwRS-CORE-003` retired with `okfreq supersede`,
+  so that the embeddable report's manifest (`dist/requirements-manifest.json`) shows a diagram,
+  a retired requirement and both forms of a description. The JSON and Markdown reports count the
+  retired behaviour, so their coverage goes down; the README explains it.
+
 ## 2026-11-24
 
 - Moved the example to `strs_test_coverage_mode: linked-swrs-and-acceptance-paths`.

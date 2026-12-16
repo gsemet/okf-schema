@@ -59,16 +59,23 @@ def test_checked_in_example_accepts_its_main_path() -> None:
     assert findings["errors"] == [] and not [w for w in findings["warnings"] if "W00" in w[:4]]
     coverage = next(r for r in report(root)["requirements"] if r["id"] == "StRS-CORE-001")
     details = coverage["stakeholder_test_coverage"]
-    assert details["status"] == "covered"
+    # The retired behaviour SwRS-CORE-003 has no marker, so the use case reads "missing" in
+    # the JSON report, which counts it; the manifest, which does not, gives 100 % (see the README).
+    assert details["status"] == "missing"
     assert details["paths"] == {"total": 1, "tested": 1, "accepted": 1}
     assert details["tests"]["files"] == ["tests/test_export.py"]
     assert details["acceptance_tests"]["files"] == ["tests/test_acceptance_export.py"]
-    assert all(item["status"] == "covered" for item in details["linked_swrs"])
-    assert all(
-        record["transitions"]["missing"] == []
+    statuses = {item["id"]: item["status"] for item in details["linked_swrs"]}
+    assert statuses == {
+        "SwRS-CORE-001": "covered",
+        "SwRS-CORE-002": "covered",
+        "SwRS-CORE-003": "missing",
+    }
+    assert {
+        record["id"]: record["transitions"]["missing"]
         for record in report(root)["requirements"]
         if record["id"].startswith("SwRS-")
-    )
+    } == {"SwRS-CORE-001": [], "SwRS-CORE-002": [], "SwRS-CORE-003": ["S1", "S2"]}
 
 
 def test_commented_slow_acceptance_variant_is_not_evidence(tmp_path: Path) -> None:

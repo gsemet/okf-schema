@@ -28,7 +28,7 @@ from .html_common import (
     scenario_dots,
     tests_phrase,
 )
-from .html_metro import map_summary, metro_list, metro_svg, path_colour
+from .html_metro import map_summary, metro_list, metro_svg, path_class
 from .html_model import (
     APART_COLOUR,
     AREA_COLOURS,
@@ -59,7 +59,7 @@ MERMAID_LOADER = (
     "mermaid.run({querySelector:'.ucd .mermaid'}).catch(fail)}catch(error){fail()}})();</script>"
 )
 WAIVED_TAG = ' <span class="tag waived">waived</span>'
-NOSCRIPT_STYLE = "#search-open,.play{display:none!important}"
+NOSCRIPT_STYLE = "#search-open{display:none}"
 HISTORY_SCRIPT = (
     'try{document.getElementById("history").checked='
     'localStorage.getItem("okfreq-history")==="1"}catch(error){}'
@@ -133,7 +133,8 @@ def scope_class(colour: str | None) -> str:
     return ""
 
 
-def body(model: Model, page: Page) -> str:
+# @implements_req SwRS-OKFSCHEMA-OKFREQ-019
+def body(page: Page) -> str:
     """Return the body of a page: its wrapper, with the page's content and its ``<h1>``.
 
     .. versionadded:: 0.20.0
@@ -143,15 +144,12 @@ def body(model: Model, page: Page) -> str:
     breadcrumb, script, style or link, and not the History and Search controls).
 
     Args:
-        model:
-            The model, unused for now; it keeps the signature of the page builders.
         page:
             The page.
 
     Returns:
         The HTML fragment.
     """
-    del model
     classes = " ".join(("okfreq-report", scope_class(page.colour))).strip()
     return f'<div class="{classes}">{page.body}</div>'
 
@@ -167,7 +165,8 @@ def document(model: Model, page: Page) -> str:
         )
         for index, (text, target) in enumerate(page.crumbs)
     )
-    style = f' style="--c:{esc(page.colour)}"' if page.colour else ""
+    scope = scope_class(page.colour)
+    body_class = f' class="{scope}"' if scope else ""
     commit = model.links.commit_link()
     stamp = (
         f"okfreq report generated {esc(model.generated_at)}"
@@ -187,7 +186,8 @@ def document(model: Model, page: Page) -> str:
         f"<title>{esc(page.title)} | {esc(model.title)} requirements</title>\n"
         f'<meta name="description" content="{esc(page.description or HOME_DESCRIPTION)}">\n'
         f'<link rel="stylesheet" href="{esc(asset_link(page.dir, "viewer.css"))}">\n'
-        f"<noscript><style>{NOSCRIPT_STYLE}</style></noscript>\n</head>\n<body{style}>\n"
+        f'<link rel="stylesheet" href="{esc(asset_link(page.dir, "site.css"))}">\n'
+        f"<noscript><style>{NOSCRIPT_STYLE}</style></noscript>\n</head>\n<body{body_class}>\n"
         '<header class="top"><div class="in">'
         '<input type="checkbox" id="history" class="hist" aria-label="Show retired requirements">'
         f"<script>{HISTORY_SCRIPT}</script>"
@@ -198,9 +198,10 @@ def document(model: Model, page: Page) -> str:
         '<button class="btn" id="search-open" type="button" aria-label="Search">Search <kbd>/</kbd>'
         "</button>"
         "</div></header>\n"
-        f"<main>\n{body(model, page)}\n</main>\n"
+        f"<main>\n{body(page)}\n</main>\n"
         f'<footer><div class="in">{stamp}</div></footer>\n'
-        '<div class="search" id="search" hidden role="dialog" aria-label="Search the requirements">'
+        '<div class="search okfreq-report" id="search" hidden role="dialog" '
+        'aria-label="Search the requirements">'
         '<div class="box">'
         '<div class="bar"><input id="q" type="search" placeholder="Search use cases, behaviours, '
         'files" '
@@ -214,7 +215,7 @@ def document(model: Model, page: Page) -> str:
 
 
 def _swatch(colour: str) -> str:
-    return f'<span class="sw" style="background:{esc(colour)}"></span>'
+    return f'<span class="sw {scope_class(colour)}"></span>'
 
 
 def _strip_lead(need: str) -> str:
@@ -794,11 +795,7 @@ def _map_section(model: Model, here: str, paths: list) -> str:
 
     keys = " ".join(
         f'<span><i class="lp{min(i, 2) + 1}"></i>path {esc(p.id or i + 1)}: {esc(p.title)}'
-        + (
-            f', starts at <b class="pnum" style="background:{path_colour(i)}">{i + 1}</b>'
-            if starts_shared(i)
-            else ""
-        )
+        + (f', starts at <b class="pnum {path_class(i)}">{i + 1}</b>' if starts_shared(i) else "")
         + "</span>"
         for i, p in enumerate(paths)
     )
@@ -919,7 +916,7 @@ def _where(model: Model, here: str, req: Req) -> str:
                     for j in range(len(path.steps))
                 )
                 block = (
-                    f'<div class="where" style="--pc:{path_colour(number)}"><div class="track">'
+                    f'<div class="where {path_class(number)}"><div class="track">'
                     f"{track}</div><p>Step {at + 1} "
                     f"of path {number + 1} in {link}: from “{esc(path.steps[at].state)}” to "
                     f"“{esc(path.steps[at + 1].state if at + 1 < len(path.steps) else '')}”.</p>"
@@ -931,7 +928,7 @@ def _where(model: Model, here: str, req: Req) -> str:
             )
             if option >= 0:
                 block = (
-                    f'<div class="where" style="--pc:var(--alt)"><p>Another outcome at step '
+                    f'<div class="where alt"><p>Another outcome at step '
                     f"{option + 1} of path {number + 1} "
                     f"in {link}, in the state “{esc(path.steps[option].state)}”.</p></div>"
                 )

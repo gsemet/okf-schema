@@ -23,6 +23,7 @@ from okf_schema._internal.yaml import dump_yaml, extract_frontmatter, make_yaml
 from okf_schema.file_links import inspect_file_links
 from okf_schema.okfreq.cli import okfreq
 from okf_schema.okfreq.core import load_requirements, report, report_schema
+from okf_schema.okfreq.html_manifest import manifest_schema
 from okf_schema.projection import LINKS_START, strip_links_section
 
 # @implements_req SwRS-OKFSCHEMA-OKFREQ-008
@@ -347,13 +348,25 @@ def run_showcase(project: Path) -> dict[str, str]:
     )
     assert "<script" not in html_single.read_text(encoding="utf-8")
     assert (html_site / "index.html").is_file()
+    chunks = project / "dist/requirements-chunks"
+    command("generate-report", str(root), "--html-chunks", str(chunks))
+    manifest = json.loads((chunks / "manifest.json").read_text(encoding="utf-8"))
+    Draft202012Validator(manifest_schema()).validate(manifest)
+    assert manifest["format_version"] == 1
+    for page in manifest["pages"]:
+        body = chunks / page["body"]
+        assert body.is_file() and body.read_text(encoding="utf-8").startswith(
+            '<div class="okfreq-report'
+        ), page["body"]
+    assert not (chunks / "mermaid.min.js").exists()
+    assert not any(chunks.glob("*.schema.json"))
     payload = json.loads(destination.read_text())
     schema = json.loads(destination.with_suffix(".schema.json").read_text())
     Draft202012Validator(schema).validate(payload)
     assert payload["execution_evidence"]["status"] == "not_collected"
     outcomes["reports"] = (
-        "JSON validates against emitted schema; Markdown and both HTML reports emitted; execution "
-        "unclaimed"
+        "JSON validates against emitted schema; Markdown, both HTML reports and the embeddable "
+        "page bodies with a valid manifest emitted; execution unclaimed"
     )
 
     def link(mode: str, syntax: str = "plain") -> dict:
@@ -540,7 +553,7 @@ def run_showcase(project: Path) -> dict[str, str]:
     assert markdown_rows.index("| delivery |") < markdown_rows.index("| release |")
     assert markdown_rows.index("| release |") < markdown_rows.index("| misc |")
     home = (scope_site / "index.html").read_text(encoding="utf-8")
-    assert "<h3>Other areas</h3>" in home and "#78716c" in home
+    assert "<h3>Other areas</h3>" in home and "area-apart" in home
     assert "Shipping manifests, written as <strong>CSV</strong> for <code>dispatch</code>." in home
     assert '<a class="arow" href="misc/index.html">' in home
     assert "<h1>Delivery</h1>" in (scope_site / "delivery/index.html").read_text(encoding="utf-8")

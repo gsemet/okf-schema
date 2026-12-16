@@ -26,6 +26,7 @@ from .html_pages import Site, body, build_site_pages, search_script
 from .html_single import render_single
 
 _ASSETS = ("viewer.css", "viewer.js")
+_SITE_ASSETS = ("site.css",)
 _REPLACE_TRIES = 5
 
 
@@ -48,7 +49,7 @@ def _site_from_model(model: Model, site: Site) -> dict[str, bytes]:
         f"{folder}/index.html" if folder else "index.html": text.encode("utf-8")
         for folder, text in site.pages.items()
     }
-    for name in _ASSETS:
+    for name in (*_ASSETS, *_SITE_ASSETS):
         files[name] = _asset(name)
     files["search-index.js"] = search_script(model).encode("utf-8")
     if site.needs_mermaid:
@@ -62,9 +63,7 @@ def _chunks_from_model(model: Model, site: Site) -> dict[str, bytes]:
     The manifest is the last entry, so the writer writes it last. Neither ``mermaid.min.js`` nor
     the manifest's schema is part of it.
     """
-    files = {
-        body_path(page.dir): body(model, page).encode("utf-8") + b"\n" for page in site.page_list
-    }
+    files = {body_path(page.dir): body(page).encode("utf-8") + b"\n" for page in site.page_list}
     for name in _ASSETS:
         files[name] = _asset(name)
     files["search-index.js"] = search_script(model).encode("utf-8")
@@ -76,6 +75,7 @@ def _chunks_from_model(model: Model, site: Site) -> dict[str, bytes]:
 
 
 # @implements_req SwRS-OKFSCHEMA-OKFREQ-016
+# @implements_req SwRS-OKFSCHEMA-OKFREQ-018
 def build_html_reports(
     root: Path, *, single: bool, site: bool, chunks: bool = False
 ) -> HtmlReports:

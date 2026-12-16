@@ -1,0 +1,178 @@
+{
+  "manifest_format": "okfreq-report-manifest",
+  "format_version": 1,
+  "generated_at": "2026-09-01T00:00:00+00:00",
+  "generated_by": {
+    "tool": "okfreq",
+    "version": "0.0.0-example"
+  },
+  "title": "OKFREQXMP",
+  "figures": {
+    "active_requirements": {
+      "StRS": 1,
+      "SwRS": 2
+    },
+    "coverage_targets": 2,
+    "implemented": 2,
+    "tested": 2,
+    "implemented_percent": 100.0,
+    "tested_percent": 100.0
+  },
+  "assets": {
+    "stylesheet": "viewer.css",
+    "script": "viewer.js",
+    "search_index": "search-index.js"
+  },
+  "scopes": [
+    {
+      "id": "Core",
+      "title": "Report export",
+      "description": "Selecting rows and writing them as a *CSV* report for offline review.",
+      "description_html": "Selecting rows and writing them as a <em>CSV</em> report for offline review.",
+      "apart": false,
+      "colour": "#c2410c",
+      "path": "Core"
+    }
+  ],
+  "pages": [
+    {
+      "path": "",
+      "level": "home",
+      "id": null,
+      "title": "Requirements",
+      "description": "Requirements written down as use cases, behaviours, code and tests, each linked to the next.",
+      "scope": null,
+      "colour": null,
+      "breadcrumb": [
+        {
+          "text": "Areas",
+          "target": null
+        }
+      ],
+      "body": "index.html"
+    },
+    {
+      "path": "Core",
+      "level": "scope",
+      "id": null,
+      "title": "Report export",
+      "description": "Selecting rows and writing them as a CSV report for offline review.",
+      "scope": "Core",
+      "colour": "#c2410c",
+      "breadcrumb": [
+        {
+          "text": "Areas",
+          "target": ""
+        },
+        {
+          "text": "Report export",
+          "target": null
+        }
+      ],
+      "body": "Core/index.html"
+    },
+    {
+      "path": "Core/StRS-CORE-001",
+      "level": "use-case",
+      "id": "StRS-CORE-001",
+      "title": "Export a report",
+      "description": "Users need a portable report for offline review.",
+      "scope": "Core",
+      "colour": "#c2410c",
+      "breadcrumb": [
+        {
+          "text": "Areas",
+          "target": ""
+        },
+        {
+          "text": "Report export",
+          "target": "Core"
+        },
+        {
+          "text": "StRS-CORE-001",
+          "target": null
+        }
+      ],
+      "body": "Core/StRS-CORE-001/index.html",
+      "diagram": "flowchart LR\n  user([User]) --> select[Select rows]\n  select --> export[Request the export]\n  export --> report[CSV report]"
+    },
+    {
+      "path": "Core/SwRS-CORE-001",
+      "level": "behaviour",
+      "id": "SwRS-CORE-001",
+      "title": "Write CSV output",
+      "description": "When export is requested, the service SHALL write the report as CSV output.",
+      "scope": "Core",
+      "colour": "#c2410c",
+      "breadcrumb": [
+        {
+          "text": "Areas",
+          "target": ""
+        },
+        {
+          "text": "Report export",
+          "target": "Core"
+        },
+        {
+          "text": "StRS-CORE-001",
+          "target": "Core/StRS-CORE-001"
+        },
+        {
+          "text": "SwRS-CORE-001",
+          "target": null
+        }
+      ],
+      "body": "Core/SwRS-CORE-001/index.html"
+    },
+    {
+      "path": "Core/SwRS-CORE-002",
+      "level": "behaviour",
+      "id": "SwRS-CORE-002",
+      "title": "Format Rust CSV rows",
+      "description": "When Rust export is requested, the service SHALL return the selected row as a newline-terminated CSV record.",
+      "scope": "Core",
+      "colour": "#c2410c",
+      "breadcrumb": [
+        {
+          "text": "Areas",
+          "target": ""
+        },
+        {
+          "text": "Report export",
+          "target": "Core"
+        },
+        {
+          "text": "StRS-CORE-001",
+          "target": "Core/StRS-CORE-001"
+        },
+        {
+          "text": "SwRS-CORE-002",
+          "target": null
+        }
+      ],
+      "body": "Core/SwRS-CORE-002/index.html"
+    }
+  ],
+  "requirements": {
+    "StRS-CORE-001": {
+      "scope": "Core",
+      "path": "Core/StRS-CORE-001",
+      "active": true
+    },
+    "SwRS-CORE-001": {
+      "scope": "Core",
+      "path": "Core/SwRS-CORE-001",
+      "active": true
+    },
+    "SwRS-CORE-002": {
+      "scope": "Core",
+      "path": "Core/SwRS-CORE-002",
+      "active": true
+    },
+    "SwRS-CORE-003": {
+      "scope": "Core",
+      "path": null,
+      "active": false
+    }
+  }
+}

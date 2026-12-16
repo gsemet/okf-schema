@@ -4,24 +4,24 @@ Generated: 2026-09-01T00:00:00+00:00
 
 ## Summary
 
-- Requirements: 3 (2 coverage targets)
-- SwRS source coverage: 100.0% (2/2)
-- SwRS test-link coverage: 100.0% (2/2)
-- StRS test coverage: 100.0% (1/1)
+- Requirements: 4 (3 coverage targets)
+- SwRS source coverage: 66.67% (2/3)
+- SwRS test-link coverage: 66.67% (2/3)
+- StRS test coverage: 0.0% (0/1)
 - StRS paths: tested 1/1, accepted 1/1
-- Combined traceability: 100.0% (2/2)
+- Combined traceability: 66.67% (2/3)
 
 ## By scope
 
 | Scope | Title | Description | Requirements | Source | Tests | Combined |
 | --- | --- | --- | ---: | ---: | ---: | ---: |
-| Core | Report export | Selecting rows and writing them as a CSV report for offline review. | 2 | 100.0% | 100.0% | 100.0% |
+| Core | Report export | Selecting rows and writing them as a *CSV* report for offline review. | 3 | 66.67% | 66.67% | 66.67% |
 
 ## By stakeholder requirement
 
 | Scope | Tier | ID | Name | Tests | Tested | Accepted |
 | --- | --- | --- | --- | --- | --- | --- |
-| Core | StRS | StRS-CORE-001 | Export a report | ✅ covered | 1/1 ✅ | 1/1 ✅ |
+| Core | StRS | StRS-CORE-001 | Export a report | ❌ missing | 1/1 ✅ | 1/1 ✅ |
 
 *Note: current configuration is that an StRS is considered as covered when it is linked to at least one SwRS, every linked SwRS is test-covered (every declared transition has a test marker with its fragment, or at least one test marker when none is declared) or carries its own justified annotation exemption, and the StRS is accepted: every declared main path has an acceptance marker with its fragment, or at least one fragmentless acceptance marker when no path is declared; a justified whole-StRS acceptance waiver replaces acceptance without counting as acceptance. The separate tested counter follows the test markers of the StRS paths and does not change its coverage status.*
 
@@ -31,3 +31,4 @@ Generated: 2026-09-01T00:00:00+00:00
 | --- | --- | --- | --- | --- | --- | --- |
 | Core | SwRS | SwRS-CORE-001 | Write CSV output | ✅ covered | ✅ covered | — |
 | Core | SwRS | SwRS-CORE-002 | Format Rust CSV rows | ✅ covered | ✅ covered | — |
+| Core | SwRS | SwRS-CORE-003 | Write TSV output | ❌ missing | ❌ missing | S1, S2 |

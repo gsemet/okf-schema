@@ -1,0 +1,47 @@
+/* okfreq HTML site: the frame of the report's own pages (header, breadcrumb, footer), written by --html-site only.
+   It is linked after viewer.css and styles nothing inside an element of the class okfreq-report.
+   Another site that embeds the page bodies has its own frame and does not use this file. */
+:root{color-scheme:light;--bg:#f5f1e8;--paper:#fbf8f1;--ink:#2b2a27;--soft:#5e5850;--line:#d6cdbd;--faint:#cfc5b2;--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;--max:1080px;--c:#1d4ed8}
+body.area-1{--c:#c2410c}
+body.area-2{--c:#be185d}
+body.area-3{--c:#7c3aed}
+body.area-4{--c:#4338ca}
+body.area-5{--c:#1d4ed8}
+body.area-6{--c:#0369a1}
+body.area-7{--c:#0f766e}
+body.area-8{--c:#047857}
+body.area-9{--c:#4d7c0f}
+body.area-10{--c:#a16207}
+body.area-11{--c:#b45309}
+body.area-12{--c:#b91c1c}
+body.area-13{--c:#9333ea}
+body.area-14{--c:#0e7490}
+body.area-15{--c:#475569}
+body.area-16{--c:#9d174d}
+body.area-apart{--c:#78716c}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--sans)}
+a{color:inherit}
+.top :focus-visible,footer :focus-visible{outline:2px solid var(--c);outline-offset:2px}
+/* page header */
+.top{position:sticky;top:0;z-index:10;background:var(--bg);border-bottom:1px solid var(--line)}
+.top .in{display:flex;align-items:center;gap:14px;max-width:1080px;margin:0 auto;padding:0 24px;min-height:60px}
+.site-brand{display:flex;align-items:center;margin-right:auto;min-width:0;color:var(--ink);text-decoration:none;font:600 15px var(--sans);overflow-wrap:anywhere}
+.in,main{max-width:var(--max);margin:0 auto;padding:0 24px}
+main{padding-top:36px;padding-bottom:64px}
+.crumbs{order:5;flex:1 1 100%;min-width:0;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center;padding-bottom:8px;font:13px var(--sans);color:var(--soft)}
+.top .in:has(.crumbs){flex-wrap:wrap}
+.crumbs a{text-decoration:none}.crumbs a:hover{color:var(--ink);text-decoration:underline}
+.crumbs .sep{color:var(--faint)}
+.crumbs [aria-current]{color:var(--ink)}
+.top .btn{border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:8px;padding:6px 11px;font:13px var(--sans);cursor:pointer;white-space:nowrap}
+.top .btn:hover{border-color:var(--soft)}
+kbd{font:11px var(--mono);color:var(--soft);border:1px solid var(--line);border-radius:4px;padding:0 4px;margin-left:4px}
+footer{border-top:1px solid var(--line);color:var(--soft);font-size:12.5px;padding:18px 0 28px}
+/* history: the checkbox is hidden, its label is the button */
+.hist{position:absolute;opacity:0;pointer-events:none}
+.top:has(.hist:focus-visible) .hist-label{outline:2px solid var(--c);outline-offset:2px}
+.top:has(.hist:checked) .hist-label{background:var(--ink);color:var(--paper)}
+.hist-label{display:inline-flex;align-items:center}
+@media print{.top,footer .noprint{display:none}body{background:#fff}main{padding-top:0}}

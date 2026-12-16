@@ -21,6 +21,8 @@ scenarios:
 - id: S2
   title: Export an empty selection
 derived_by: []
+supersedes:
+- SwRS-CORE-003
 implemented_in_files:
 - src/export.py
 tested_in_files:
@@ -60,4 +62,6 @@ When export is requested, the service SHALL write the report as CSV output.
 
 - Derives from:
   - [StRS-CORE-001](../strs/StRS-CORE-001.md): Export a report
+- Supersedes:
+  - [SwRS-CORE-003](SwRS-CORE-003.md): Write TSV output
 <!-- okf:links:end -->

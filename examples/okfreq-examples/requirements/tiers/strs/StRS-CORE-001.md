@@ -19,6 +19,7 @@ scenarios:
 derived_by:
 - SwRS-CORE-001
 - SwRS-CORE-002
+- SwRS-CORE-003
 tested_in_files:
 - tests/test_export.py
 accepted_in_files:
@@ -44,6 +45,15 @@ When export is requested, the reporting capability SHALL provide a portable repo
 
 Users need a portable report for offline review.
 
+### Use case diagram
+
+```mermaid
+flowchart LR
+  user([User]) --> select[Select rows]
+  select --> export[Request the export]
+  export --> report[CSV report]
+```
+
 ### Rationale and constraints
 
 <!-- Record stakeholder constraints, exclusions, or decisions that shape the
@@ -59,4 +69,5 @@ Users need a portable report for offline review.
 - Derived by:
   - [SwRS-CORE-001](../swrs/SwRS-CORE-001.md): Write CSV output
   - [SwRS-CORE-002](../swrs/SwRS-CORE-002.md): Format Rust CSV rows
+  - [SwRS-CORE-003](../swrs/SwRS-CORE-003.md): Write TSV output
 <!-- okf:links:end -->

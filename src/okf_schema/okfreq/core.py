@@ -3741,7 +3741,10 @@ def report_schema() -> dict[str, Any]:
     """Return the JSON Schema for generated requirements reports.
 
     .. versionchanged:: 0.20.0
-       A scope may carry the optional ``title``, ``description`` and ``apart``.
+       A scope may carry the optional ``title``, ``description`` and ``apart``. The schema also
+       describes the requirement's ``frontmatter`` keys ``title``, ``description`` and the default
+       lifecycle key ``req_lifecycle`` (none required), and ``scan.source_and_test_directories``.
+       The format number stays 3, since nothing is removed or renamed.
 
     Returns:
         A JSON Schema mapping describing the detailed report format.
@@ -3779,7 +3782,33 @@ def report_schema() -> dict[str, Any]:
                 },
                 "additionalProperties": False,
             },
-            "scan": {"type": "object"},
+            "scan": {
+                "type": "object",
+                "description": "What the run scanned.",
+                "properties": {
+                    "source_and_test_directories": {
+                        "type": "object",
+                        "description": "The scopes as configured in config.yml, by scope name.",
+                        "additionalProperties": {
+                            "type": "object",
+                            "properties": {
+                                "title": {
+                                    "type": "string",
+                                    "description": "The scope's title, when config.yml gives one.",
+                                },
+                                "description": {
+                                    "type": "string",
+                                    "description": "The scope's description, as inline Markdown.",
+                                },
+                                "apart": {
+                                    "type": "boolean",
+                                    "description": "True when the scope is set apart.",
+                                },
+                            },
+                        },
+                    }
+                },
+            },
             "execution_evidence": {
                 "type": "object",
                 "required": ["status", "result_files", "description"],
@@ -3879,7 +3908,25 @@ def report_schema() -> dict[str, Any]:
                     "id": {"type": "string"},
                     "path": {"type": "string"},
                     "text": {"type": "string"},
-                    "frontmatter": {"type": "object"},
+                    "frontmatter": {
+                        "type": "object",
+                        "description": "The frontmatter of the requirement file.",
+                        "properties": {
+                            "title": {"type": "string", "description": "The requirement's title."},
+                            "description": {
+                                "type": "string",
+                                "description": "The requirement's description.",
+                            },
+                            "req_lifecycle": {
+                                "type": "string",
+                                "description": (
+                                    "The lifecycle state, under the default key name; a project "
+                                    "can rename the key with lifecycle.field in config.yml, and "
+                                    "the key is not required."
+                                ),
+                            },
+                        },
+                    },
                     "scope": {"type": ["string", "null"]},
                     "tier": {"type": ["string", "null"]},
                     "derives_from": {"type": "array", "items": {"type": "string"}},

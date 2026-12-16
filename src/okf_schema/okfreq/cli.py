@@ -664,6 +664,7 @@ def graph_command(path: str, as_json: bool) -> None:
 
 
 # @implements_req SwRS-OKFSCHEMA-OKFREQ-016
+# @implements_req SwRS-OKFSCHEMA-OKFREQ-018
 @okfreq.command("generate-report")
 @click.argument("path", default=".", type=click.Path())
 @click.option(

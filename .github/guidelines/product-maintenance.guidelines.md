@@ -51,6 +51,22 @@ and okfreq. Bug fixes count as behavior changes.
    changelog and examples, and build reports/docs. Preserve legitimate generated
    changes, remove accidental artifacts, and report any check that could not run.
 
+## Format numbers of the report contracts
+
+Two outputs of `okfreq generate-report` carry a number a reader can depend on: the embeddable
+report (`format_version` of the `--html-chunks` manifest, starting at 1) and the JSON report
+(`format_version`, 3 today). Check every change of these outputs against the rule written in
+`docs/source/reference/okfreq-report-formats.md`, and keep the packaged
+`skills/okfreq/references/embedding.md` in step with it:
+
+- An addition keeps the number: a host ignores the key, class or setting it does not know.
+  Add it to the list of names in `tests/fixtures/okfreq_format_names.json`, the documentation
+  page and the skill reference in the same change.
+- A removal or a rename raises the number, and the release notes of that version say what went
+  and what replaces it. The test of the names list fails on a removal; do not edit the list to
+  make it pass.
+- A host that reads a number it does not know stops its build with the message the page gives.
+
 ## Completion evidence
 
 The final change summary or PR names the behavior, relevant requirements, human

@@ -54,7 +54,15 @@ AREA_COLOURS = (
 APART_COLOUR = "#78716c"
 
 SITE_FILES = frozenset(
-    {"index.html", "viewer.css", "viewer.js", "search-index.js", "mermaid.min.js", "manifest.json"}
+    {
+        "index.html",
+        "viewer.css",
+        "site.css",
+        "viewer.js",
+        "search-index.js",
+        "mermaid.min.js",
+        "manifest.json",
+    }
 )
 _DEVICE_NAMES = frozenset(
     {
