@@ -1255,10 +1255,7 @@ def test_site_shows_the_title_and_description_of_a_scope_where_the_area_is_named
     # A scope without title keeps its identifier and an empty description cell.
     assert '<a class="arow" href="gamma/index.html">' in home and ">gamma</span>" in home
     # The area page: title as the heading, identifier beside, description under it.
-    assert (
-        '<p class="eyebrow"><span class="sw" style="background:#c2410c"></span>'
-        "Area <code>beta</code></p>" in beta
-    )
+    assert '<p class="eyebrow"><span class="sw area-1"></span>Area <code>beta</code></p>' in beta
     assert "<h1>Beta *area*</h1>" in beta
     assert '<p class="lead">The <strong>second</strong> area' in beta
     assert "<title>Beta *area*: use cases and behaviours | demo requirements</title>" in beta
@@ -1287,11 +1284,11 @@ def test_apart_scopes_are_listed_after_the_others_in_grey(tmp_path: Path) -> Non
         "beta/index.html" in main and "gamma/index.html" in main and "alpha/index.html" not in main
     )
     assert "alpha/index.html" in other and "beta/index.html" not in other
-    assert 'style="background:#78716c"' in other
+    assert 'class="sw area-apart"' in other
     # The grey takes none of the colours of the others.
-    assert 'style="background:#c2410c"' in main
-    assert f'style="background:{AREA_COLOURS[1]}"' in main
-    assert "#78716c" not in main
+    assert 'class="sw area-1"' in main
+    assert 'class="sw area-2"' in main
+    assert "area-apart" not in main
     # An apart scope stays in the tables of the other pages and in the search.
     assert '<td><a href="alpha/index.html">Alpha</a></td>' in files["index.html"]
     assert any(item["t"] == "Alpha" for item in _search_payload(files))
@@ -1311,7 +1308,7 @@ def test_a_site_with_only_apart_scopes_lists_them_once(tmp_path: Path) -> None:
     assert home.count('class="areas"') == 1
     assert home.index("<h2>Areas</h2>") < home.index("Other areas") < home.index('class="areas"')
     assert all(f"{name}/index.html" in home for name in ("alpha", "beta", "gamma"))
-    assert home.count("#78716c") == 3
+    assert home.count('class="sw area-apart"') == 3
 
 
 # @tests_req SwRS-OKFSCHEMA-OKFREQ-017#S3
@@ -1328,8 +1325,8 @@ def test_a_project_describing_no_scope_gets_the_pages_it_had(tmp_path: Path) -> 
     assert 'class="desc"></span>' in home and "Other areas" not in home
     assert all("m" not in item or item["k"] != "Area" for item in _search_payload(files))
     # Colours are given in the order of the areas, as before.
-    colours = re.findall(r'class="sw" style="background:(#[0-9a-f]{6})"', home)
-    assert colours[:3] == list(html_model.AREA_COLOURS[:3])
+    colours = re.findall(r'class="sw (area-[0-9a-z]+)"', home)
+    assert colours[:3] == ["area-1", "area-2", "area-3"]
 
 
 # @tests_req SwRS-OKFSCHEMA-OKFREQ-017#S4
@@ -1547,7 +1544,7 @@ def manifest_of(files: dict[str, bytes]) -> dict[str, Any]:
     return json.loads(files["manifest.json"].decode("utf-8"))
 
 
-# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-018#S2
 def test_chunks_have_the_pages_of_the_site_and_the_manifest_last(tmp_path: Path) -> None:
     root = rich_project(tmp_path)
     files = chunks_of(root)
@@ -1561,7 +1558,7 @@ def test_chunks_have_the_pages_of_the_site_and_the_manifest_last(tmp_path: Path)
     assert files["search-index.js"].startswith(b"window.SEARCH=")
 
 
-# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-018#S1
 def test_the_bodies_are_fragments_with_one_wrapper_and_one_heading(tmp_path: Path) -> None:
     root = scoped_bundle_with_diagram(tmp_path)
     for name, data in all_pages(chunks_of(root)).items():
@@ -1577,7 +1574,7 @@ def test_the_bodies_are_fragments_with_one_wrapper_and_one_heading(tmp_path: Pat
             assert " hidden" in button, name
 
 
-# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-018#S1
 def test_the_wrapper_of_a_scope_page_carries_its_colour_class(tmp_path: Path) -> None:
     from tests.scope_support import DESCRIBED, scoped_bundle
 
@@ -1593,7 +1590,7 @@ def scoped_bundle_with_diagram(tmp_path: Path) -> Path:
     return rich_project(tmp_path)
 
 
-# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S12
 def test_the_site_page_holds_exactly_the_body_of_the_chunk(tmp_path: Path) -> None:
     root = rich_project(tmp_path)
     files = chunks_of(root)
@@ -1602,7 +1599,7 @@ def test_the_site_page_holds_exactly_the_body_of_the_chunk(tmp_path: Path) -> No
         assert f"<main>\n{chunk}\n</main>" in STAMP.sub("<time>", data), name
 
 
-# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-018#S1
 def test_every_link_between_chunks_resolves_in_the_folder(tmp_path: Path) -> None:
     files = chunks_of(rich_project(tmp_path))
     assert check_links(files) > 5
@@ -1611,7 +1608,7 @@ def test_every_link_between_chunks_resolves_in_the_folder(tmp_path: Path) -> Non
             assert not target.startswith("/"), f"{name} links to {target} from the root of a host"
 
 
-# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-018#S1
 def test_links_to_files_follow_the_origin_in_the_chunks(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1628,7 +1625,7 @@ def test_links_to_files_follow_the_origin_in_the_chunks(
     assert f'href="https://github.com/me/proj/blob/{"c" * 40}/src/m.py"' in linked
 
 
-# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S4
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-018#S1
 def test_chunks_keep_retired_entries_and_show_titles_as_text(tmp_path: Path) -> None:
     files = all_pages(chunks_of(rich_project(tmp_path)))
     assert 'class="brow retired"' in files[f"default/{STRS_2}/index.html"]
@@ -1637,13 +1634,13 @@ def test_chunks_keep_retired_entries_and_show_titles_as_text(tmp_path: Path) -> 
     assert "<script" not in page
 
 
-# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-018#S2
 def test_a_scope_cannot_be_named_manifest_json() -> None:
     assert "manifest.json" in html_model.SITE_FILES
     assert folder_name_problem("manifest.json") == "it is the name of a file of the site"
 
 
-# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S3
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-018#S1
 def test_the_manifest_is_written_after_every_other_chunk(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1656,7 +1653,7 @@ def test_the_manifest_is_written_after_every_other_chunk(
     assert result == [tmp_path / "out" / "manifest.json"]
 
 
-# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S9
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-018#S3
 def test_the_chunks_targets_are_checked_with_their_own_name(tmp_path: Path) -> None:
     reports = html_report.HtmlReports(chunks={"a/index.html": b"", "manifest.json": b""})
     (tmp_path / "file").write_text("x", encoding="utf-8")
@@ -1676,7 +1673,7 @@ def _shown(value: float | None) -> str:
     return f"{value:.0f}%" if value == int(value) else f"{value:.1f}%"
 
 
-# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-018#S2
 @Parametrization.autodetect_parameters()
 @Parametrization.case(name="rich", kind="rich")
 @Parametrization.case(name="scoped", kind="scoped")
@@ -1736,7 +1733,7 @@ def test_the_manifest_is_valid_complete_and_agrees_with_the_pages(
     assert "@" not in text.replace("@implements_req", "").replace("@tests_req", "")
 
 
-# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-018#S2
 def test_the_manifest_gives_each_page_its_title_identifier_and_description(tmp_path: Path) -> None:
     from tests.scope_support import DESCRIBED, scoped_bundle
 
@@ -1823,7 +1820,7 @@ def test_a_description_with_html_stays_source_and_becomes_text(tmp_path: Path) -
     )
 
 
-# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-018#S2
 def test_the_manifest_diagram_is_the_text_of_the_one_mermaid_element(tmp_path: Path) -> None:
     files = chunks_of(rich_project(tmp_path))
     manifest = manifest_of(files)
@@ -1837,7 +1834,7 @@ def test_the_manifest_diagram_is_the_text_of_the_one_mermaid_element(tmp_path: P
     assert "<pre" not in files[f"default/{STRS_2}/index.html"].decode("utf-8")
 
 
-# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S4
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-018#S2
 def test_the_manifest_lists_every_requirement_with_its_scope_path_and_state(tmp_path: Path) -> None:
     root = rich_project(tmp_path)
     manifest = manifest_of(chunks_of(root))
@@ -1855,7 +1852,7 @@ def test_the_manifest_lists_every_requirement_with_its_scope_path_and_state(tmp_
     assert all(entry["path"] in pages for entry in listed.values() if entry["path"])
 
 
-# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S6
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-018#S2
 def test_the_manifest_holds_no_owner_address_and_no_body(tmp_path: Path) -> None:
     root = rich_project(tmp_path)
     _set_fields(next(root.rglob(f"{STRS_1}.md")), owner_email="secret.owner@example.org")
@@ -1863,7 +1860,7 @@ def test_the_manifest_holds_no_owner_address_and_no_body(tmp_path: Path) -> None
     assert "secret.owner" not in text and "<div" not in text and "<h1" not in text
 
 
-# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-018#S2
 def test_the_manifest_schema_accepts_keys_it_does_not_know(tmp_path: Path) -> None:
     from jsonschema import Draft202012Validator
 

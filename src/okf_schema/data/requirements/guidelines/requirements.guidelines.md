@@ -279,7 +279,8 @@ declare.
   `--output-json` and `--output-summary-md`, never into `tiers/`. Use a
   project-relative `dist/` directory when no output policy is defined. For a
   report people read in a browser, add `--html-single FILE` (one page) or
-  `--html-site DIR` (a site); an existing site folder is overwritten, not emptied.
+  `--html-site DIR` (a site) or `--html-chunks DIR` (page bodies and a manifest for another
+  site to embed); an existing site or chunks folder is overwritten, not emptied.
 - Missing or malformed requirement frontmatter and missing IDs fail explicitly;
   repair the document instead of dropping it from the reported inventory.
 - Treat `draft`, `proposed`, and `approved` as distinct lifecycle states (see

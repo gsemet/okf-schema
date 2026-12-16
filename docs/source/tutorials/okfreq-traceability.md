@@ -553,6 +553,12 @@ uv run okfreq generate-report requirements \
   --html-site dist/requirements-site
 ```
 
+To put the report inside another site, which keeps its own head, header and footer, add
+`--html-chunks dist/requirements-chunks`: it writes the body of each page, the stylesheet
+and script, and a `manifest.json` that lists the pages. The site reads the manifest, checks
+its `format_version` and wraps each body in its own page. The names it can restyle and a
+page to copy are in the {ref}`report formats <okfreq-report-formats>` reference.
+
 Open `dist/requirements-report.html`, or `dist/requirements-site/index.html`. Naming
 an HTML option writes only the files you name. Running it again overwrites the site's
 own files and deletes nothing, so empty the folder first for a clean site.

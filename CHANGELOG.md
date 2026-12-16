@@ -26,6 +26,7 @@ JSON report is now format_version 3.
 
 ### Feat
 
+- **okfreq**: write report page bodies and a manifest for other sites
 - **okfreq**: describe each scope with a title, a sentence and an order
 - **index**: refresh every entry's description at each run
 - **index**: keep your own text and maintain one marked zone

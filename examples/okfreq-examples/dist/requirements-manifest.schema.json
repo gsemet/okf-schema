@@ -1,0 +1,266 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://okf-schema.dev/schemas/okfreq-report-manifest.schema.json",
+  "title": "okfreq report manifest",
+  "description": "The pages of the embeddable report written by okfreq generate-report --html-chunks.",
+  "type": "object",
+  "required": [
+    "manifest_format",
+    "format_version",
+    "generated_at",
+    "generated_by",
+    "title",
+    "figures",
+    "assets",
+    "scopes",
+    "pages",
+    "requirements"
+  ],
+  "properties": {
+    "manifest_format": {
+      "const": "okfreq-report-manifest"
+    },
+    "format_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "generated_at": {
+      "type": "string"
+    },
+    "generated_by": {
+      "type": "object",
+      "required": [
+        "tool",
+        "version"
+      ],
+      "properties": {
+        "tool": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      }
+    },
+    "title": {
+      "type": "string"
+    },
+    "figures": {
+      "type": "object",
+      "required": [
+        "active_requirements",
+        "coverage_targets",
+        "implemented",
+        "tested",
+        "implemented_percent",
+        "tested_percent"
+      ],
+      "properties": {
+        "active_requirements": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "coverage_targets": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "implemented": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tested": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "implemented_percent": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "tested_percent": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      }
+    },
+    "assets": {
+      "type": "object",
+      "required": [
+        "stylesheet",
+        "script",
+        "search_index"
+      ],
+      "properties": {
+        "stylesheet": {
+          "type": "string"
+        },
+        "script": {
+          "type": "string"
+        },
+        "search_index": {
+          "type": "string"
+        }
+      }
+    },
+    "scopes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "description",
+          "description_html",
+          "apart",
+          "colour",
+          "path"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description_html": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "apart": {
+            "type": "boolean"
+          },
+          "colour": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "pages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "path",
+          "level",
+          "id",
+          "title",
+          "description",
+          "scope",
+          "colour",
+          "breadcrumb",
+          "body"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "level": {
+            "enum": [
+              "home",
+              "scope",
+              "use-case",
+              "behaviour",
+              "other"
+            ]
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "colour": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "breadcrumb": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "text",
+                "target"
+              ],
+              "properties": {
+                "text": {
+                  "type": "string"
+                },
+                "target": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "body": {
+            "type": "string"
+          },
+          "diagram": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "requirements": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "scope",
+          "path",
+          "active"
+        ],
+        "properties": {
+          "scope": {
+            "type": "string"
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "active": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}

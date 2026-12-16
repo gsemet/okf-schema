@@ -17,7 +17,7 @@ retired_ids: []
 scopes:
   Core:
     title: Report export
-    description: Selecting rows and writing them as a CSV report for offline review.
+    description: Selecting rows and writing them as a *CSV* report for offline review.
     id_token: CORE
     source_dirs: [src]
     test_dirs: [tests]

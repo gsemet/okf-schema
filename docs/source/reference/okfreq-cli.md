@@ -112,12 +112,12 @@ unavailable. A missing stem in a known bundle is `E10`. Warnings do not make `ok
 | Command | Purpose |
 |---|---|
 | `okfreq update-coverage [PATH] [--check|--diff]` | Recompute only configured generated fields (`derived_by`, `supersedes`, `implemented_in_files`, `tested_in_files`, `accepted_in_files`, `default_owner_email`, `status`, `verified`) and the generated Links section of every `link-projection` field; see {ref}`okfreq-okf-projection`. `--check` reports drift and exits non-zero when stale; `--diff` prints previews; both are read-only. In mode `linked-swrs-and-acceptance-paths` it also writes a StRS's `tested_in_files` and `accepted_in_files` (each only when listed in `generated_fields`); in the other modes it removes both from a StRS. |
-| `okfreq generate-report [PATH] [--output-json FILE] [--output-summary-md FILE] [--html-single FILE] [--html-site DIR]` | Generate a detailed JSON report and concise Markdown summary with SwRS source/test-link coverage, configured StRS test coverage, and combined leaf traceability coverage. StRS source coverage is not applicable. Each requirement record also lists `derives_from`, `superseded_by` (one ID or `null`), `replaced_by` (a list of IDs), the computed `supersedes` and `relates_to`. The report has `format_version` 3, in every coverage mode, and its schema accepts 3 only. In mode `linked-swrs-and-acceptance-paths` each StRS record gains `paths`, `tested`, `accepted`, `acceptance_tests` and an optional `acceptance_exemption`, and the Markdown tables gain `Tested` and `Accepted` columns (StRS) and a `Missing transitions` column (SwRS); see [acceptance paths](okfreq-acceptance-paths.md). A scope that `config.yml` describes carries its `title`, `description` and `apart` in its entry of `scopes`, as written, and in the Markdown report the "By scope" table gains `Title` and `Description` columns, in the order of the file; `format_version` stays 3, and a project that describes no scope gets the report it had. See {ref}`describe the scopes <okfreq-scope-descriptions>`. |
+| `okfreq generate-report [PATH] [--output-json FILE] [--output-summary-md FILE] [--html-single FILE] [--html-site DIR] [--html-chunks DIR]` | Generate a detailed JSON report and concise Markdown summary with SwRS source/test-link coverage, configured StRS test coverage, and combined leaf traceability coverage. StRS source coverage is not applicable. Each requirement record also lists `derives_from`, `superseded_by` (one ID or `null`), `replaced_by` (a list of IDs), the computed `supersedes` and `relates_to`. The report has `format_version` 3, in every coverage mode, and its schema accepts 3 only. In mode `linked-swrs-and-acceptance-paths` each StRS record gains `paths`, `tested`, `accepted`, `acceptance_tests` and an optional `acceptance_exemption`, and the Markdown tables gain `Tested` and `Accepted` columns (StRS) and a `Missing transitions` column (SwRS); see [acceptance paths](okfreq-acceptance-paths.md). A scope that `config.yml` describes carries its `title`, `description` and `apart` in its entry of `scopes`, as written, and in the Markdown report the "By scope" table gains `Title` and `Description` columns, in the order of the file; `format_version` stays 3, and a project that describes no scope gets the report it had. See {ref}`describe the scopes <okfreq-scope-descriptions>`. `--html-chunks DIR` writes the page bodies and a manifest for another site to embed (see {ref}`report formats <okfreq-report-formats>`). |
 
 Without output options, the command writes JSON, JSON Schema and Markdown
 under the resolved bundle's parent directory in `dist/` and prints their paths.
 Use explicit output paths when reports must live in the project root's `dist/`.
-Naming `--html-single` or `--html-site`, with or without the JSON and Markdown
+Naming `--html-single`, `--html-site` or `--html-chunks`, with or without the JSON and Markdown
 options, writes only the files you name. Generated artifacts should be regenerated
 rather than edited manually.
 
@@ -131,7 +131,7 @@ network and no other file: styles are inline and its figure is drawn in SVG.
 - `<scope>/index.html` for each area, `<scope>/<ID>/index.html` for each active
   use case and behaviour (a requirement of another tier gets a page named after its
   tier);
-- `viewer.css`, `viewer.js` and `search-index.js`; and
+- `viewer.css`, `viewer.js`, `search-index.js` and `site.css`; and
 - `mermaid.min.js`, only when a use case has a Mermaid diagram.
 
 The site reads two forms in the text of a StRS, and shows what it finds:
@@ -150,6 +150,28 @@ The site reads two forms in the text of a StRS, and shows what it finds:
   tell whether Mermaid accepts a block, so the build never fails on one. When
   Mermaid refuses it, the page shows the text of the block under the line "The
   diagram could not be drawn"; with JavaScript off, the page shows the text alone.
+
+`--html-chunks DIR` writes the same pages for a site that has its own head, header and
+footer, and restyles the report:
+
+- `<page>/index.html`, the body only of each page of `--html-site` (the home page, each area,
+  each active requirement), in one `<div class="okfreq-report">` wrapper with no `html`,
+  `head`, `header`, `footer` or script element;
+- `viewer.css`, `viewer.js` and `search-index.js`, the stylesheet and the script of the
+  bodies (History, Search, Play), without `mermaid.min.js`; and
+- `manifest.json`, written last, which lists every page with its title, description,
+  breadcrumb, scope and colour, the Mermaid source of a use case diagram, the figures and
+  the requirements, active or not.
+
+`--html-chunks` and `--html-site` need two folders: `--html-site and --html-chunks need
+two different folders: DIR.` stops the command when they are the same. A folder that is a
+file, or a parent that is a file, stops it with `--html-chunks: PATH is a file, but the
+pages need a folder there.` The writer overwrites its own files and deletes nothing. A host
+that reads the manifest checks `manifest_format` and `format_version` first and stops its
+build on a number it does not know. The names a host can rely on, how to customise the
+bodies and the numbers of both contracts are in the {ref}`report formats <okfreq-report-formats>`
+page. `--html-site` also writes `site.css`, the frame of the report's own site, which the
+bodies do not use.
 
 Links are relative and end in `index.html`. A use case page shows the diagram of
 its use case, the main paths as a metro map (a step with no behaviour is a plain

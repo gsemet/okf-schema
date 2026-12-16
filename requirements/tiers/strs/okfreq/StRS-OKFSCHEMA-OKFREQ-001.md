@@ -40,6 +40,8 @@ derived_by:
 - SwRS-OKFSCHEMA-OKFREQ-015
 - SwRS-OKFSCHEMA-OKFREQ-016
 - SwRS-OKFSCHEMA-OKFREQ-017
+- SwRS-OKFSCHEMA-OKFREQ-018
+- SwRS-OKFSCHEMA-OKFREQ-019
 default_owner_email: gaetan@xeberon.net
 tested_in_files:
 - tests/test_examples.py
@@ -118,4 +120,6 @@ visible before delivery decisions are made.
   - [SwRS-OKFSCHEMA-OKFREQ-015](../../swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-015.md): Measure StRS acceptance paths
   - [SwRS-OKFSCHEMA-OKFREQ-016](../../swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-016.md): Write HTML reports of the requirements
   - [SwRS-OKFSCHEMA-OKFREQ-017](../../swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-017.md): Describe the scopes of a requirement bundle
+  - [SwRS-OKFSCHEMA-OKFREQ-018](../../swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-018.md): Write report page bodies and a manifest for another site
+  - [SwRS-OKFSCHEMA-OKFREQ-019](../../swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-019.md): Let a host site restyle the embedded report
 <!-- okf:links:end -->

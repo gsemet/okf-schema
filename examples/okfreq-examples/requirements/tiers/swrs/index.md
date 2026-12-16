@@ -5,5 +5,6 @@
 
 - [SwRS-CORE-001 — Write CSV output](SwRS-CORE-001.md) — When export is requested, the service SHALL write the report as CSV output.
 - [SwRS-CORE-002 — Format Rust CSV rows](SwRS-CORE-002.md) — When Rust export is requested, the service SHALL return the selected row as a newline-terminated CSV record.
+- [SwRS-CORE-003 — Write TSV output](SwRS-CORE-003.md) — When export is requested, the service SHALL write the report as tab-separated output.
 
 <!-- okfreq:index:end -->

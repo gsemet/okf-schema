@@ -195,7 +195,7 @@ def test_installed_wheel_commands_install_complete_families_without_source_check
     nested_files = {
         "okf-schema": ("references/okf-v0.3.md", "references/migrate-to-okf-0.3.md"),
         "okfkb": ("references/lifecycle-and-taxonomy.md",),
-        "okfreq": ("references/operations.md",),
+        "okfreq": ("references/operations.md", "references/embedding.md"),
     }
 
     imported_module = subprocess.run(

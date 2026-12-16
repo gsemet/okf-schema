@@ -492,7 +492,10 @@ exit code. They are independent.
 
 ## Report
 
-`okfreq generate-report` writes a JSON report, a Markdown summary and HTML pages.
+`okfreq generate-report` writes a JSON report, a Markdown summary and HTML pages. The HTML output is a
+single page (`--html-single`), a site (`--html-site`), or the page bodies with a `manifest.json` for another
+site to embed (`--html-chunks`). The manifest has `manifest_format: okfreq-report-manifest` and its own
+`format_version`, 1.
 
 1. The JSON report has `report_format: okfreq-requirements-report` and `format_version: 3`.
 2. Each requirement gives `superseded_by` as one ID, or `null`, and `replaced_by` as a list of IDs.

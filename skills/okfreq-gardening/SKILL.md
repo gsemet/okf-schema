@@ -274,7 +274,8 @@ okfreq generate-report <bundle> --output-json <project>/dist/requirements-report
 
 To hand the report to people who read pages, add `--html-single <project>/dist/requirements-report.html`
 (one self-contained page) or `--html-site <project>/dist/requirements-site` (a site whose
-home page is `index.html`). An existing site folder is overwritten file by file and never
+home page is `index.html`), or `--html-chunks <project>/dist/requirements-chunks` (page bodies and a
+`manifest.json` for another site to embed; the `okfreq` skill explains it). An existing site folder is overwritten file by file and never
 emptied; empty it first for a clean site.
 
 Report at least:

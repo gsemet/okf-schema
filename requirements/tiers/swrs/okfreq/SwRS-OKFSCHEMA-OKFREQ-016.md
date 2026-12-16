@@ -49,6 +49,8 @@ scenarios:
   title: Read tested state like the coverage mode
 - id: S11
   title: Name the areas by their title and description
+- id: S12
+  title: Build the site pages from the same bodies as the embeddable report
 derived_by: []
 implemented_in_files:
 - src/okf_schema/okfreq/cli.py
@@ -63,6 +65,7 @@ tested_in_files:
 - tests/test_okfreq_html_cli.py
 - tests/test_okfreq_html_metro.py
 - tests/test_okfreq_html_report.py
+- tests/test_okfreq_html_stylesheet.py
 default_owner_email: gaetan@xeberon.net
 ---
 
@@ -160,6 +163,15 @@ When okfreq generate-report receives --html-single or --html-site, okfreq SHALL 
   search, the description is converted from Markdown without passing markup through,
   a scope shown apart is listed under "Other areas", the page addresses stay the
   identifiers, and a bundle that describes no scope gives the pages it gave before
+
+### Scenario S12: Build the site pages from the same bodies as the embeddable report
+
+- GIVEN a bundle
+- WHEN `okfreq generate-report --html-site DIR` runs
+- THEN each page of the site holds, in its main element, exactly the body that
+  `--html-chunks` writes for it (see `SwRS-OKFSCHEMA-OKFREQ-018`), the frame of the site
+  (header, footer, breadcrumb) is in `site.css`, written beside `viewer.css`, and
+  `--html-chunks` is a third target beside the other two
 
 ### Verification notes
 

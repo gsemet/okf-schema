@@ -110,6 +110,7 @@ def _requirements(model: Model) -> dict[str, dict[str, Any]]:
 
 
 # @implements_req SwRS-OKFSCHEMA-OKFREQ-016
+# @implements_req SwRS-OKFSCHEMA-OKFREQ-018
 def build_manifest(model: Model, pages: list[Page]) -> dict[str, Any]:
     """Return the manifest of the bodies of ``pages``, from the model they were built from.
 

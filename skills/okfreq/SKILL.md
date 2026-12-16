@@ -1,6 +1,6 @@
 ---
 name: okfreq
-description: 'Understand, set up, author, implement, and maintain an okfreq requirements base that connects stakeholder intent to observable software behavior, source code, tests, and traceability reports. Use when the user mentions okfreq, living requirements, StRS or SwRS authoring, requirement derivation, implementation or test markers, requirement coverage, or requirements lifecycle; route explicit brownfield audits to okfreq-gardening.'
+description: 'Understand, set up, author, implement, and maintain an okfreq requirements base that connects stakeholder intent to observable software behavior, source code, tests, and traceability reports, including embedding the report pages in another site. Use when the user mentions okfreq, living requirements, StRS or SwRS authoring, requirement derivation, implementation or test markers, requirement coverage, requirements lifecycle, or embedding or restyling the report in a site; route explicit brownfield audits to okfreq-gardening.'
 metadata:
   keywords: [okfreq, requirements, living-requirements, traceability, StRS, SwRS, implementation-markers, test-markers, coverage]
   url: https://github.com/gsemet/okf-schema
@@ -32,6 +32,7 @@ guideline to follow.
 | Need | Read |
 |---|---|
 | Commands, backfilling existing features, harness setup, reports, or troubleshooting | [Standalone operations](references/operations.md) |
+| Put the HTML report inside another site, restyle it, or check such a site (`--html-chunks`, the manifest, class names, colour settings, format numbers) | [Embed the report](references/embedding.md) |
 
 ## Installation
 
@@ -148,6 +149,7 @@ satisfied. It is not an issue title, design choice, code comment, or task.
 | Implement a software requirement | Change code and focused tests together, add source/test markers near the evidence, run tests, then refresh coverage explicitly. |
 | Place a new requirement | Read `okfreq scope .`: each scope may carry a `title` and a `description` saying what it holds. Pick the scope whose description fits, and say so when none does instead of inventing one. |
 | Inspect gaps or change impact | Use `trace`, `graph`, `status`, validation, and reports without mutating authored content. |
+| Embed or restyle the HTML report in another site | Run `generate-report --html-chunks`, then follow `references/embedding.md`: format-number check, names, recipes, checks. |
 | Audit or reconcile a brownfield bundle | Use `okfreq-gardening`, which extends this skill with an explicit maintenance workflow. |
 | Troubleshoot generic OKF structure or schemas | Use `okf-schema`. |
 

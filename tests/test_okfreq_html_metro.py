@@ -12,7 +12,7 @@ from okf_schema.okfreq.html_metro import (
     map_summary,
     metro_list,
     metro_svg,
-    path_colour,
+    path_class,
     walk_count,
 )
 from okf_schema.okfreq.html_model import MainPath, Model, PathStep, Transition, build_model
@@ -115,10 +115,10 @@ def test_every_step_has_its_line_and_no_two_states_overlap(tmp_path: Path, key: 
 def test_plain_lines_have_no_pill_and_no_link_and_cited_ones_have_both(tmp_path: Path) -> None:
     model = build_model(rich_project(tmp_path))
     plain = metro_svg(model, [make_path("S1", "a", "b")], "default/x")
-    assert 'class="tr plain"' in plain and "<a " not in plain and 'class="pill"' not in plain
+    assert 'class="tr plain"' in plain and "<a " not in plain and 'class="pill' not in plain
     assert "data-step-0" in plain and 'class="hit"' in plain
     cited = metro_svg(model, LINEAR, "default/x")
-    assert f'<a class="tr" href="../{SWRS_1}/index.html"' in cited and 'class="pill"' in cited
+    assert f'<a class="tr" href="../{SWRS_1}/index.html"' in cited and 'class="pill ' in cited
     unknown = metro_svg(model, UNKNOWN, "default/x")
     assert "<a " not in unknown and "SwRS-nobody-1" in unknown
 
@@ -147,12 +147,12 @@ def test_back_edges_do_not_stop_the_columns_from_settling(tmp_path: Path) -> Non
 
 # @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S5
 def test_the_fourth_path_reuses_the_third_colour() -> None:
-    assert [path_colour(i) for i in range(5)] == [
-        "var(--p1)",
-        "var(--p2)",
-        "var(--p3)",
-        "var(--p3)",
-        "var(--p3)",
+    assert [path_class(i) for i in range(5)] == [
+        "path-1",
+        "path-2",
+        "path-3",
+        "path-3",
+        "path-3",
     ]
 
 

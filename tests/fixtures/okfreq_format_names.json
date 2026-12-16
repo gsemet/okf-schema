@@ -80,6 +80,7 @@
     ],
     "wrapper_class": "okfreq-report",
     "classes": [
+      "alt",
       "areas",
       "arow",
       "arrow",
@@ -87,6 +88,7 @@
       "arrow-head",
       "back",
       "badge",
+      "bar",
       "blist",
       "bnd",
       "box",
@@ -163,17 +165,20 @@
       "req-stats",
       "req-table",
       "req-table-wrap",
+      "results",
       "retired",
       "rule",
       "scn",
       "scn-note",
       "scn-table",
       "scn-tests",
+      "search",
       "short-labels",
       "sid",
       "soft",
       "src",
       "st",
+      "stem",
       "stop",
       "sw",
       "t",
@@ -194,7 +199,9 @@
     "classes_set_by_script": [
       "on",
       "playing",
-      "sel"
+      "sel",
+      "tok",
+      "show"
     ],
     "settings": [
       "--okfreq-bg",
@@ -218,7 +225,6 @@
       "--okfreq-serif",
       "--okfreq-sans",
       "--okfreq-mono",
-      "--okfreq-max",
       "--okfreq-map-width",
       "--okfreq-area-1",
       "--okfreq-area-2",
@@ -236,7 +242,10 @@
       "--okfreq-area-14",
       "--okfreq-area-15",
       "--okfreq-area-16",
-      "--okfreq-area-apart"
+      "--okfreq-area-apart",
+      "--okfreq-missing",
+      "--okfreq-shadow",
+      "--okfreq-shade"
     ],
     "ids": [
       "history",
@@ -375,7 +384,14 @@
       "#stakeholder_requirement_coverage.tests",
       "#stakeholder_requirement_coverage.acceptance_tests",
       "#stakeholder_requirement_coverage.acceptance_exemption",
-      "#stakeholder_requirement_coverage.acceptance_exemption.reason"
+      "#stakeholder_requirement_coverage.acceptance_exemption.reason",
+      "scan.source_and_test_directories",
+      "scan.source_and_test_directories{}.title",
+      "scan.source_and_test_directories{}.description",
+      "scan.source_and_test_directories{}.apart",
+      "#requirement.frontmatter.title",
+      "#requirement.frontmatter.description",
+      "#requirement.frontmatter.req_lifecycle"
     ]
   }
 }

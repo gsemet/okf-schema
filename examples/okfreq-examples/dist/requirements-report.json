@@ -11,7 +11,7 @@
     "source_and_test_directories": {
       "Core": {
         "title": "Report export",
-        "description": "Selecting rows and writing them as a CSV report for offline review.",
+        "description": "Selecting rows and writing them as a *CSV* report for offline review.",
         "id_token": "CORE",
         "source_dirs": [
           "src"
@@ -36,20 +36,20 @@
     "stakeholder_test_coverage_mode": "linked-swrs-and-acceptance-paths"
   },
   "totals": {
-    "requirements": 3,
-    "coverage_target_requirements": 2,
+    "requirements": 4,
+    "coverage_target_requirements": 3,
     "implemented": 2,
     "tested": 2,
     "fully_traceable": 2,
-    "source_coverage_percent": 100.0,
-    "test_coverage_percent": 100.0,
-    "combined_coverage_percent": 100.0
+    "source_coverage_percent": 66.67,
+    "test_coverage_percent": 66.67,
+    "combined_coverage_percent": 66.67
   },
   "stakeholder_test_coverage": {
     "mode": "linked-swrs-and-acceptance-paths",
     "requirements": 1,
-    "covered": 1,
-    "coverage_percent": 100.0,
+    "covered": 0,
+    "coverage_percent": 0.0,
     "paths": {
       "total": 1,
       "tested": 1,
@@ -58,23 +58,23 @@
   },
   "scopes": {
     "Core": {
-      "requirements": 2,
+      "requirements": 3,
       "implemented": 2,
       "tested": 2,
       "fully_traceable": 2,
       "configured": true,
       "title": "Report export",
-      "description": "Selecting rows and writing them as a CSV report for offline review.",
-      "source_coverage_percent": 100.0,
-      "test_coverage_percent": 100.0,
-      "combined_coverage_percent": 100.0
+      "description": "Selecting rows and writing them as a *CSV* report for offline review.",
+      "source_coverage_percent": 66.67,
+      "test_coverage_percent": 66.67,
+      "combined_coverage_percent": 66.67
     }
   },
   "requirements": [
     {
       "id": "StRS-CORE-001",
       "path": "requirements/tiers/strs/StRS-CORE-001.md",
-      "text": "---\ntype: StRS\nid: StRS-CORE-001\nuuid: 00000000-0000-4000-8000-000000000001\ntitle: Export a report\ndescription: When export is requested, the reporting capability SHALL provide a\n  portable report.\nproject: OKFREQXMP\nscope: Core\nreq_lifecycle: proposed\nstatus: stable\norigin: native\ntier: StRS\nderives_from: []\nuser_need: Users need a portable report for offline review.\nscenarios:\n- id: S1\n  title: Export selected rows for offline review\nderived_by:\n- SwRS-CORE-001\n- SwRS-CORE-002\ntested_in_files:\n- tests/test_export.py\naccepted_in_files:\n- tests/test_acceptance_export.py\n---\n\n## Export a report\n\n### Normative behavior\n\nWhen export is requested, the reporting capability SHALL provide a portable report.\n\n### Main paths\n\n#### Path S1: Export selected rows for offline review\n\n1. The user selects the rows to review and requests the export.\n2. The user opens the resulting CSV report offline and finds exactly the selected rows.\n\n### Preserved stakeholder intent\n\n## User Need\n\nUsers need a portable report for offline review.\n\n### Rationale and constraints\n\n<!-- Record stakeholder constraints, exclusions, or decisions that shape the\n     outcome. Remove this section when there are none. -->\n\n- The report must remain usable offline and the requirement does not prescribe a specific portable format.\n\n<!-- okf:links:start -->\n### Links\n\n<!-- Generated from the frontmatter relations; edit them instead. -->\n\n- Derived by:\n  - [SwRS-CORE-001](../swrs/SwRS-CORE-001.md): Write CSV output\n  - [SwRS-CORE-002](../swrs/SwRS-CORE-002.md): Format Rust CSV rows\n<!-- okf:links:end -->\n",
+      "text": "---\ntype: StRS\nid: StRS-CORE-001\nuuid: 00000000-0000-4000-8000-000000000001\ntitle: Export a report\ndescription: When export is requested, the reporting capability SHALL provide a\n  portable report.\nproject: OKFREQXMP\nscope: Core\nreq_lifecycle: proposed\nstatus: stable\norigin: native\ntier: StRS\nderives_from: []\nuser_need: Users need a portable report for offline review.\nscenarios:\n- id: S1\n  title: Export selected rows for offline review\nderived_by:\n- SwRS-CORE-001\n- SwRS-CORE-002\n- SwRS-CORE-003\ntested_in_files:\n- tests/test_export.py\naccepted_in_files:\n- tests/test_acceptance_export.py\n---\n\n## Export a report\n\n### Normative behavior\n\nWhen export is requested, the reporting capability SHALL provide a portable report.\n\n### Main paths\n\n#### Path S1: Export selected rows for offline review\n\n1. The user selects the rows to review and requests the export.\n2. The user opens the resulting CSV report offline and finds exactly the selected rows.\n\n### Preserved stakeholder intent\n\n## User Need\n\nUsers need a portable report for offline review.\n\n### Use case diagram\n\n```mermaid\nflowchart LR\n  user([User]) --> select[Select rows]\n  select --> export[Request the export]\n  export --> report[CSV report]\n```\n\n### Rationale and constraints\n\n<!-- Record stakeholder constraints, exclusions, or decisions that shape the\n     outcome. Remove this section when there are none. -->\n\n- The report must remain usable offline and the requirement does not prescribe a specific portable format.\n\n<!-- okf:links:start -->\n### Links\n\n<!-- Generated from the frontmatter relations; edit them instead. -->\n\n- Derived by:\n  - [SwRS-CORE-001](../swrs/SwRS-CORE-001.md): Write CSV output\n  - [SwRS-CORE-002](../swrs/SwRS-CORE-002.md): Format Rust CSV rows\n  - [SwRS-CORE-003](../swrs/SwRS-CORE-003.md): Write TSV output\n<!-- okf:links:end -->\n",
       "frontmatter": {
         "type": "StRS",
         "id": "StRS-CORE-001",
@@ -97,7 +97,8 @@
         ],
         "derived_by": [
           "SwRS-CORE-001",
-          "SwRS-CORE-002"
+          "SwRS-CORE-002",
+          "SwRS-CORE-003"
         ],
         "tested_in_files": [
           "tests/test_export.py"
@@ -120,7 +121,7 @@
         "count": 0
       },
       "tests": {
-        "status": "covered",
+        "status": "missing",
         "files": [
           "tests/test_acceptance_export.py"
         ],
@@ -135,7 +136,7 @@
         "errors": []
       },
       "stakeholder_test_coverage": {
-        "status": "covered",
+        "status": "missing",
         "mode": "linked-swrs-and-acceptance-paths",
         "linked_swrs": [
           {
@@ -145,6 +146,10 @@
           {
             "id": "SwRS-CORE-002",
             "status": "covered"
+          },
+          {
+            "id": "SwRS-CORE-003",
+            "status": "missing"
           }
         ],
         "validation_tests": {
@@ -180,7 +185,7 @@
     {
       "id": "SwRS-CORE-001",
       "path": "requirements/tiers/swrs/SwRS-CORE-001.md",
-      "text": "---\ntype: SwRS\nid: SwRS-CORE-001\nuuid: 00000000-0000-4000-8000-000000000002\ntitle: Write CSV output\ndescription: When export is requested, the service SHALL write the report as CSV\n  output.\nproject: OKFREQXMP\nscope: Core\nreq_lifecycle: proposed\nstatus: stable\norigin: native\ntier: SwRS\nderives_from:\n- StRS-CORE-001\nannotation_exemption: false\nexemption_reason:\nscenarios:\n- id: S1\n  title: Export selected rows\n- id: S2\n  title: Export an empty selection\nderived_by: []\nimplemented_in_files:\n- src/export.py\ntested_in_files:\n- tests/test_export.py\n---\n\n## Write CSV output\n\n### Normative behavior\n\nWhen export is requested, the service SHALL write the report as CSV output.\n\n### Scenario S1: Export selected rows\n\n- GIVEN a report containing selected rows\n- WHEN CSV export is requested\n- THEN the service returns UTF-8 CSV with one record per selected row\n\n### Scenario S2: Export an empty selection\n\n- GIVEN a report with no selected rows\n- WHEN CSV export is requested\n- THEN the service returns an empty CSV document without failing\n\n### Verification notes\n\n<!-- Name the verification method, evidence, and boundaries. Do not claim\n     coverage until implementation and test markers exist. -->\n\n- Method: test\n- Criteria: Automated tests compare exact CSV output for populated and empty inputs.\n\n<!-- okf:links:start -->\n### Links\n\n<!-- Generated from the frontmatter relations; edit them instead. -->\n\n- Derives from:\n  - [StRS-CORE-001](../strs/StRS-CORE-001.md): Export a report\n<!-- okf:links:end -->\n",
+      "text": "---\ntype: SwRS\nid: SwRS-CORE-001\nuuid: 00000000-0000-4000-8000-000000000002\ntitle: Write CSV output\ndescription: When export is requested, the service SHALL write the report as CSV\n  output.\nproject: OKFREQXMP\nscope: Core\nreq_lifecycle: proposed\nstatus: stable\norigin: native\ntier: SwRS\nderives_from:\n- StRS-CORE-001\nannotation_exemption: false\nexemption_reason:\nscenarios:\n- id: S1\n  title: Export selected rows\n- id: S2\n  title: Export an empty selection\nderived_by: []\nsupersedes:\n- SwRS-CORE-003\nimplemented_in_files:\n- src/export.py\ntested_in_files:\n- tests/test_export.py\n---\n\n## Write CSV output\n\n### Normative behavior\n\nWhen export is requested, the service SHALL write the report as CSV output.\n\n### Scenario S1: Export selected rows\n\n- GIVEN a report containing selected rows\n- WHEN CSV export is requested\n- THEN the service returns UTF-8 CSV with one record per selected row\n\n### Scenario S2: Export an empty selection\n\n- GIVEN a report with no selected rows\n- WHEN CSV export is requested\n- THEN the service returns an empty CSV document without failing\n\n### Verification notes\n\n<!-- Name the verification method, evidence, and boundaries. Do not claim\n     coverage until implementation and test markers exist. -->\n\n- Method: test\n- Criteria: Automated tests compare exact CSV output for populated and empty inputs.\n\n<!-- okf:links:start -->\n### Links\n\n<!-- Generated from the frontmatter relations; edit them instead. -->\n\n- Derives from:\n  - [StRS-CORE-001](../strs/StRS-CORE-001.md): Export a report\n- Supersedes:\n  - [SwRS-CORE-003](SwRS-CORE-003.md): Write TSV output\n<!-- okf:links:end -->\n",
       "frontmatter": {
         "type": "SwRS",
         "id": "SwRS-CORE-001",
@@ -209,6 +214,9 @@
           }
         ],
         "derived_by": [],
+        "supersedes": [
+          "SwRS-CORE-003"
+        ],
         "implemented_in_files": [
           "src/export.py"
         ],
@@ -223,7 +231,9 @@
       ],
       "superseded_by": null,
       "replaced_by": [],
-      "supersedes": [],
+      "supersedes": [
+        "SwRS-CORE-003"
+      ],
       "relates_to": [],
       "coverage_target": true,
       "implementation": {
@@ -334,6 +344,78 @@
         ],
         "missing": []
       }
+    },
+    {
+      "id": "SwRS-CORE-003",
+      "path": "requirements/tiers/swrs/SwRS-CORE-003.md",
+      "text": "---\ntype: SwRS\nid: SwRS-CORE-003\nuuid: 00000000-0000-4000-8000-000000000004\ntitle: Write TSV output\ndescription: When export is requested, the service SHALL write the report as\n  tab-separated output.\nproject: OKFREQXMP\nscope: Core\nreq_lifecycle: superseded\nstatus: deprecated\norigin: native\ntier: SwRS\nderives_from:\n- StRS-CORE-001\nannotation_exemption: false\nexemption_reason:\nscenarios:\n- id: S1\n  title: Write tab-separated output\n- id: S2\n  title: Export an empty selection as TSV\nsuperseded_by: /swrs/SwRS-CORE-001.md\nderived_by: []\nimplemented_in_files: []\ntested_in_files: []\n---\n\n## Write TSV output\n\n### Normative behavior\n\nWhen export is requested, the service SHALL write the report as tab-separated output.\n\n### Scenario S1: Write tab-separated output\n\n- GIVEN a report containing selected rows\n- WHEN TSV export is requested\n- THEN the service returns tab-separated text with one record per selected row\n\n### Scenario S2: Export an empty selection as TSV\n\n- GIVEN a report with no selected rows\n- WHEN TSV export is requested\n- THEN the service returns an empty document without failing\n\n### Verification notes\n\n<!-- Name the verification method, evidence, and boundaries. Do not claim\n     coverage until implementation and test markers exist. -->\n\n- Method: test\n- Criteria: No test: the behaviour is retired and replaced by SwRS-CORE-001.\n\n<!-- okf:links:start -->\n### Links\n\n<!-- Generated from the frontmatter relations; edit them instead. -->\n\n- Derives from:\n  - [StRS-CORE-001](../strs/StRS-CORE-001.md): Export a report\n- Superseded by:\n  - [SwRS-CORE-001](SwRS-CORE-001.md): Write CSV output\n<!-- okf:links:end -->\n",
+      "frontmatter": {
+        "type": "SwRS",
+        "id": "SwRS-CORE-003",
+        "uuid": "00000000-0000-4000-8000-000000000004",
+        "title": "Write TSV output",
+        "description": "When export is requested, the service SHALL write the report as tab-separated output.",
+        "project": "OKFREQXMP",
+        "scope": "Core",
+        "req_lifecycle": "superseded",
+        "status": "deprecated",
+        "origin": "native",
+        "tier": "SwRS",
+        "derives_from": [
+          "StRS-CORE-001"
+        ],
+        "annotation_exemption": false,
+        "exemption_reason": null,
+        "scenarios": [
+          {
+            "id": "S1",
+            "title": "Write tab-separated output"
+          },
+          {
+            "id": "S2",
+            "title": "Export an empty selection as TSV"
+          }
+        ],
+        "superseded_by": "/swrs/SwRS-CORE-001.md",
+        "derived_by": [],
+        "implemented_in_files": [],
+        "tested_in_files": []
+      },
+      "scope": "Core",
+      "tier": "SwRS",
+      "derives_from": [
+        "StRS-CORE-001"
+      ],
+      "superseded_by": "SwRS-CORE-001",
+      "replaced_by": [],
+      "supersedes": [],
+      "relates_to": [],
+      "coverage_target": true,
+      "implementation": {
+        "status": "missing",
+        "files": [],
+        "count": 0
+      },
+      "tests": {
+        "status": "missing",
+        "files": [],
+        "count": 0
+      },
+      "execution": {
+        "status": "not_collected",
+        "results": []
+      },
+      "diagnostics": {
+        "exempted": false,
+        "errors": []
+      },
+      "transitions": {
+        "tested": [],
+        "missing": [
+          "S1",
+          "S2"
+        ]
+      }
     }
   ],
   "marker_coverage": {
@@ -343,8 +425,12 @@
     "duplicates": [],
     "non_leaf": [],
     "warnings": [],
-    "missing_implementation": [],
-    "missing_tests": [],
+    "missing_implementation": [
+      "SwRS-CORE-003"
+    ],
+    "missing_tests": [
+      "SwRS-CORE-003"
+    ],
     "validation_tests": {
       "StRS-CORE-001": [
         "tests/test_acceptance_export.py"
@@ -363,7 +449,7 @@
       ]
     },
     "schema_health": {
-      "requirements": 3,
+      "requirements": 4,
       "errors": 0
     },
     "structural_traceability": {
@@ -376,8 +462,12 @@
       "duplicates": [],
       "non_leaf": [],
       "warnings": [],
-      "missing_implementation": [],
-      "missing_tests": [],
+      "missing_implementation": [
+        "SwRS-CORE-003"
+      ],
+      "missing_tests": [
+        "SwRS-CORE-003"
+      ],
       "validation_tests": {
         "StRS-CORE-001": [
           "tests/test_acceptance_export.py"
@@ -386,7 +476,8 @@
       "exemptions": []
     },
     "lifecycle": {
-      "proposed": 3
+      "proposed": 3,
+      "superseded": 1
     },
     "errors": []
   }

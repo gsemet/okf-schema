@@ -54,8 +54,31 @@ afford it. Its marker is inactive (`# # @accepts_req …`), so it is not collect
 test and is not evidence; the tests check that without the fast marker the path is
 no longer accepted and the `W004` warning returns.
 
-The report shows `StRS-CORE-001` tested 1/1 and accepted 1/1, covered, with no
-missing transition and no `W003` or `W004` warning.
+The path itself is tested 1/1 and accepted 1/1, with no `W003` or `W004` warning.
+
+## A retired behaviour, and why the coverage is lower
+
+The example holds a third behaviour, `SwRS-CORE-003` "Write TSV output", that the recipe
+creates with `okfreq new swrs` and retires with `okfreq supersede SwRS-CORE-003
+SwRS-CORE-001 --yes` (`okfreq retire` would delete the file). No source or test names it. It
+is there so that the embeddable report's manifest shows every key: a retired requirement has
+its scope, `active: false` and `path: null`.
+
+The JSON and Markdown reports still count a retired requirement as a coverage target, so
+`dist/requirements-report.md` reads 2 of 3 behaviours implemented and tested, and the use case
+`StRS-CORE-001` is "missing". This is how those reports count today. The manifest and the HTML
+reports count active requirements only, so `dist/requirements-manifest.json` gives 2 of 2,
+100 %. Neither figure is a fault of the example.
+
+## The embeddable report
+
+`dist/requirements-manifest.json` is the manifest `okfreq generate-report --html-chunks DIR`
+writes for this bundle, with the fixed date and version of the other reports.
+`dist/requirements-manifest.schema.json` is its JSON Schema (`manifest_schema()`), which the
+command does not write. A site that embeds the report can read both from the repository. The
+manifest shows a use case with a diagram, a retired behaviour, and a scope whose description
+holds a Markdown mark (`description` is the source, `description_html` its HTML). The recipe
+writes the page bodies to a temporary folder and keeps only the manifest.
 
 ## Pointers
 
@@ -69,6 +92,8 @@ missing transition and no `W003` or `W004` warning.
 - [Rust implementation](src/rust_export.rs)
 - [Rust test](tests/rust_export_test.rs)
 - [Traceability report](dist/requirements-report.md)
+- [Embeddable report manifest](dist/requirements-manifest.json) and its
+  [schema](dist/requirements-manifest.schema.json)
 
 ## Run the concrete workflows
 
@@ -104,6 +129,8 @@ The showcase creates a temporary shipping-manifest project and verifies:
   under "Other areas", one left undescribed, the `W005` warning for a described scope no
   requirement has, the error for a wrong `apart`, and the same text in the JSON, Markdown and
   both HTML reports;
+- the embeddable report: the page bodies and `manifest.json` written with `--html-chunks`,
+  the manifest validated against `manifest_schema()`, and each body checked to exist;
 - a missing-ID failure followed by repaired validation.
 
 Its marker fixtures demonstrate scanning, not execution of shipping software.
