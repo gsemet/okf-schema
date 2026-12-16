@@ -54,7 +54,7 @@ AREA_COLOURS = (
 APART_COLOUR = "#78716c"
 
 SITE_FILES = frozenset(
-    {"index.html", "viewer.css", "viewer.js", "search-index.js", "mermaid.min.js"}
+    {"index.html", "viewer.css", "viewer.js", "search-index.js", "mermaid.min.js", "manifest.json"}
 )
 _DEVICE_NAMES = frozenset(
     {
@@ -579,6 +579,7 @@ class Model:
     tiers: list[str]
     project: Path
     example: Req | None = None
+    version: str = "unknown"
 
     def area(self, scope: str) -> Area:
         """Return the area of a scope."""
@@ -825,6 +826,12 @@ def build_model(root: Path) -> Model:
         links=SourceLinks.resolve(project),
         tiers=tiers,
         project=project,
+        version=_text(
+            data.get("generated_by", {}).get("version")
+            if isinstance(data.get("generated_by"), dict)
+            else ""
+        )
+        or "unknown",
     )
     model.example = next(
         (

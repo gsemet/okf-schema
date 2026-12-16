@@ -52,12 +52,14 @@ scenarios:
 derived_by: []
 implemented_in_files:
 - src/okf_schema/okfreq/cli.py
+- src/okf_schema/okfreq/html_manifest.py
 - src/okf_schema/okfreq/html_metro.py
 - src/okf_schema/okfreq/html_model.py
 - src/okf_schema/okfreq/html_pages.py
 - src/okf_schema/okfreq/html_report.py
 - src/okf_schema/okfreq/html_single.py
 tested_in_files:
+- tests/test_acceptance_okfreq.py
 - tests/test_okfreq_html_cli.py
 - tests/test_okfreq_html_metro.py
 - tests/test_okfreq_html_report.py

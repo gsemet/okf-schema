@@ -682,12 +682,18 @@ def graph_command(path: str, as_json: bool) -> None:
     type=click.Path(),
     help="Write the multi-page HTML site to this folder (its home page is index.html).",
 )
+@click.option(
+    "--html-chunks",
+    type=click.Path(),
+    help="Write the page bodies and manifest.json, for another site to embed, to this folder.",
+)
 def generate_report(
     path: str,
     output_json: str | None,
     output_summary_md: str | None,
     html_single: str | None,
     html_site: str | None,
+    html_chunks: str | None,
 ) -> None:
     """Generate JSON and Markdown traceability reports, and optional HTML reports.
 
@@ -704,6 +710,12 @@ def generate_report(
         describes shows its title and description in the reports, in the order of the
         file, and a scope with ``apart: true`` is listed under "Other areas".
 
+    .. versionchanged:: 0.20.0
+        ``--html-chunks`` writes the body of each page of the site, without head, header or
+        footer, with ``manifest.json``, the stylesheet, the script and the search data, for
+        another site to embed. It combines with every other output; the same folder as
+        ``--html-site`` is refused.
+
     Args:
         path:
             Project or requirements-bundle path.
@@ -716,6 +728,9 @@ def generate_report(
         html_site:
             Optional folder for the HTML site. Its own files are overwritten without
             warning; other files in it are kept.
+        html_chunks:
+            Optional folder for the page bodies and ``manifest.json``. Its own files are
+            overwritten without warning; other files in it are kept.
 
     Examples:
         Write both report formats to explicit destinations::
@@ -733,8 +748,14 @@ def generate_report(
     root = _root(path)
     single_file = Path(html_single) if html_single else None
     site_folder = Path(html_site) if html_site else None
-    reports = build_html_reports(root, single=single_file is not None, site=site_folder is not None)
-    check_targets(single_file, site_folder, reports)
+    chunks_folder = Path(html_chunks) if html_chunks else None
+    reports = build_html_reports(
+        root,
+        single=single_file is not None,
+        site=site_folder is not None,
+        chunks=chunks_folder is not None,
+    )
+    check_targets(single_file, site_folder, reports, chunks_folder)
     destinations = []
     if output_json:
         json_destination = Path(output_json)
@@ -745,7 +766,7 @@ def generate_report(
     if output_summary_md:
         destinations.append(Path(output_summary_md))
         write_markdown_report(root, Path(output_summary_md))
-    if not destinations and single_file is None and site_folder is None:
+    if not destinations and single_file is None and site_folder is None and chunks_folder is None:
         json_destination = root.parent / "dist" / "requirements-report.json"
         schema_destination = root.parent / "dist" / "requirements-report.schema.json"
         markdown_destination = root.parent / "dist" / "requirements-report.md"
@@ -754,7 +775,7 @@ def generate_report(
         write_json_report(root, json_destination)
         write_report_schema(schema_destination)
         write_markdown_report(root, markdown_destination)
-    destinations.extend(write_html_reports(reports, single_file, site_folder))
+    destinations.extend(write_html_reports(reports, single_file, site_folder, chunks_folder))
     click.echo("Generated: " + ", ".join(str(destination) for destination in destinations))
 
 

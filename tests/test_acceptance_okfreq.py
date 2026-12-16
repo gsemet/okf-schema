@@ -301,3 +301,68 @@ def test_scope_text_in_config_reaches_both_html_reports_and_both_other_reports(
     assert "Exports" in page and "<strong>writer</strong>" in page and "<script" not in page
     assert (html_site / "default" / "index.html").is_file()
     assert not (html_site / "Exports").exists()
+
+
+SUPPORTED_FORMAT = 1
+
+
+def _wrap_pages(chunks: Path, out: Path) -> list[str]:
+    """Build a small host site: read the manifest, wrap every body in the host's own frame.
+
+    This is the whole of a host build. It stops with the documented message when the manifest
+    has a format number it does not know.
+    """
+    manifest = json.loads((chunks / "manifest.json").read_text(encoding="utf-8"))
+    if manifest["format_version"] != SUPPORTED_FORMAT:
+        raise SystemExit(
+            f"okfreq report manifest: format {manifest['format_version']} is not supported "
+            f"by this site (supported: {SUPPORTED_FORMAT})."
+        )
+    titles = []
+    for page in manifest["pages"]:
+        body = (chunks / page["body"]).read_text(encoding="utf-8")
+        target = out / page["path"] / "index.html"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(
+            f"<!doctype html><title>{page['title']}</title><header>Host</header>"
+            f"<main>{body}</main><footer>Host</footer>",
+            encoding="utf-8",
+        )
+        titles.append(page["title"])
+    return titles
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+def test_a_host_wraps_the_chunks_of_a_bundle_and_stops_on_another_format_number(
+    installed_product: InstalledProduct, tmp_path: Path
+) -> None:
+    """From a bundle to a wrapped page, through the installed command."""
+    project = _initialize_project(installed_product, tmp_path)
+    _new_requirement(
+        installed_product, project, "strs", "readable reports", "--user-need", "Review."
+    )
+    _new_requirement(
+        installed_product, project, "swrs", "export rows", "--derives-from", "StRS-default-001"
+    )
+    chunks = project / "dist" / "chunks"
+    _okfreq(installed_product, project, "generate-report", ".", "--html-chunks", str(chunks))
+    titles = _wrap_pages(chunks, project / "dist" / "host")
+    assert titles[0] == "Requirements" and "readable reports" in titles and "export rows" in titles
+    wrapped = (project / "dist" / "host" / "default" / "StRS-default-001" / "index.html").read_text(
+        encoding="utf-8"
+    )
+    assert wrapped.startswith("<!doctype html>") and "<h1>readable reports</h1>" in wrapped
+    assert wrapped.count("<header>") == 1 and "okfreq-report" in wrapped
+    manifest_file = chunks / "manifest.json"
+    manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+    manifest["format_version"] = 2
+    manifest_file.write_text(json.dumps(manifest), encoding="utf-8")
+    try:
+        _wrap_pages(chunks, project / "dist" / "host2")
+    except SystemExit as stop:
+        assert str(stop) == (
+            "okfreq report manifest: format 2 is not supported by this site (supported: 1)."
+        )
+    else:
+        raise AssertionError("the host build did not stop")
+    assert not (project / "dist" / "host2").exists()
