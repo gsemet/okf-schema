@@ -37,6 +37,7 @@ JSON report is now format_version 3.
 
 ### Fix
 
+- **just**: read and write the example report files as UTF-8
 - **okfreq**: sort the implemented-in and tested-by file lists
 
 ## v0.19.0 (2026-11-26)
