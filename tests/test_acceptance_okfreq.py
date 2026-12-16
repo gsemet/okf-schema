@@ -294,7 +294,7 @@ def test_scope_text_in_config_reaches_both_html_reports_and_both_other_reports(
     assert scopes["default"]["description"] == "What a **writer** exports, see `report.md`."
     assert "| Scope | Title | Description |" in output_markdown.read_text(encoding="utf-8")
     home = (html_site / "index.html").read_text(encoding="utf-8")
-    assert "<h3>Other areas</h3>" in home and "#78716c" in home
+    assert "<h3>Other areas</h3>" in home and 'class="sw area-apart"' in home
     assert '<a href="default/index.html">Exports</a>' in home
     assert "What a <strong>writer</strong> exports, see <code>report.md</code>." in home
     page = html_single.read_text(encoding="utf-8")
