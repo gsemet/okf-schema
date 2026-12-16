@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import dataclasses
+import html
 import json
 import posixpath
 import re
 import shutil
 import subprocess
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
@@ -48,6 +50,7 @@ from tests.test_okfreq_acceptance_paths import (
     make_project,
 )
 
+STAMP = re.compile(r"\d{4}-\d\d-\d\dT[\d:.+]+")
 IMPLEMENTS, TESTS, ACCEPTS = "@implements_req", "@tests_req", "@accepts_req"
 REPO_ROOT = Path(__file__).resolve().parent.parent
 HOSTILE = '<img src=x onerror="alert(1)"> & </script><script>alert(2)</script>'
@@ -1503,3 +1506,372 @@ def test_the_site_built_from_this_repository_shows_the_titles_of_its_scopes() ->
         assert title.isascii() and "&" not in title and "<" not in title
         assert title in home, name
         assert title in site[f"{name}/index.html"].decode("utf-8"), name
+
+
+# --------------------------------------------------------------- the chunks: bodies and manifest
+EXCLUDED_ELEMENTS = {"html", "head", "body", "main", "header", "footer", "script", "style", "link"}
+HOOK_IDS = {"history", "search", "search-open", "search-close", "q", "results"}
+
+
+class _Tags(HTMLParser):
+    """Collect the elements, the ids and the classes of an HTML fragment."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.tags: list[str] = []
+        self.ids: list[str] = []
+        self.classes: set[str] = set()
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.tags.append(tag)
+        for name, value in attrs:
+            if name == "id" and value:
+                self.ids.append(value)
+            if name == "class" and value:
+                self.classes.update(value.split())
+
+
+def parsed(text: str) -> _Tags:
+    tags = _Tags()
+    tags.feed(text)
+    return tags
+
+
+def chunks_of(root: Path) -> dict[str, bytes]:
+    reports = html_report.build_html_reports(root, single=False, site=False, chunks=True)
+    assert reports.chunks is not None
+    return reports.chunks
+
+
+def manifest_of(files: dict[str, bytes]) -> dict[str, Any]:
+    return json.loads(files["manifest.json"].decode("utf-8"))
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+def test_chunks_have_the_pages_of_the_site_and_the_manifest_last(tmp_path: Path) -> None:
+    root = rich_project(tmp_path)
+    files = chunks_of(root)
+    site = site_of(root)
+    assert {n for n in files if n.endswith(".html")} == {n for n in site if n.endswith(".html")}
+    assert set(files) - set(site) == {"manifest.json"}
+    assert list(files)[-1] == "manifest.json"
+    assert "mermaid.min.js" not in files and not any("schema" in name for name in files)
+    for name in ("viewer.css", "viewer.js"):
+        assert files[name] == site[name]
+    assert files["search-index.js"].startswith(b"window.SEARCH=")
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+def test_the_bodies_are_fragments_with_one_wrapper_and_one_heading(tmp_path: Path) -> None:
+    root = scoped_bundle_with_diagram(tmp_path)
+    for name, data in all_pages(chunks_of(root)).items():
+        text = data
+        assert text.startswith('<div class="okfreq-report'), name
+        tags = parsed(text)
+        assert not EXCLUDED_ELEMENTS & set(tags.tags), name
+        assert "<!doctype" not in text.lower() and "crumbs" not in tags.classes, name
+        assert tags.tags.count("h1") == 1, name
+        assert not HOOK_IDS & set(tags.ids), name
+        assert not {"top", "hist", "hist-label", "search", "results"} & tags.classes, name
+        for button in re.findall(r"<button[^>]*data-play[^>]*>", text):
+            assert " hidden" in button, name
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+def test_the_wrapper_of_a_scope_page_carries_its_colour_class(tmp_path: Path) -> None:
+    from tests.scope_support import DESCRIBED, scoped_bundle
+
+    pages = all_pages(chunks_of(scoped_bundle(tmp_path, DESCRIBED)))
+    assert pages["index.html"].startswith('<div class="okfreq-report">')
+    assert pages["beta/index.html"].startswith('<div class="okfreq-report area-1">')
+    assert pages["gamma/index.html"].startswith('<div class="okfreq-report area-2">')
+    assert pages["alpha/index.html"].startswith('<div class="okfreq-report area-apart">')
+
+
+def scoped_bundle_with_diagram(tmp_path: Path) -> Path:
+    """Return the rich bundle, whose use case has a diagram and four paths."""
+    return rich_project(tmp_path)
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+def test_the_site_page_holds_exactly_the_body_of_the_chunk(tmp_path: Path) -> None:
+    root = rich_project(tmp_path)
+    files = chunks_of(root)
+    for name, data in all_pages(site_of(root)).items():
+        chunk = STAMP.sub("<time>", files[name].decode("utf-8").rstrip("\n"))
+        assert f"<main>\n{chunk}\n</main>" in STAMP.sub("<time>", data), name
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+def test_every_link_between_chunks_resolves_in_the_folder(tmp_path: Path) -> None:
+    files = chunks_of(rich_project(tmp_path))
+    assert check_links(files) > 5
+    for name, text in all_pages(files).items():
+        for target in re.findall(r'href="([^"]+)"', text):
+            assert not target.startswith("/"), f"{name} links to {target} from the root of a host"
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+def test_links_to_files_follow_the_origin_in_the_chunks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = rich_project(tmp_path)
+    plain = all_pages(chunks_of(root))[f"default/{SWRS_1}/index.html"]
+    assert "github.com" not in plain and '<li><span class="dir">src/</span>m.py</li>' in plain
+    answers = {
+        ("remote", "get-url", "origin"): "git@github.com:me/proj.git",
+        ("rev-parse", "HEAD"): "c" * 40,
+        ("rev-parse", "--show-prefix"): "",
+    }
+    monkeypatch.setattr(html_model, "_git", lambda _project, *args: answers.get(args))
+    linked = all_pages(chunks_of(root))[f"default/{SWRS_1}/index.html"]
+    assert f'href="https://github.com/me/proj/blob/{"c" * 40}/src/m.py"' in linked
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S4
+def test_chunks_keep_retired_entries_and_show_titles_as_text(tmp_path: Path) -> None:
+    files = all_pages(chunks_of(rich_project(tmp_path)))
+    assert 'class="brow retired"' in files[f"default/{STRS_2}/index.html"]
+    page = files[f"default/{SWRS_1}/index.html"]
+    assert "<img" not in page and "&lt;img src=x" in page and "alert(2)" in page
+    assert "<script" not in page
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+def test_a_scope_cannot_be_named_manifest_json() -> None:
+    assert "manifest.json" in html_model.SITE_FILES
+    assert folder_name_problem("manifest.json") == "it is the name of a file of the site"
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S3
+def test_the_manifest_is_written_after_every_other_chunk(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = rich_project(tmp_path / "p")
+    reports = html_report.build_html_reports(root, single=False, site=False, chunks=True)
+    written: list[str] = []
+    monkeypatch.setattr(html_report, "write_bytes", lambda path, data: written.append(path.name))
+    result = html_report.write_html_reports(reports, None, None, tmp_path / "out")
+    assert written[-1] == "manifest.json" and written.count("manifest.json") == 1
+    assert result == [tmp_path / "out" / "manifest.json"]
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S9
+def test_the_chunks_targets_are_checked_with_their_own_name(tmp_path: Path) -> None:
+    reports = html_report.HtmlReports(chunks={"a/index.html": b"", "manifest.json": b""})
+    (tmp_path / "file").write_text("x", encoding="utf-8")
+    with pytest.raises(
+        RequirementError, match=r"^--html-chunks: .*file is a file, not a folder\.$"
+    ):
+        html_report.check_targets(None, None, reports, tmp_path / "file")
+    with pytest.raises(RequirementError, match="need two different folders"):
+        html_report.check_targets(None, tmp_path / "x", reports, tmp_path / "x")
+    html_report.check_targets(None, tmp_path / "x", reports, tmp_path / "y")
+
+
+def _shown(value: float | None) -> str:
+    """Show a manifest percentage as the home page does."""
+    if value is None:
+        return "n/a"
+    return f"{value:.0f}%" if value == int(value) else f"{value:.1f}%"
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="rich", kind="rich")
+@Parametrization.case(name="scoped", kind="scoped")
+@Parametrization.case(name="empty", kind="empty")
+def test_the_manifest_is_valid_complete_and_agrees_with_the_pages(
+    tmp_path: Path, kind: str
+) -> None:
+    from jsonschema import Draft202012Validator
+
+    from okf_schema.okfreq.html_manifest import manifest_schema
+    from tests.scope_support import DESCRIBED, scoped_bundle
+
+    if kind == "rich":
+        root = rich_project(tmp_path)
+    elif kind == "scoped":
+        root = scoped_bundle(tmp_path, DESCRIBED)
+    else:
+        root = init_requirements(tmp_path)
+        assert isinstance(root, Path)
+    files = chunks_of(root)
+    manifest = manifest_of(files)
+    Draft202012Validator.check_schema(manifest_schema())
+    Draft202012Validator(manifest_schema()).validate(manifest)
+    assert (
+        manifest["manifest_format"] == "okfreq-report-manifest" and manifest["format_version"] == 1
+    )
+    bodies = [page["body"] for page in manifest["pages"]]
+    assert all(body in files for body in bodies)
+    assert sorted(bodies) == sorted(n for n in files if n.endswith(".html"))
+    paths = {page["path"] for page in manifest["pages"]}
+    assert manifest["pages"][0]["path"] == "" and manifest["pages"][0]["level"] == "home"
+    for page in manifest["pages"]:
+        assert page["breadcrumb"][0] == {"text": "Areas", "target": "" if page["path"] else None}
+        assert page["breadcrumb"][-1]["target"] is None
+        for crumb in page["breadcrumb"][:-1]:
+            assert crumb["target"] in paths
+    home = files["index.html"].decode("utf-8")
+    shown = re.search(
+        r"<strong>([^<]+)</strong><span>implemented \((\d+) of (\d+)\)</span>", home
+    ) or pytest.fail("no implemented card")
+    figures = manifest["figures"]
+    assert (figures["implemented"], figures["coverage_targets"]) == (
+        int(shown.group(2)),
+        int(shown.group(3)),
+    )
+    assert _shown(figures["implemented_percent"]) == shown.group(1)
+    tested = re.search(r"<strong>([^<]+)</strong><span>tested \((\d+) of", home)
+    assert tested and _shown(figures["tested_percent"]) == tested.group(1)
+    model = build_model(root)
+    for tier, count in figures["active_requirements"].items():
+        assert count == sum(1 for r in model.active if r.tier == tier)
+    assert figures["active_requirements"]["StRS"] == model.stats.active_strs
+    if kind == "empty":
+        assert figures["implemented_percent"] is None and figures["tested_percent"] is None
+    text = files["manifest.json"].decode("utf-8")
+    assert str(tmp_path) not in text and str(tmp_path).replace("\\", "/") not in text
+    assert "@" not in text.replace("@implements_req", "").replace("@tests_req", "")
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+def test_the_manifest_gives_each_page_its_title_identifier_and_description(tmp_path: Path) -> None:
+    from tests.scope_support import DESCRIBED, scoped_bundle
+
+    root = scoped_bundle(tmp_path, DESCRIBED)
+    manifest = manifest_of(chunks_of(root))
+    pages = {page["path"]: page for page in manifest["pages"]}
+    from okf_schema.okfreq.html_pages import HOME_DESCRIPTION
+
+    home = pages[""]
+    assert (home["title"], home["id"], home["description"]) == (
+        "Requirements",
+        None,
+        HOME_DESCRIPTION,
+    )
+    assert home["scope"] is None and home["colour"] is None
+    beta, gamma = pages["beta"], pages["gamma"]
+    assert (beta["level"], beta["id"], beta["title"], beta["scope"]) == (
+        "scope",
+        None,
+        "Beta *area*",
+        "beta",
+    )
+    assert beta["description"] == "The second area, see source_dirs and docs."
+    assert gamma["title"] == "gamma" and gamma["description"] is None
+    assert beta["breadcrumb"] == [
+        {"text": "Areas", "target": ""},
+        {"text": "Beta *area*", "target": None},
+    ]
+    use_case = pages[f"alpha/{STRS_1}"]
+    model = build_model(root)
+    req = model.by_id[STRS_1]
+    assert (use_case["level"], use_case["id"], use_case["title"]) == ("use-case", STRS_1, req.title)
+    assert use_case["description"] == (req.user_need or req.description or None)
+    behaviour = pages[f"alpha/{SWRS_1}"]
+    assert (behaviour["level"], behaviour["title"]) == ("behaviour", model.by_id[SWRS_1].title)
+    assert behaviour["description"] == model.by_id[SWRS_1].description
+    assert behaviour["breadcrumb"][-2:] == [
+        {"text": STRS_1, "target": f"alpha/{STRS_1}"},
+        {"text": SWRS_1, "target": None},
+    ]
+    assert behaviour["scope"] == "alpha" and behaviour["colour"] == "#78716c"
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-017#S1
+def test_the_manifest_gives_both_forms_of_a_scope_description(tmp_path: Path) -> None:
+    from tests.scope_support import DESCRIBED, scoped_bundle
+
+    scopes = {
+        s["id"]: s for s in manifest_of(chunks_of(scoped_bundle(tmp_path, DESCRIBED)))["scopes"]
+    }
+    beta = scopes["beta"]
+    assert beta["title"] == "Beta *area*"
+    assert beta["description"] == (
+        "The **second** area, see `source_dirs` and [docs](https://example.org/beta)."
+    )
+    assert beta["description_html"] == (
+        "The <strong>second</strong> area, see <code>source_dirs</code> and "
+        '<a href="https://example.org/beta" rel="noopener noreferrer">docs</a>.'
+    )
+    assert scopes["gamma"]["description"] is None and scopes["gamma"]["description_html"] is None
+    assert scopes["gamma"]["title"] == "gamma" and scopes["gamma"]["apart"] is False
+    assert scopes["alpha"]["apart"] is True and scopes["alpha"]["colour"] == "#78716c"
+    assert (
+        scopes["beta"]["colour"] == html_model.AREA_COLOURS[0] and scopes["beta"]["path"] == "beta"
+    )
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-017#S1
+def test_a_description_with_html_stays_source_and_becomes_text(tmp_path: Path) -> None:
+    from tests.scope_support import scoped_bundle
+
+    scopes = (
+        "scopes:\n  alpha:\n    description: 'Say <script>x()</script> and <b>this</b>.'\n"
+        "    source_dirs: [src]\n    test_dirs: [tests]\n"
+    )
+    root = scoped_bundle(
+        tmp_path, scopes, {STRS_1: "alpha", SWRS_1: "alpha", STRS_2: "alpha", SWRS_2: "alpha"}
+    )
+    first = manifest_of(chunks_of(root))["scopes"][0]
+    assert first["description"] == "Say <script>x()</script> and <b>this</b>."
+    assert (
+        first["description_html"]
+        == "Say &lt;script&gt;x()&lt;/script&gt; and &lt;b&gt;this&lt;/b&gt;."
+    )
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+def test_the_manifest_diagram_is_the_text_of_the_one_mermaid_element(tmp_path: Path) -> None:
+    files = chunks_of(rich_project(tmp_path))
+    manifest = manifest_of(files)
+    with_diagram = [page for page in manifest["pages"] if "diagram" in page]
+    assert [page["path"] for page in with_diagram] == [f"default/{STRS_1}"]
+    body = files[with_diagram[0]["body"]].decode("utf-8")
+    found = re.findall(r'<pre class="mermaid">(.*?)</pre>', body, re.DOTALL)
+    assert len(found) == 1 and html.unescape(found[0]) == with_diagram[0]["diagram"]
+    assert "Export <b>" in with_diagram[0]["diagram"] and "Export &lt;b&gt;" in found[0]
+    assert all("diagram" not in page for page in manifest["pages"] if page not in with_diagram)
+    assert "<pre" not in files[f"default/{STRS_2}/index.html"].decode("utf-8")
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S4
+def test_the_manifest_lists_every_requirement_with_its_scope_path_and_state(tmp_path: Path) -> None:
+    root = rich_project(tmp_path)
+    manifest = manifest_of(chunks_of(root))
+    listed = manifest["requirements"]
+    data = report(root)
+    assert set(listed) == {r["id"] for r in data["requirements"]}
+    for record in data["requirements"]:
+        entry = listed[record["id"]]
+        active = record["frontmatter"].get("req_lifecycle") not in html_model.RETIRED_LIFECYCLES
+        assert entry["scope"] == record["scope"] and entry["active"] is active, record["id"]
+        assert entry["path"] == (f"{record['scope']}/{record['id']}" if active else None)
+    assert listed[SWRS_2] == {"scope": "default", "path": None, "active": False}
+    assert listed[SWRS_1]["path"] == f"default/{SWRS_1}"
+    pages = {page["path"] for page in manifest["pages"]}
+    assert all(entry["path"] in pages for entry in listed.values() if entry["path"])
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S6
+def test_the_manifest_holds_no_owner_address_and_no_body(tmp_path: Path) -> None:
+    root = rich_project(tmp_path)
+    _set_fields(next(root.rglob(f"{STRS_1}.md")), owner_email="secret.owner@example.org")
+    text = chunks_of(root)["manifest.json"].decode("utf-8")
+    assert "secret.owner" not in text and "<div" not in text and "<h1" not in text
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S2
+def test_the_manifest_schema_accepts_keys_it_does_not_know(tmp_path: Path) -> None:
+    from jsonschema import Draft202012Validator
+
+    from okf_schema.okfreq.html_manifest import manifest_schema
+
+    manifest = manifest_of(chunks_of(rich_project(tmp_path)))
+    manifest["added_later"] = {"x": 1}
+    manifest["pages"][0]["added_later"] = True
+    Draft202012Validator(manifest_schema()).validate(manifest)
+    manifest["format_version"] = 2
+    assert list(Draft202012Validator(manifest_schema()).iter_errors(manifest))

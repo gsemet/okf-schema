@@ -29,7 +29,17 @@ from .html_common import (
     tests_phrase,
 )
 from .html_metro import map_summary, metro_list, metro_svg, path_colour
-from .html_model import BEHAVIOUR_TIER, USE_CASE_TIER, Area, Model, Req, Scenario, cited_ids
+from .html_model import (
+    APART_COLOUR,
+    AREA_COLOURS,
+    BEHAVIOUR_TIER,
+    USE_CASE_TIER,
+    Area,
+    Model,
+    Req,
+    Scenario,
+    cited_ids,
+)
 
 HOME_DESCRIPTION = (
     "Requirements written down as use cases, behaviours, code and tests, each linked to the next."
@@ -61,7 +71,14 @@ _KNOWN = re.compile(r"^Known issue:\s*")
 
 @dataclass
 class Page:
-    """A page of the site: its folder, title, body and breadcrumbs."""
+    """A page of the site: its folder, title, body and breadcrumbs.
+
+    ``level``, ``identifier`` and ``name`` are what the manifest of ``--html-chunks`` says about
+    the page: its level (``home``, ``scope``, ``use-case``, ``behaviour`` or ``other``), the
+    requirement's identifier (``None`` on the home page and on a scope page) and its bare title.
+    ``manifest_description`` is the description the manifest gives, ``None`` when there is none.
+    ``diagram`` is the Mermaid source of a use case diagram.
+    """
 
     dir: str
     title: str
@@ -70,14 +87,73 @@ class Page:
     colour: str | None = None
     mermaid: bool = False
     description: str = ""
+    level: str = "home"
+    identifier: str | None = None
+    name: str = "Requirements"
+    scope: str | None = None
+    manifest_description: str | None = None
+    diagram: str | None = None
 
 
 @dataclass
 class Site:
-    """The pages of the site, by folder, and whether any page needs Mermaid."""
+    """The pages of the site, by folder, and whether any page needs Mermaid.
+
+    ``page_list`` holds the :class:`Page` objects in the order of the pages, so that the other
+    outputs build on the same pages.
+    """
 
     pages: dict[str, str] = field(default_factory=dict)
     needs_mermaid: bool = False
+    page_list: list[Page] = field(default_factory=list)
+
+
+def scope_class(colour: str | None) -> str:
+    """Return the class of a scope colour: ``area-1`` to ``area-16``, or ``area-apart``.
+
+    .. versionadded:: 0.20.0
+
+    Args:
+        colour:
+            The colour of an :class:`~okf_schema.okfreq.html_model.Area`, or ``None``.
+
+    Returns:
+        The class, or an empty string when there is no colour or it is not one of the report's.
+
+    Examples:
+        >>> scope_class(AREA_COLOURS[2])
+        'area-3'
+        >>> scope_class(None)
+        ''
+    """
+    if colour == APART_COLOUR:
+        return "area-apart"
+    if colour in AREA_COLOURS:
+        return f"area-{AREA_COLOURS.index(colour) + 1}"
+    return ""
+
+
+def body(model: Model, page: Page) -> str:
+    """Return the body of a page: its wrapper, with the page's content and its ``<h1>``.
+
+    .. versionadded:: 0.20.0
+
+    It is what the site puts in ``<main>`` and what ``--html-chunks`` writes: the wrapper
+    ``<div class="okfreq-report area-N">`` and nothing around it (no head, header, footer,
+    breadcrumb, script, style or link, and not the History and Search controls).
+
+    Args:
+        model:
+            The model, unused for now; it keeps the signature of the page builders.
+        page:
+            The page.
+
+    Returns:
+        The HTML fragment.
+    """
+    del model
+    classes = " ".join(("okfreq-report", scope_class(page.colour))).strip()
+    return f'<div class="{classes}">{page.body}</div>'
 
 
 def document(model: Model, page: Page) -> str:
@@ -122,7 +198,7 @@ def document(model: Model, page: Page) -> str:
         '<button class="btn" id="search-open" type="button" aria-label="Search">Search <kbd>/</kbd>'
         "</button>"
         "</div></header>\n"
-        f"<main>\n{page.body}\n</main>\n"
+        f"<main>\n{body(model, page)}\n</main>\n"
         f'<footer><div class="in">{stamp}</div></footer>\n'
         '<div class="search" id="search" hidden role="dialog" aria-label="Search the requirements">'
         '<div class="box">'
@@ -586,7 +662,14 @@ def home_page(model: Model) -> Page:
         "that moves marked code "
         "or tests moves the markers in the same commit.</p>\n" + _figures(model)
     )
-    return Page("", "Requirements", body, [("Areas", None)], description=HOME_DESCRIPTION)
+    return Page(
+        "",
+        "Requirements",
+        body,
+        [("Areas", None)],
+        description=HOME_DESCRIPTION,
+        manifest_description=HOME_DESCRIPTION,
+    )
 
 
 # -------------------------------------------------------------------------------------------- areas
@@ -664,6 +747,10 @@ def area_page(model: Model, scope: str) -> Page:
         [("Areas", ""), (area.title, None)],
         area.colour,
         description=description_text(area.description),
+        level="scope",
+        name=area.title,
+        scope=scope,
+        manifest_description=description_text(area.description) or None,
     )
 
 
@@ -697,7 +784,7 @@ def _declared_section(model: Model, uc: Req) -> str:
 
 def _map_section(model: Model, here: str, paths: list) -> str:
     plays = "".join(
-        f'<button class="btn play" type="button" data-play="{i}">Play path {i + 1}</button>'
+        f'<button class="btn play" type="button" data-play="{i}" hidden>Play path {i + 1}</button>'
         for i in range(len(paths))
     )
 
@@ -799,6 +886,12 @@ def use_case_page(model: Model, uc: Req) -> Page:
         area.colour,
         mermaid=uc.diagram is not None,
         description=uc.user_need or uc.description,
+        level="use-case",
+        identifier=uc.id,
+        name=uc.title,
+        scope=uc.scope,
+        manifest_description=uc.user_need or uc.description or None,
+        diagram=uc.diagram,
     )
 
 
@@ -984,6 +1077,11 @@ def behaviour_page(model: Model, req: Req) -> Page:
         crumbs,
         area.colour,
         description=req.description,
+        level="behaviour" if req.tier == BEHAVIOUR_TIER else "other",
+        identifier=req.id,
+        name=req.title,
+        scope=req.scope,
+        manifest_description=req.description or None,
     )
 
 
@@ -1073,4 +1171,5 @@ def build_site_pages(model: Model) -> Site:
     for page in pages:
         site.pages[page.dir] = document(model, page)
         site.needs_mermaid = site.needs_mermaid or page.mermaid
+        site.page_list.append(page)
     return site

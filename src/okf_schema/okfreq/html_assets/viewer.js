@@ -67,6 +67,7 @@
   });
 
   // ---- Play a path on the map: a dot walks the path, step by step
+  document.querySelectorAll("[data-play]").forEach(b => { b.hidden = false; });
   const svg = document.querySelector("svg.metro");
   if (!svg) return;
   const NS = "http://www.w3.org/2000/svg";
