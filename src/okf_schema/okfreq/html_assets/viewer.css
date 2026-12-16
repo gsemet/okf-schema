@@ -62,7 +62,11 @@ a.arow:hover{background:var(--paper)}
 a.arow .name{text-decoration:underline;text-decoration-color:var(--faint);text-underline-offset:3px}
 .arow .sw{align-self:center}
 .arow .name{font:17px var(--serif)}
-.arow .desc{font-size:13.5px;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.arow .desc{font-size:13.5px;color:var(--soft);overflow-wrap:anywhere}
+.arow .desc a{color:var(--link)}
+.arow .name a{text-decoration:underline;text-decoration-color:var(--faint);text-underline-offset:3px}
+div.arow:hover{background:var(--paper)}
+.areas+h3{margin-top:22px}
 .arow .num{font:13px var(--mono);text-align:right;color:var(--soft)}
 .arow.head{font:600 11.5px var(--sans);letter-spacing:.05em;text-transform:uppercase;color:var(--soft);padding-top:0}
 .arow.head .name{font:inherit}
@@ -240,7 +244,12 @@ h3{font:600 16px var(--sans);margin:26px 0 8px}
   .layers li::after{content:"↓";right:auto;left:18px;top:auto;bottom:-11px}
   .arow{grid-template-columns:12px minmax(0,1fr) 62px 80px;gap:8px}
   .arow.head{letter-spacing:0;font-size:10.5px}
-  .arow .desc{display:none}
+  .arow>:nth-child(1){grid-column:1;grid-row:1}
+  .arow>:nth-child(2){grid-column:2;grid-row:1}
+  .arow>:nth-child(3){grid-column:2/-1;grid-row:2}
+  .arow>:nth-child(4){grid-column:3;grid-row:1}
+  .arow>:nth-child(5){grid-column:4;grid-row:1}
+  .arow .desc:empty{display:none}
   .brow{grid-template-columns:1fr auto;gap:2px 10px}
   .brow .id{grid-column:1/3}.brow .m:last-child{display:none}
   .stop{grid-template-columns:1fr}

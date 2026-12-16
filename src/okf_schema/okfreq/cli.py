@@ -254,7 +254,9 @@ def validate(
 
     .. versionchanged:: 0.20.0
         Runs the OKF 0.3 checks of ``okf-schema validate`` on ``tiers/``, prints each
-        error, and exits 2 for a link that leaves the bundle.
+        error, and exits 2 for a link that leaves the bundle. A wrong ``title``,
+        ``description`` or ``apart`` of a scope is an error, and a described scope that
+        no requirement has is the warning ``W005``.
 
     .. versionchanged:: 0.18.0
         In mode ``linked-swrs-and-acceptance-paths``, also scans the markers and
@@ -390,6 +392,10 @@ def lint(
         Refresh the OKF projection of each requirement (Links section, ``status``,
         ``verified``); ``--check`` also fails on a stale projection and on a
         ``log.md`` heading that is not ``## YYYY-MM-DD``, newest first (W5, W18).
+
+    .. versionchanged:: 0.20.0
+        Reports the same findings as ``validate`` for the scopes, ``W005`` included,
+        which ``--check`` does not count as a failure.
 
     Args:
         path:
@@ -537,6 +543,9 @@ def status(path: str) -> None:
 @click.argument("path", default=".", type=click.Path())
 def scope(path: str) -> None:
     """Print configured scope mappings.
+
+    .. versionchanged:: 0.20.0
+        Prints the ``title``, ``description`` and ``apart`` of a scope that has them.
 
     Args:
         path:
@@ -691,7 +700,9 @@ def generate_report(
         ``format_version`` is 3: ``superseded_by`` is one ID or ``null`` and
         ``replaced_by`` lists IDs. ``--html-single`` and ``--html-site`` write a
         one-page report and a multi-page site; naming either one, or the JSON or
-        Markdown options, writes only the files named.
+        Markdown options, writes only the files named. A scope that ``config.yml``
+        describes shows its title and description in the reports, in the order of the
+        file, and a scope with ``apart: true`` is listed under "Other areas".
 
     Args:
         path:

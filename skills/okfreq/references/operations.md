@@ -76,6 +76,11 @@ a reader following a link to the old requirement should land on; ask when unsure
 `okfreq validate` and `okfreq lint`; (5) regenerate any saved report: its
 `format_version` is now 3 and the report schema accepts only 3.
 
+A scope described in `config.yml` keeps its `title`, `description` and `apart` as
+written in its entry of the JSON report, adds `Title` and `Description` columns to the
+Markdown "By scope" table and names the area in both HTML reports; a project that
+describes no scope gets the report it had.
+
 A JSON report also produces a sibling `.schema.json` file. Without output
 options, `generate-report` writes JSON, schema and Markdown under the resolved
 bundle's parent's `dist/`; it does not print the report body to stdout. Prefer
@@ -116,6 +121,8 @@ retired_ids: []
 scopes:
   core: {id_token: CORE, folder: core, source_dirs: [src], test_dirs: [tests]}
   payments:
+    title: Payments
+    description: Taking a payment and *refunding* it; invoices are in `billing`.
     id_token: PAY
     source_dirs: [src/payments]
     test_dirs: [tests/payments]
@@ -132,6 +139,17 @@ scopes:
   entry (`okfreq init` always generates `req_lifecycle`).
 
 - `id_token` controls new ID spelling; `folder` groups new documents by scope.
+- `title`, `description` and `apart` are optional and describe a scope for the
+  reports. `title` is plain text and replaces the identifier in the reports.
+  `description` is one sentence of inline Markdown (emphasis, code and `http(s)`
+  links only; any other markup shows as text): say what the scope holds and, when
+  useful, what it does not. `apart: true` lists the scope under "Other areas" in
+  the HTML site, for what is not a product area. A scope is *described* when it has
+  one of them; the described scopes come first in the reports, in file order.
+  Write the text of a description between quotes when it holds a colon followed
+  by a space. `okfreq scope .` prints these keys: read them before choosing the
+  `scope` of a new requirement. The identifier stays the identity: never rename
+  it to change what a report shows, change the `title`.
   Never change existing IDs or UUIDs when changing allocation settings.
 - `derives_from` is authored; `derived_by` is computed. `depends_on` is authored
   dependency metadata, not a second derivation graph.
@@ -312,6 +330,16 @@ warnings that never change the exit code. Repairs:
   under `properties:` of `tiers/_schema/swrs.schema.yaml` the property
   `accepted_in_files` with `type: array` and `maxItems: 0` and a description that
   says it is never present; `okfreq init` never replaces existing schemas.
+- `W005` (`scopes.NAME is described but no requirement has this scope`): the scope
+  is described in `config.yml` and no requirement carries it. If the message says
+  `requirements use Payments: correct the letter case`, the names differ only in letter
+  case: change the key in `config.yml` (or the `scope` of the requirements) to one
+  spelling; scope names are compared exactly. Otherwise write the requirements of the
+  scope, or remove the description when the scope is not used. It never changes the
+  exit code, and it is silent while the bundle has no requirement.
+- `config.yml: scopes.NAME.title must be a non-empty text` (also `description`, and
+  `apart must be true or false`): an error, exit 1; fix the value, the reports ignore it
+  until then.
 - `W003` (a live StRS declares no `scenarios:`): read the suggested block, adjust
   ids and titles to the main paths in the body, and paste it into the frontmatter
   only, logging it in `tiers/log.md` on an approved StRS.

@@ -2642,3 +2642,184 @@ def test_okfreq_writers_keep_line_feeds_and_crlf_files(tmp_path: Path) -> None:
     written = dos.read_bytes()
     assert written != set_fields_before
     assert written.count(b"\n") == written.count(b"\r\n")
+
+
+# ---------------------------------------------------------------- scope titles and descriptions
+def _scoped(tmp_path: Path, scopes: str) -> Path:
+    from tests.scope_support import scoped_bundle
+
+    return scoped_bundle(tmp_path, scopes)
+
+
+def _scope_rows(markdown: str) -> list[list[str]]:
+    """Return the cells of the rows of the "By scope" table, header first."""
+    section = markdown.split("## By scope\n", 1)[1].split("\n## ", 1)[0]
+    lines = [line for line in section.splitlines() if line.startswith("|")]
+    return [[cell.strip() for cell in line.strip("|").split(" | ")] for line in lines]
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-017#S1
+def test_scope_descriptions_keep_only_the_allowed_values_in_file_order() -> None:
+    from okf_schema.okfreq.core import scope_descriptions
+
+    config = {
+        "scopes": {
+            "b": {"title": "  B  ", "description": "One *line*.", "apart": True},
+            "a": {"title": None, "description": None, "apart": None},
+            "c": {"title": "", "description": 3, "apart": "yes"},
+            "d": {"apart": False},
+            "e": {"apart": True},
+            "f": None,
+            2024: {"title": "Year"},
+        }
+    }
+    assert scope_descriptions(config) == {
+        "b": {"title": "B", "description": "One *line*.", "apart": True},
+        "e": {"apart": True},
+        "2024": {"title": "Year"},
+    }
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-017#S1
+def test_scope_order_is_described_then_configured_then_natural() -> None:
+    from okf_schema.okfreq.core import scope_order
+
+    config = {
+        "scopes": {"z": {}, "d": {"title": "D"}, "y": {}, "b": {"description": "B"}, "ghost": {}}
+    }
+    scopes = ["a10", "a9", "y", "b", "d", "z", "Extra"]
+    assert scope_order(config, scopes) == ["d", "b", "z", "y", "a9", "a10", "Extra"]
+    # With nothing described, today's order: configured in file order, then natural order.
+    plain = {"scopes": {"z": {}, "y": {}}}
+    assert scope_order(plain, scopes) == ["z", "y", "a9", "a10", "b", "d", "Extra"]
+    assert scope_order({}, ["b", "a"]) == ["a", "b"]
+    assert scope_order({"scopes": None}, ["b", "a"]) == ["a", "b"]
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-017#S7
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-004#S4
+def test_json_report_carries_the_keys_a_scope_has_as_source_text(tmp_path: Path) -> None:
+    from jsonschema import Draft202012Validator
+
+    from okf_schema.okfreq.core import report_schema
+    from tests.scope_support import DESCRIBED
+
+    root = _scoped(tmp_path, DESCRIBED)
+    payload = report(root)
+    assert payload["format_version"] == 3
+    scopes = payload["scopes"]
+    assert sorted(scopes) == ["alpha", "beta", "gamma"]
+    assert scopes["beta"]["title"] == "Beta *area*"
+    assert scopes["beta"]["description"] == (
+        "The **second** area, see `source_dirs` and [docs](https://example.org/beta)."
+    )
+    assert "apart" not in scopes["beta"]
+    assert (scopes["alpha"]["title"], scopes["alpha"]["apart"]) == ("Alpha", True)
+    assert not {"title", "description", "apart"} & set(scopes["gamma"])
+    assert scopes["gamma"]["configured"] is True
+    schema = report_schema()
+    Draft202012Validator(schema).validate(payload)
+    properties = schema["$defs"]["scope"]["properties"]
+    assert {"title", "description", "apart"} <= set(properties)
+    assert not {"title", "description", "apart"} & set(schema["$defs"]["scope"]["required"])
+    # A report made before this change, with none of the keys, stays valid.
+    old = json.loads(json.dumps(payload))
+    for entry in old["scopes"].values():
+        for key in ("title", "description", "apart"):
+            entry.pop(key, None)
+    Draft202012Validator(schema).validate(old)
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-017#S6
+def test_a_report_treats_a_wrong_scope_value_as_absent(tmp_path: Path) -> None:
+    from tests.scope_support import write_scopes
+
+    root = _scoped(tmp_path, "scopes:\n  alpha: {source_dirs: [src]}\n")
+    write_scopes(root, "scopes:\n  alpha: {title: '', description: 3, apart: maybe}\n")
+    payload = report(root)
+    assert not {"title", "description", "apart"} & set(payload["scopes"]["alpha"])
+    destination = tmp_path / "report.md"
+    write_markdown_report(root, destination)
+    assert "| Scope | Requirements |" in destination.read_text(encoding="utf-8")
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-017#S7
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-004#S4
+def test_markdown_report_gains_title_and_description_columns_in_the_file_order(
+    tmp_path: Path,
+) -> None:
+    from tests.scope_support import DESCRIBED, write_scopes
+
+    root = _scoped(tmp_path, DESCRIBED)
+    destination = tmp_path / "report.md"
+    write_markdown_report(root, destination)
+    markdown = destination.read_text(encoding="utf-8")
+    rows = _scope_rows(markdown)
+    assert rows[0] == [
+        "Scope",
+        "Title",
+        "Description",
+        "Requirements",
+        "Source",
+        "Tests",
+        "Combined",
+    ]
+    assert rows[1] == ["---", "---", "---", "---:", "---:", "---:", "---:"]
+    assert [row[0] for row in rows[2:]] == ["beta", "alpha", "gamma"]
+    # The title is plain text, escaped; the description stays Markdown as written.
+    assert rows[2][1] == r"Beta \*area\*"
+    assert (
+        rows[2][2] == "The **second** area, see `source_dirs` and [docs](https://example.org/beta)."
+    )
+    assert rows[4][1:3] == ["", ""]
+    # The other two tables keep the identifier a requirement carries.
+    assert "| alpha | StRS | StRS-default-001 |" in markdown
+    # A pipe and a line break must not break the table; markup in a title is escaped.
+    write_scopes(
+        root,
+        "scopes:\n  alpha:\n    title: 'A | <b>&</b> #1 \\ _x_ [y]'\n"
+        "    description: |\n      one | two\n      three `a|b`\n",
+    )
+    write_markdown_report(root, destination)
+    row = next(r for r in _scope_rows(destination.read_text(encoding="utf-8")) if r[0] == "alpha")
+    assert row[1] == r"A \| \<b\>\&\</b\> \#1 \\ \_x\_ \[y\]"
+    assert row[2] == r"one \| two three `a\|b`"
+    assert len(row) == 7
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-017#S3
+def test_markdown_report_is_unchanged_when_no_scope_is_described(tmp_path: Path) -> None:
+    from tests.scope_support import BARE
+
+    root = _scoped(tmp_path, BARE)
+    destination = tmp_path / "report.md"
+    write_markdown_report(root, destination)
+    markdown = destination.read_text(encoding="utf-8")
+    rows = _scope_rows(markdown)
+    assert rows[0] == ["Scope", "Requirements", "Source", "Tests", "Combined"]
+    assert [row[0] for row in rows[2:]] == ["alpha", "beta", "gamma"]
+    # Alphabetical and case-sensitive, as before: capitals sort first.
+    assert sorted(["b", "A", "a"]) == ["A", "a", "b"]
+    payload = report(root)
+    assert not any(
+        {"title", "description", "apart"} & set(entry) for entry in payload["scopes"].values()
+    )
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-017#S7
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-004#S4
+def test_markdown_report_sorts_undescribed_scopes_after_the_described_ones(
+    tmp_path: Path,
+) -> None:
+    from tests.scope_support import write_scopes
+
+    root = _scoped(tmp_path, "scopes:\n  alpha: {source_dirs: [src]}\n")
+    write_scopes(
+        root,
+        "scopes:\n  gamma: {source_dirs: [src]}\n  beta: {title: Beta}\n"
+        "  alpha: {source_dirs: [src]}\n",
+    )
+    destination = tmp_path / "report.md"
+    write_markdown_report(root, destination)
+    rows = _scope_rows(destination.read_text(encoding="utf-8"))
+    assert [row[0] for row in rows[2:]] == ["beta", "gamma", "alpha"]

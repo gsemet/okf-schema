@@ -31,8 +31,11 @@ from .core import (
     lifecycle_field,
     load_config,
     marker_scan,
+    natural_key,
     project_path,
     report,
+    scope_descriptions,
+    scope_order,
 )
 
 RETIRED_LIFECYCLES = frozenset({"superseded", "deprecated", "archived"})
@@ -46,6 +49,9 @@ AREA_COLOURS = (
     "#c2410c", "#be185d", "#7c3aed", "#4338ca", "#1d4ed8", "#0369a1", "#0f766e", "#047857",
     "#4d7c0f", "#a16207", "#b45309", "#b91c1c", "#9333ea", "#0e7490", "#475569", "#9d174d",
 )  # fmt: skip
+
+# The one colour of every scope that config.yml shows apart; it is not among the area colours.
+APART_COLOUR = "#78716c"
 
 SITE_FILES = frozenset(
     {"index.html", "viewer.css", "viewer.js", "search-index.js", "mermaid.min.js"}
@@ -63,15 +69,6 @@ _DEVICE_NAMES = frozenset(
 
 
 # ------------------------------------------------------------------------------------- text helpers
-def natural_key(value: str) -> list[Any]:
-    """Return a sort key that orders the numbers inside an ID by value (``-9`` before ``-10``)."""
-    return [
-        (0, int(part), "") if part.isdigit() else (1, 0, part)
-        for part in re.split(r"(\d+)", value.lower())
-        if part
-    ]
-
-
 def decode_entities(text: str) -> str:
     """Decode the four entities GitHub shows as characters, in one pass."""
     table = {"lt": "<", "gt": ">", "amp": "&", "quot": '"'}
@@ -511,6 +508,9 @@ class Area:
 
     id: str
     colour: str
+    title: str = ""
+    description: str = ""
+    apart: bool = False
     use_cases: int = 0
     behaviours: int = 0
     targets: int = 0
@@ -657,14 +657,6 @@ def _yes(flag: bool) -> str:
     return "yes" if flag else "no"
 
 
-def _scope_order(config: dict[str, Any], scopes: set[str]) -> list[str]:
-    configured = config.get("scopes", {})
-    first = [
-        name for name in (configured if isinstance(configured, dict) else {}) if name in scopes
-    ]
-    return [*first, *sorted(scopes - set(first), key=natural_key)]
-
-
 def _check_names(records: list[dict[str, Any]], retired_ids: set[str]) -> None:
     """Refuse a scope or an ID that is not a plain folder name, before anything is written."""
     seen: dict[str, str] = {}
@@ -791,10 +783,24 @@ def build_model(root: Path) -> Model:
                 paths[identifier] = parsed
     active_list = [r for r in reqs.values() if r.active]
     retired_list = [r for r in reqs.values() if not r.active]
-    scopes = _scope_order(config, {r.scope for r in reqs.values()})
-    areas = [
-        Area(scope, AREA_COLOURS[index % len(AREA_COLOURS)]) for index, scope in enumerate(scopes)
-    ]
+    scopes = scope_order(config, {r.scope for r in reqs.values()})
+    described = scope_descriptions(config)
+    areas = []
+    position = 0
+    for scope in scopes:
+        info = described.get(scope, {})
+        apart = bool(info.get("apart"))
+        colour = APART_COLOUR if apart else AREA_COLOURS[position % len(AREA_COLOURS)]
+        position += 0 if apart else 1
+        areas.append(
+            Area(
+                scope,
+                colour,
+                title=info.get("title", scope),
+                description=info.get("description", ""),
+                apart=apart,
+            )
+        )
     by_area = {a.id: a for a in areas}
     stats = _figures(active_list, retired_list, by_area, records, scan, config)
     named = {p for p in (_text(r["frontmatter"].get("project")) for r in records) if p}

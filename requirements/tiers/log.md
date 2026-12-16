@@ -1,5 +1,21 @@
 # Update Log
 
+## 2026-12-16
+
+### Describe the scopes of a requirement bundle
+
+- Why: a project could not say, in `config.yml`, what each of its scopes is, so the
+  reports showed bare identifiers in an order nobody chose (CR-116). A scope can now carry a
+  `title`, a `description` and `apart`, and the reports use them.
+- [SwRS-OKFSCHEMA-OKFREQ-017](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-017.md) is new, proposed and
+  not approved by this entry.
+- [SwRS-OKFSCHEMA-OKFREQ-004](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-004.md) gains S4 (the keys of
+  the JSON report and the columns of the Markdown report),
+  [SwRS-OKFSCHEMA-OKFREQ-005](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-005.md) gains S6 (`W005` and the
+  three errors) and [SwRS-OKFSCHEMA-OKFREQ-016](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-016.md) gains
+  S11 (the HTML reports). Their IDs, UUIDs, descriptions and lifecycles are unchanged.
+- `requirements/config.yml` describes `core`, `okfkb` and `okfreq`.
+
 ## 2026-12-15
 
 ### Refresh the descriptions of index entries at each run

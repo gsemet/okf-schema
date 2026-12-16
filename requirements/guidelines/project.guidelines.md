@@ -13,7 +13,8 @@ never touched. Our paths, scopes and checks follow; where they specialize the ba
   documents under `requirements/tiers/`.
 - Read `requirements/config.yml` and every schema under
   `requirements/tiers/_schema/` before changing requirement documents.
-- Use the configured scopes: `core`, `okfkb`, and `okfreq`.
+- Use the configured scopes: `core`, `okfkb`, and `okfreq`. What each holds is its
+  `description` in `requirements/config.yml`; keep that text current when a scope changes.
 
 ## While editing
 

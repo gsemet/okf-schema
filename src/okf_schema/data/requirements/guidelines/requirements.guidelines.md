@@ -94,6 +94,10 @@ Requirement documents live only under `tiers/`.
 - Store stakeholder requirements under `tiers/strs/<scope>/` and software
   requirements under `tiers/swrs/<scope>/`.
 - Use the filename and ID convention established by the bundle.
+- Choose the scope of a new requirement from the `description` the scope has in
+  `config.yml` (`okfreq scope .` prints it). When no scope fits, ask for a
+  decision instead of inventing one, and give a scope you add a `title` and a
+  `description`.
 - Create requirements through `okfreq new`, never by allocating IDs or writing
   frontmatter manually. Preserve IDs, UUIDs, authored fields, unknown metadata,
   comments and bodies.

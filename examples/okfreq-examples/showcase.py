@@ -491,6 +491,71 @@ def run_showcase(project: Path) -> dict[str, str]:
         "status, human verified event and Links sections generated for plain OKF consumers"
     )
 
+    # Scopes that describe themselves: a title and a description, one shown apart, one left
+    # undescribed, and one described that no requirement has yet.
+    config = make_yaml().load(config_path.read_text(encoding="utf-8"))
+    scopes = config["scopes"]
+    scopes["delivery"]["title"] = "Delivery"
+    scopes["delivery"]["description"] = "Shipping manifests, written as **CSV** for `dispatch`."
+    for name, token in (("release", "RELEASE"), ("misc", "MISC"), ("ghost", "GHOST")):
+        scopes[name] = {"id_token": token, "folder": name, "source_dirs": ["src"]}
+        scopes[name]["test_dirs"] = ["tests"]
+    scopes["release"].update(title="Release", description="The project's own release.")
+    scopes["release"]["apart"] = True
+    scopes["ghost"].update(title="Ghost", description="Not used by any requirement yet.")
+    config_path.write_text(dump_yaml(config), encoding="utf-8")
+    for name in ("release", "misc"):
+        command(
+            "new",
+            "swrs",
+            f"Check the {name}",
+            *("--path", str(root), "--scope", name, "--project", "shipping"),
+            *("--description", "When asked, the service SHALL name the scope."),
+            *("--derives-from", parent),
+        )
+    command("update-coverage", str(root))
+    described = command("validate", str(root))
+    assert "W005 config.yml: scopes.ghost is described but no requirement has this scope" in (
+        described
+    )
+    assert "scopes.misc" not in described and "scopes.release" not in described
+    assert "W005" in command("lint", str(root))
+    assert "W005" in command("lint", str(root), "--check")  # a warning: --check still exits 0
+    scope_report = project / "dist/scopes.json"
+    scope_markdown = project / "dist/scopes.md"
+    scope_site = project / "dist/scopes-site"
+    scope_page = project / "dist/scopes.html"
+    command(
+        "generate-report",
+        str(root),
+        *("--output-json", str(scope_report), "--output-summary-md", str(scope_markdown)),
+        *("--html-single", str(scope_page), "--html-site", str(scope_site)),
+    )
+    scope_entries = json.loads(scope_report.read_text(encoding="utf-8"))["scopes"]
+    assert scope_entries["delivery"]["title"] == "Delivery"
+    assert scope_entries["release"]["apart"] is True
+    assert not {"title", "description", "apart"} & set(scope_entries["misc"])
+    markdown_rows = scope_markdown.read_text(encoding="utf-8").split("## By scope")[1]
+    assert "| Scope | Title | Description |" in markdown_rows
+    assert markdown_rows.index("| delivery |") < markdown_rows.index("| release |")
+    assert markdown_rows.index("| release |") < markdown_rows.index("| misc |")
+    home = (scope_site / "index.html").read_text(encoding="utf-8")
+    assert "<h3>Other areas</h3>" in home and "#78716c" in home
+    assert "Shipping manifests, written as <strong>CSV</strong> for <code>dispatch</code>." in home
+    assert '<a class="arow" href="misc/index.html">' in home
+    assert "<h1>Delivery</h1>" in (scope_site / "delivery/index.html").read_text(encoding="utf-8")
+    assert "<script" not in scope_page.read_text(encoding="utf-8")
+    scopes["delivery"]["apart"] = "yes"
+    config_path.write_text(dump_yaml(config), encoding="utf-8")
+    refusal = command("validate", str(root), expected=1)
+    assert "config.yml: scopes.delivery.apart must be true or false" in refusal
+    del scopes["delivery"]["apart"]
+    config_path.write_text(dump_yaml(config), encoding="utf-8")
+    command("validate", str(root))
+    outcomes["scope_descriptions"] = (
+        "title, description and apart reach every report; W005 for an unused description"
+    )
+
     broken = root / "tiers/strs/broken.md"
     broken.write_text("---\ntype: StRS\n---\nNo ID\n", encoding="utf-8")
     assert "broken.md" in command("validate", str(root), expected=1)

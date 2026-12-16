@@ -100,6 +100,10 @@ The showcase creates a temporary shipping-manifest project and verifies:
   and missing replacement;
 - retirement of a never-published draft, refused when unconfirmed or referenced, and
   an ID allocator that skips the retired number;
+- scopes that describe themselves in `config.yml`: a title and a description, one shown apart
+  under "Other areas", one left undescribed, the `W005` warning for a described scope no
+  requirement has, the error for a wrong `apart`, and the same text in the JSON, Markdown and
+  both HTML reports;
 - a missing-ID failure followed by repaired validation.
 
 Its marker fixtures demonstrate scanning, not execution of shipping software.

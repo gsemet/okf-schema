@@ -67,6 +67,8 @@ retired_ids: []
 scopes:
   core: {id_token: CORE, folder: core, source_dirs: [src], test_dirs: [tests]}
   payments:
+    title: Payments
+    description: Taking a payment and *refunding* it; invoices are in `billing`.
     id_token: PAY
     folder: payments
     source_dirs: [src/payments]
@@ -88,7 +90,7 @@ scopes:
 | `markers` | Implementation, test and acceptance marker keywords (`implements`, `tests`, `accepts`; defaults `@implements_req`, `@tests_req`, `@accepts_req`) and the regular expression used to recognise IDs. The entire match is the requirement ID, so `id_pattern` must not admit `#`: a `#S<n>` fragment glued to the ID is read separately (see {ref}`okfreq-declared-scenarios`). A configuration written before `accepts` existed keeps working: the default keyword applies. |
 | `generated_fields` | Fields `update-coverage` may regenerate. Supported values are `derived_by`, `supersedes`, `implemented_in_files`, `tested_in_files`, `accepted_in_files`, `default_owner_email`, `status` and `verified` (see {ref}`okfreq-okf-projection`); unsupported values fail explicitly. A configuration that lists the fields explicitly keeps that list: add `supersedes` to maintain the backlink of `superseded_by`, and `default_owner_email` to write each requirement's configured owner. |
 | `retired_ids` | IDs that were deleted with `okfreq retire` and must never be allocated again. Optional list of ID strings, written by `okfreq retire`; `okfreq new` numbers after the highest of the existing and retired IDs, `okfreq validate` rejects a document with a listed ID, and `okfreq import`/`config-merge` take the union of both lists. |
-| `scopes` | Per-scope ID token, requirement subfolder, source/test ownership, and optional ownership overrides (`owner_email`, `tiers.<tier>.approval_lock`, `tiers.<tier>.owner_email`). Keep `source_dirs` and `test_dirs` separate. |
+| `scopes` | Per-scope title, description and `apart` flag (see {ref}`okfreq-scope-descriptions`), ID token, requirement subfolder, source/test ownership, and optional ownership overrides (`owner_email`, `tiers.<tier>.approval_lock`, `tiers.<tier>.owner_email`). Keep `source_dirs` and `test_dirs` separate. |
 
 A scope entry may name individual files as well as directories, and it may point
 at non-Python deliverables. When a requirement is satisfied by shipped prompt or
@@ -153,6 +155,101 @@ created requirements below their configured tier, producing paths such as
 `tiers/swrs/core/SwRS-PROJECT-CORE-001.md`. Both settings are optional; without
 them, `okfreq new` preserves the supplied scope token and writes directly into
 the tier folder for backward compatibility.
+
+(okfreq-scope-descriptions)=
+
+## Describe the scopes
+
+A scope is a name: the `scope` field of a requirement, an ID token, a folder. A project
+can also say, in `config.yml`, what each scope is. The reports then show a title in
+place of the identifier, the description beside it, and the scopes in the order you
+chose. A reader of a report, and an agent that asks `okfreq scope .` where a new
+requirement belongs, see the same text.
+
+```yaml
+scopes:
+  payments:
+    title: Payments
+    description: Taking a payment and *refunding* it; invoices are in `billing`.
+    id_token: PAY
+    source_dirs: [src/payments]
+    test_dirs: [tests/payments]
+  release:
+    title: Release
+    description: The project itself, its release and its site.
+    apart: true
+    source_dirs: [scripts]
+    test_dirs: [tests/release]
+```
+
+| Key | Value | When absent |
+|---|---|---|
+| `title` | A non-empty plain text. | The identifier is shown. |
+| `description` | A non-empty inline Markdown text, one sentence: what the scope holds and, when useful, what it does not. | Nothing is shown in its place. |
+| `apart` | `true` or `false`. | `false`. |
+
+All three keys are optional, and a key set to `null` counts as absent. A text made only of
+spaces is empty. A scope is **described** when it has a `title`, a `description` or
+`apart: true`. The identifier stays the identity of the scope: the `scope` field of the
+requirements, the ID tokens, the folders, the page addresses of the HTML site and the keys
+of the JSON report do not change. `config.yml` keeps `version: 1`.
+
+A description that holds a colon followed by a space, or starts with a backtick, is valid
+YAML only between quotes:
+
+```yaml
+description: 'Findings: the raw evidence of the `okfkb` knowledge base.'
+```
+
+### Order
+
+The HTML reports and the Markdown report list the scopes in one order: the described scopes
+in the order of `config.yml`, then the configured scopes that are not described, in the same
+order, then the scopes that only requirements name, in natural order (`a9` before `a10`).
+When no scope is described, the HTML reports keep the order they had, and the Markdown report
+keeps its alphabetical order.
+
+### What a description may hold
+
+A description is read as inline Markdown by the HTML reports, and only these marks are
+converted: `*text*` and `_text_` (emphasis), `**text**` and `__text__` (strong emphasis),
+`` `text` `` (code), `[text](https://example.org)` (a link) and a backslash before a
+punctuation mark. Everything else, raw HTML included, is shown as the characters you wrote, so
+`<b>` never becomes bold. An underscore inside a word (`source_dirs`) is not emphasis, a mark
+that is not closed is text, and a line break becomes a space. Lists, headings, images and
+reference links are not converted.
+
+Only `http://` and `https://` links are kept as links. A relative link, `mailto:`,
+`javascript:` or `data:` shows its text without a link. The `<meta name="description">` of an
+area page and the search of the site use the same description without its marks. A title is
+always plain text, even when it holds Markdown or HTML. The JSON report carries the title and
+the description as you wrote them, and the Markdown report keeps the description as
+Markdown.
+
+### Findings
+
+`okfreq lint` and `okfreq validate` check the keys:
+
+- `config.yml: scopes.NAME.title must be a non-empty text`, and the same for `description`
+  and for `apart must be true or false`, are errors (exit 1), also in a bundle with no
+  requirement. A report written from such a bundle treats the wrong value as absent.
+- `W005 config.yml: scopes.payments is described but no requirement has this scope` is a
+  warning: it does not change the exit code, and `lint --check` does not fail on it. It
+  appears once the bundle has a requirement, whatever its lifecycle; a bundle with no
+  requirement yet reports nothing, so a project can write its descriptions first. When
+  requirements use the name in another letter case, the message adds
+  `; requirements use Payments: correct the letter case`.
+
+A scope that is not described gives no finding. Scope names are compared exactly, letter case
+included, when a description is matched to the requirements; the lookups that `okfreq new` and
+the ownership settings do already ignore the case, and do not change.
+
+### Apart
+
+A scope with `apart: true` is for what is not a product area, such as the project's own
+release. The home page of the HTML site lists it in a second list headed "Other areas", after
+the others, in a neutral grey (`#78716c`) that takes none of the colours of the others. It
+keeps its place in every table.
 
 (okfreq-ownership-and-approval)=
 

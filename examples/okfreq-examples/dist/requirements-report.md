@@ -13,9 +13,9 @@ Generated: 2026-09-01T00:00:00+00:00
 
 ## By scope
 
-| Scope | Requirements | Source | Tests | Combined |
-| --- | ---: | ---: | ---: | ---: |
-| Core | 2 | 100.0% | 100.0% | 100.0% |
+| Scope | Title | Description | Requirements | Source | Tests | Combined |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| Core | Report export | Selecting rows and writing them as a CSV report for offline review. | 2 | 100.0% | 100.0% | 100.0% |
 
 ## By stakeholder requirement
 

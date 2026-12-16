@@ -15,4 +15,9 @@ generated_fields: [derived_by, supersedes, implemented_in_files, tested_in_files
   accepted_in_files, default_owner_email, status, verified]
 retired_ids: []
 scopes:
-  Core: {id_token: CORE, source_dirs: [src], test_dirs: [tests]}
+  Core:
+    title: Report export
+    description: Selecting rows and writing them as a CSV report for offline review.
+    id_token: CORE
+    source_dirs: [src]
+    test_dirs: [tests]

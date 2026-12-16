@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import html
 import posixpath
+import re
 from urllib.parse import quote
 
 from .html_model import Model, Req, Scenario, Transition
@@ -120,3 +121,176 @@ def percent(part: int, whole: int) -> str:
 def ratio(part: int, whole: int) -> str:
     """Return ``part/whole``, or ``n/a`` when ``whole`` is zero."""
     return "n/a" if whole == 0 else f"{part}/{whole}"
+
+
+# ------------------------------------------------------------- a scope description, from Markdown
+_PUNCTUATION = frozenset("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~")
+_LINK_TARGET = re.compile(r"https?://[^\s<>\"]+", re.IGNORECASE)
+
+
+def _convert(text: str, as_html: bool, links: bool = True) -> str:
+    """Convert inline Markdown to HTML (``as_html``) or to its text without the marks.
+
+    Anything the converter does not know stays text: raw HTML is escaped, never passed through.
+    """
+
+    def plain(value: str) -> str:
+        return esc(value) if as_html else value
+
+    def wrap(tag: str, inner: str) -> str:
+        return f"<{tag}>{inner}</{tag}>" if as_html else inner
+
+    out: list[str] = []
+    i, n = 0, len(text)
+    while i < n:
+        c = text[i]
+        if c == "\\" and i + 1 < n and text[i + 1] in _PUNCTUATION:
+            out.append(plain(text[i + 1]))
+            i += 2
+        elif c == "`":
+            run = re.match(r"`+", text[i:])
+            assert run is not None
+            width = len(run.group())
+            close = re.compile(rf"(?<!`){'`' * width}(?!`)").search(text, i + width)
+            if close is None:
+                out.append(plain(run.group()))
+                i += width
+            else:
+                out.append(wrap("code", plain(text[i + width : close.start()])))
+                i = close.end()
+        elif c == "!" and text.startswith("![", i):
+            out.append(plain("!["))  # an image is not converted, and its brackets make no link
+            i += 2
+        elif c == "[":
+            end = _link_end(text, i)
+            if end is None:
+                out.append(plain(c))
+                i += 1
+            else:
+                label_end, target, after = end
+                inner = _convert(text[i + 1 : label_end], as_html, links=False)
+                if links and as_html and _LINK_TARGET.fullmatch(target):
+                    out.append(f'<a href="{esc(target)}" rel="noopener noreferrer">{inner}</a>')
+                else:
+                    out.append(inner)
+                i = after
+        elif c in "*_":
+            width = 2 if text.startswith(c * 2, i) else 1
+            mark = c * width
+            mark_close = _mark_end(text, i, mark)
+            if mark_close is None:
+                run = re.match(rf"{re.escape(c)}+", text[i:])
+                assert run is not None
+                out.append(plain(run.group()))
+                i += len(run.group())
+            else:
+                inner = _convert(text[i + width : mark_close], as_html, links)
+                out.append(wrap("strong" if width == 2 else "em", inner))
+                i = mark_close + width
+        else:
+            out.append(plain(c))
+            i += 1
+    return "".join(out)
+
+
+def _link_end(text: str, start: int) -> tuple[int, str, int] | None:
+    """Return the end of the label, the target and the end of a ``[label](target)`` at ``start``."""
+    depth, i = 0, start
+    while i < len(text):
+        if text[i] == "\\":
+            i += 2
+            continue
+        if text[i] == "[":
+            depth += 1
+        elif text[i] == "]":
+            depth -= 1
+            if depth == 0:
+                break
+        i += 1
+    else:
+        return None
+    if i >= len(text) or not text.startswith("(", i + 1):
+        return None
+    depth, j = 0, i + 1
+    while j < len(text):
+        if text[j] == "(":
+            depth += 1
+        elif text[j] == ")":
+            depth -= 1
+            if depth == 0:
+                break
+        j += 1
+    else:
+        return None
+    return i, text[i + 2 : j].strip(), j + 1
+
+
+def _mark_end(text: str, start: int, mark: str) -> int | None:
+    """Return where the emphasis opened at ``start`` with ``mark`` closes, or ``None``."""
+    char, width = mark[0], len(mark)
+    after = start + width
+    if after >= len(text) or text[after].isspace():
+        return None
+    if char == "_" and start > 0 and text[start - 1].isalnum():
+        return None  # an underscore inside a word, as in source_dirs, is no emphasis
+    i = after
+    while i < len(text):
+        if text[i] == "\\":
+            i += 2
+        elif text[i] == "`":
+            run = re.match(r"`+", text[i:])
+            assert run is not None
+            close = re.compile(rf"(?<!`){'`' * len(run.group())}(?!`)").search(
+                text, i + len(run.group())
+            )
+            i = close.end() if close else i + len(run.group())
+        elif text[i] == char:
+            run = re.match(rf"{re.escape(char)}+", text[i:])
+            assert run is not None
+            size = len(run.group())
+            closes = size >= width if width == 2 else size == 1
+            ahead = text[i + width] if i + width < len(text) else " "
+            if closes and not text[i - 1].isspace() and not (char == "_" and ahead.isalnum()):
+                return i
+            i += size
+        else:
+            i += 1
+    return None
+
+
+# @implements_req SwRS-OKFSCHEMA-OKFREQ-017
+def description_html(text: str) -> str:
+    """Convert the inline Markdown of a scope description to HTML.
+
+    Emphasis (``*a*``, ``_a_``), strong (``**a**``), code and ``http(s)`` links are converted.
+    A link to any other target shows its text. Raw HTML, images, lists and headings are not
+    converted: they stay text, escaped. Line breaks become spaces.
+
+    .. versionadded:: 0.20.0
+
+    Examples:
+        >>> description_html("Pay *now*, see `source_dirs` or <b>this</b>.")
+        'Pay <em>now</em>, see <code>source_dirs</code> or &lt;b&gt;this&lt;/b&gt;.'
+        >>> description_html("[docs](https://example.org) [x](javascript:alert(1))")
+        '<a href="https://example.org" rel="noopener noreferrer">docs</a> x'
+    """
+    return _convert(_one_line(text), as_html=True)
+
+
+def description_text(text: str) -> str:
+    """Return a scope description as plain text, without its Markdown marks.
+
+    The result is for the places that cannot hold HTML (the page's meta description and the
+    search data). It is not escaped: the caller escapes it for where it goes.
+
+    .. versionadded:: 0.20.0
+
+    Examples:
+        >>> description_text("Pay *now*, see `source_dirs` and [docs](https://example.org).")
+        'Pay now, see source_dirs and docs.'
+    """
+    return _convert(_one_line(text), as_html=False)
+
+
+def _one_line(text: str) -> str:
+    return re.sub(r"\s*[\r\n]+\s*", " ", str(text).strip())

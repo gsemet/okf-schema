@@ -39,6 +39,7 @@ derived_by:
 - SwRS-OKFSCHEMA-OKFREQ-014
 - SwRS-OKFSCHEMA-OKFREQ-015
 - SwRS-OKFSCHEMA-OKFREQ-016
+- SwRS-OKFSCHEMA-OKFREQ-017
 default_owner_email: gaetan@xeberon.net
 tested_in_files:
 - tests/test_examples.py
@@ -116,4 +117,5 @@ visible before delivery decisions are made.
   - [SwRS-OKFSCHEMA-OKFREQ-014](../../swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-014.md): Keep requirement bundles native OKF bundles
   - [SwRS-OKFSCHEMA-OKFREQ-015](../../swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-015.md): Measure StRS acceptance paths
   - [SwRS-OKFSCHEMA-OKFREQ-016](../../swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-016.md): Write HTML reports of the requirements
+  - [SwRS-OKFSCHEMA-OKFREQ-017](../../swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-017.md): Describe the scopes of a requirement bundle
 <!-- okf:links:end -->

@@ -22,6 +22,7 @@ implemented_in_files:
 tested_in_files:
 - tests/test_file_links.py
 - tests/test_okfreq.py
+- tests/test_okfreq_cli.py
 owner: okf-schema maintainers
 verification_method: test
 verification_criteria: Focused regression tests and the complete project
@@ -48,6 +49,8 @@ scenarios:
   title: Check requirement navigation and implementation evidence
 - id: S5
   title: Keep target checks explicitly opt-in
+- id: S6
+  title: Check the text and the use of described scopes
 default_owner_email: gaetan@xeberon.net
 ---
 
@@ -101,6 +104,17 @@ When a requirement bundle is validated, okfreq SHALL check schemas, identities, 
 Missing exact files and missing or ambiguous stems report `E10`; unavailable roots or inaccessible
 candidates report `W15` skips. External tracker IDs remain ordinary strings. The shared resolution
 contract belongs to `SwRS-OKFSCHEMA-CORE-007`, not to a separate requirements implementation.
+
+### Scenario S6: Check the text and the use of described scopes
+
+- GIVEN a `config.yml` whose `scopes.NAME.title` or `description` is empty or not a text,
+  or whose `apart` is not `true` or `false`, or that describes a scope no requirement has
+  (see `SwRS-OKFSCHEMA-OKFREQ-017`)
+- WHEN `okfreq validate` or `okfreq lint` runs
+- THEN a wrong value is an error naming `config.yml: scopes.NAME.KEY` and the command
+  exits 1, whether or not the bundle has requirements; a described scope that no requirement
+  has is the warning `W005`, which does not change the exit code, is not a failure of
+  `lint --check`, and is not reported while the bundle has no requirement
 
 ### Verification notes
 

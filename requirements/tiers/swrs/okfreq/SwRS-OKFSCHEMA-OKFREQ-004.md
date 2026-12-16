@@ -42,6 +42,8 @@ scenarios:
   title: Report replacement and related requirements
 - id: S3
   title: Report unhealthy requirements
+- id: S4
+  title: Carry the description of a scope in the reports
 default_owner_email: gaetan@xeberon.net
 ---
 
@@ -75,6 +77,16 @@ counts as separate inspectable metrics.
 - WHEN health reporting runs
 - THEN the discrepancy appears in its corresponding metric without being hidden
   by a composite score
+
+### Scenario S4: Carry the description of a scope in the reports
+
+- GIVEN a `config.yml` whose scopes carry a `title`, a `description` or `apart: true`
+  (see `SwRS-OKFSCHEMA-OKFREQ-017`)
+- WHEN the JSON and Markdown reports are produced
+- THEN each described scope's entry has the keys it was given, as source text, the
+  published JSON Schema describes them, `format_version` stays 3 and a scope
+  described by nothing gains no key; the Markdown "By scope" table gains `Title`
+  and `Description` columns only when a scope is described
 
 ### Verification notes
 

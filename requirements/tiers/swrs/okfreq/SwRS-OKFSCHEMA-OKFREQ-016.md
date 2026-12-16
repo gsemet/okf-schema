@@ -47,6 +47,8 @@ scenarios:
   title: Refuse a target that cannot be written
 - id: S10
   title: Read tested state like the coverage mode
+- id: S11
+  title: Name the areas by their title and description
 derived_by: []
 implemented_in_files:
 - src/okf_schema/okfreq/cli.py
@@ -146,6 +148,16 @@ When okfreq generate-report receives --html-single or --html-site, okfreq SHALL 
 - WHEN either HTML report is written
 - THEN the use case reads tested by the rule of its mode applied to its active
   behaviours only, which can differ from the JSON and Markdown reports
+
+### Scenario S11: Name the areas by their title and description
+
+- GIVEN a `config.yml` that gives scopes a `title`, a `description` or `apart: true`
+  (see `SwRS-OKFSCHEMA-OKFREQ-017`)
+- WHEN `okfreq generate-report --html-single` or `--html-site` runs
+- THEN the title stands for the identifier in the tables, headings, breadcrumbs and
+  search, the description is converted from Markdown without passing markup through,
+  a scope shown apart is listed under "Other areas", the page addresses stay the
+  identifiers, and a bundle that describes no scope gives the pages it gave before
 
 ### Verification notes
 
