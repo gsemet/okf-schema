@@ -37,7 +37,7 @@
     const shown = (window.SEARCH || []).filter(x => !history || history.checked || !x.r);
     const byId = shown.filter(x => idMatch(t, x.i));
     // The ID matches come first, then the text hits, each entry once; the cap counts the ID matches first.
-    hits = byId.concat(shown.filter(x => !byId.includes(x) && (x.t + " " + x.s).toLowerCase().includes(t))).slice(0, 30);
+    hits = byId.concat(shown.filter(x => !byId.includes(x) && (x.t + " " + x.s + " " + (x.m || "")).toLowerCase().includes(t))).slice(0, 30);
     let html = "", last = "";
     hits.forEach((x, i) => {
       if (x.k !== last) { html += `<h3>${esc(x.k === "File" ? "Files" : x.k + "s")}</h3>`; last = x.k; }

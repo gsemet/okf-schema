@@ -15,7 +15,7 @@ notes. Unknown properties are allowed and must be preserved.
 | `title` | yes | authored | Short human-readable name. |
 | `description` | yes | authored | The requirement statement. It should describe observable, bounded behavior or intent. |
 | `project` | yes | authored | Project or product owning the requirement. |
-| `scope` | yes | authored | Scope used for ownership, allocation, and scan mapping. |
+| `scope` | yes | authored | Scope used for ownership, allocation, and scan mapping. Choose it from the scope's `description` in `config.yml` (`okfreq scope .` prints it); the reports match a description to a requirement by the exact name, letter case included. See {ref}`describe the scopes <okfreq-scope-descriptions>`. |
 | `tier` | yes | authored | Tier label used by the requirements hierarchy. |
 | `req_lifecycle` | yes | authored | One of `draft`, `proposed`, `approved`, `deprecated`, or `superseded`; see {ref}`okfreq-lifecycle-states`. The field name is `lifecycle.field` in `config.yml` (`req_lifecycle` by default, distinct from the OKF `status`), and the values are its `enum` in the base schema. |
 | `origin` | yes | authored | Source of the requirement, such as `native`, `imported`, or a tool name. |

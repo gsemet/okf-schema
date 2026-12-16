@@ -29,7 +29,14 @@ For the boundary between marker linkage and executed test-result evidence, see
    this repository).
    Add scopes for each independently scanned part of the project and adjust
    `source_dirs` and `test_dirs` before scanning. Keep these mappings scoped:
-   implementation and test evidence can belong to different directories. Set
+   implementation and test evidence can belong to different directories. Give
+   each scope a `title` and a one-sentence `description` (what it holds and,
+   when useful, what it does not), and `apart: true` for what is not a product
+   area; the reports show them, the order of the file is the order of the
+   reports, and `okfreq scope .` shows them to whoever places a requirement. A
+   scope you describe before its first requirement is reported by `W005` only
+   once the bundle has a requirement (see
+   {ref}`describe the scopes <okfreq-scope-descriptions>`). Set
    `strs_test_coverage_mode` to `linked-swrs` for decomposition-based
    stakeholder coverage, or to `linked-swrs-and-validation-test` when each
    stakeholder outcome also needs a directly marked validation-test definition.

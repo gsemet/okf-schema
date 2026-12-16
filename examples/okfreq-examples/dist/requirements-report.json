@@ -10,6 +10,8 @@
   "scan": {
     "source_and_test_directories": {
       "Core": {
+        "title": "Report export",
+        "description": "Selecting rows and writing them as a CSV report for offline review.",
         "id_token": "CORE",
         "source_dirs": [
           "src"
@@ -61,6 +63,8 @@
       "tested": 2,
       "fully_traceable": 2,
       "configured": true,
+      "title": "Report export",
+      "description": "Selecting rows and writing them as a CSV report for offline review.",
       "source_coverage_percent": 100.0,
       "test_coverage_percent": 100.0,
       "combined_coverage_percent": 100.0

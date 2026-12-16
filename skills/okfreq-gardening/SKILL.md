@@ -122,6 +122,14 @@ and scan warnings as separate findings.
 4. Never repair an uncertain relationship by guessing. Report it as an open
    discrepancy and ask for a decision.
 5. Preserve all authored and unknown metadata while making approved repairs.
+6. Read `W005` (`scopes.NAME is described but no requirement has this scope`) as a
+   discrepancy in `config.yml`, not as a failure: it never changes the exit code. When it
+   adds `requirements use Payments: correct the letter case`, the key and the requirements
+   spell the scope differently, and scope names are compared exactly: propose changing the
+   key (or the `scope` of the requirements, if the owner agrees), never both. Otherwise ask
+   whether the scope is unused (remove its description) or still lacks its requirements.
+   Report a scope that has requirements but no `title` or `description` as a gap to write,
+   not as an error: the scope stays valid and shows its identifier.
 
 ## Phase 4 — Audit source and test traceability
 

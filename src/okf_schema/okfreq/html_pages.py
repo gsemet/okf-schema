@@ -15,6 +15,8 @@ from dataclasses import dataclass, field
 from .html_common import (
     area_dir,
     asset_link,
+    description_html,
+    description_text,
     esc,
     kind_class,
     page_link,
@@ -27,7 +29,7 @@ from .html_common import (
     tests_phrase,
 )
 from .html_metro import map_summary, metro_list, metro_svg, path_colour
-from .html_model import BEHAVIOUR_TIER, USE_CASE_TIER, Model, Req, Scenario, cited_ids
+from .html_model import BEHAVIOUR_TIER, USE_CASE_TIER, Area, Model, Req, Scenario, cited_ids
 
 HOME_DESCRIPTION = (
     "Requirements written down as use cases, behaviours, code and tests, each linked to the next."
@@ -409,7 +411,8 @@ def _figures(model: Model) -> str:
         ", ".join(f"{count} {esc(name)}" for name, count in sorted(s.lifecycles.items())) or "none"
     )
     rows = "".join(
-        f'<tr><td><a href="{esc(page_link("", area_dir(sc.scope)))}">{esc(sc.scope)}</a></td><td>'
+        f'<tr><td><a href="{esc(page_link("", area_dir(sc.scope)))}">'
+        f"{esc(model.area(sc.scope).title)}</a></td><td>"
         f"{sc.strs}</td>"
         f"<td>{sc.swrs}</td><td>{_cell(sc.implemented, sc.targets)}</td><td>"
         f"{_cell(sc.tested, sc.targets)}</td>"
@@ -491,16 +494,44 @@ def _state(targets: int, value: int) -> str:
     return "n/a" if targets == 0 else f"{value} / {targets}"
 
 
+def _area_rows(areas: list[Area]) -> str:
+    """Return the rows of a list of areas on the home page.
+
+    A row with a description cannot be one link, because a description may hold a link: its title
+    is the link. A row without a description is one link, as it always was.
+    """
+    rows = []
+    for a in areas:
+        href = esc(page_link("", area_dir(a.id)))
+        numbers = f'<span class="num">{a.use_cases}</span><span class="num">{a.behaviours}</span>'
+        if a.description:
+            rows.append(
+                f'<div class="arow">{_swatch(a.colour)}<span class="name"><a href="{href}">'
+                f'{esc(a.title)}</a></span><span class="desc">{description_html(a.description)}'
+                f"</span>{numbers}</div>"
+            )
+        else:
+            rows.append(
+                f'<a class="arow" href="{href}">{_swatch(a.colour)}<span class="name">'
+                f'{esc(a.title)}</span><span class="desc"></span>{numbers}</a>'
+            )
+    return "".join(rows)
+
+
+# @implements_req SwRS-OKFSCHEMA-OKFREQ-017
+def _area_list(rows: str) -> str:
+    return (
+        '<div class="areas"><div class="arow head"><span></span><span class="name">Area</span>'
+        '<span class="desc"></span>'
+        f'<span class="num">Use cases</span><span class="num">Behaviours</span></div>{rows}</div>'
+    )
+
+
 def home_page(model: Model) -> Page:
     """Return the home page: layers, areas, what requirements are, an example and the figures."""
     s = model.stats
-    rows = "".join(
-        f'<a class="arow" href="{esc(page_link("", area_dir(a.id)))}">{_swatch(a.colour)}<span '
-        f'class="name">{esc(a.id)}</span>'
-        f'<span class="desc"></span><span class="num">{a.use_cases}</span><span class="num">'
-        f"{a.behaviours}</span></a>"
-        for a in model.areas
-    )
+    rows = _area_rows([a for a in model.areas if not a.apart])
+    apart_rows = _area_rows([a for a in model.areas if a.apart])
     others = "".join(
         f"<li><b>{esc(name)}</b><span>{plural(active, 'requirement')} of another tier.</span>"
         f"<code>{esc(_state(targets, imp))} implemented, {esc(_state(targets, tst))} tested</code>"
@@ -523,9 +554,9 @@ def home_page(model: Model) -> Page:
         f"{others}</ol>\n"
         '<h2>Areas</h2>\n<p class="hint">Requirements are grouped by area; open one to read its '
         "use cases.</p>\n"
-        '<div class="areas"><div class="arow head"><span></span><span class="name">Area</span>'
-        '<span class="desc"></span>'
-        f'<span class="num">Use cases</span><span class="num">Behaviours</span></div>{rows}</div>\n'
+        + (_area_list(rows) if rows or not apart_rows else "")
+        + (f"<h3>Other areas</h3>\n{_area_list(apart_rows)}" if apart_rows else "")
+        + "\n"
         "<h2>What the requirements are</h2>\n"
         '<p class="hint">A <strong>StRS</strong> is a use case: something a person can do and see. '
         "A <strong>SwRS</strong> "
@@ -611,8 +642,14 @@ def area_page(model: Model, scope: str) -> Page:
                 + "".join(_brow(model, here, r) for r in members)
                 + "</div>\n"
             )
+    identifier = f" <code>{esc(scope)}</code>" if area.title != scope else ""
+    sentence = (
+        f'<p class="lead">{description_html(area.description)}</p>\n' if area.description else ""
+    )
     body = (
-        f'\n<p class="eyebrow">{_swatch(area.colour)}Area</p>\n<h1>{esc(scope)}</h1>\n'
+        f'\n<p class="eyebrow">{_swatch(area.colour)}Area{identifier}</p>\n'
+        f"<h1>{esc(area.title)}</h1>\n"
+        f"{sentence}"
         f'<p class="facts"><b>{area.use_cases}</b> use cases · <b>{area.behaviours}</b> behaviours '
         f"· "
         f"<b>{esc(linked)}</b> linked to code and tests</p>\n<h2>Use cases</h2>\n"
@@ -622,10 +659,11 @@ def area_page(model: Model, scope: str) -> Page:
     )
     return Page(
         here,
-        f"{scope}: use cases and behaviours",
+        f"{area.title}: use cases and behaviours",
         body,
-        [("Areas", ""), (scope, None)],
+        [("Areas", ""), (area.title, None)],
         area.colour,
+        description=description_text(area.description),
     )
 
 
@@ -757,7 +795,7 @@ def use_case_page(model: Model, uc: Req) -> Page:
         here,
         f"Use case {uc.id}: {uc.title}",
         body,
-        [("Areas", ""), (uc.scope, area_dir(uc.scope)), (uc.id, None)],
+        [("Areas", ""), (area.title, area_dir(uc.scope)), (uc.id, None)],
         area.colour,
         mermaid=uc.diagram is not None,
         description=uc.user_need or uc.description,
@@ -921,7 +959,7 @@ def behaviour_page(model: Model, req: Req) -> Page:
         else ""
     )
     label = "Behaviour" if req.tier == BEHAVIOUR_TIER else req.tier
-    crumbs: list[tuple[str, str | None]] = [("Areas", ""), (req.scope, area_dir(req.scope))]
+    crumbs: list[tuple[str, str | None]] = [("Areas", ""), (area.title, area_dir(req.scope))]
     if parent:
         crumbs.append((parent.id, req_dir(parent)))
     crumbs.append((req.id, None))
@@ -950,10 +988,23 @@ def behaviour_page(model: Model, req: Req) -> Page:
 
 
 # ------------------------------------------------------------------------------------------- search
+def _match_only(*texts: str) -> dict[str, str]:
+    """Return the ``m`` key of an entry: words that find it but are not shown under it."""
+    words = " ".join(dict.fromkeys(text for text in texts if text))
+    return {"m": words} if words else {}
+
+
 def search_items(model: Model) -> list[dict[str, object]]:
     """Return the search entries: areas, use cases, behaviours, other tiers, then files."""
     items: list[dict[str, object]] = [
-        {"k": "Area", "t": a.id, "s": a.id, "h": page_link("", area_dir(a.id))} for a in model.areas
+        {
+            "k": "Area",
+            "t": a.title,
+            "s": a.id,
+            "h": page_link("", area_dir(a.id)),
+            **_match_only(description_text(a.description)),
+        }
+        for a in model.areas
     ]
 
     def folder(req_or_scope: Req | str) -> str:
@@ -967,8 +1018,12 @@ def search_items(model: Model) -> list[dict[str, object]]:
             if req.tier != tier:
                 continue
             base = f"{req.id} {req.scope}"
+            title = model.area(req.scope).title
+            found = _match_only(title) if title != req.scope else {}
             if req.active:
-                items.append({"k": kind, "t": req.title, "s": base, "i": req.id, "h": folder(req)})
+                items.append(
+                    {"k": kind, "t": req.title, "s": base, "i": req.id, "h": folder(req), **found}
+                )
                 continue
             target = next((r for r in model.replacements_of(req) if r.active), None)
             items.append(
@@ -979,6 +1034,7 @@ def search_items(model: Model) -> list[dict[str, object]]:
                     "i": req.id,
                     "h": folder(target) if target else folder(req.scope),
                     "r": 1,
+                    **found,
                 }
             )
     files: dict[str, dict[str, object]] = {}

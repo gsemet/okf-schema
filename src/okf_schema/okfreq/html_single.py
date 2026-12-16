@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 
-from .html_common import esc, percent, plural, ratio
+from .html_common import description_html, esc, percent, plural, ratio
 from .html_model import ACCEPTANCE_MODE, BEHAVIOUR_TIER, USE_CASE_TIER, VALIDATION_MODE, Model, Req
 
 CSS = """
@@ -32,7 +32,8 @@ fill:var(--soft)}
 .label{font:12px system-ui,sans-serif;fill:var(--soft)}
 table{border-collapse:collapse;width:100%;background:var(--paper);font-size:14px}
 th,td{border:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}
-th{background:#f1ecdd}td.n{text-align:right;white-space:nowrap}
+th{background:#f1ecdd}th .adesc{font-weight:400;color:var(--soft)}
+td.n{text-align:right;white-space:nowrap}
 tr.uc td{font-weight:600;background:#f6f2e6}tr.sub td:first-child{padding-left:22px}
 .yes{color:var(--ok)}.no{color:var(--no);font-weight:600}.na,.exempt{color:var(--soft)}
 .read{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:6px 18px;
@@ -225,7 +226,8 @@ def render_single(model: Model) -> str:
     s = model.stats
     k = model.keywords
     areas = "".join(
-        f'<tr><td>{esc(sc.scope)}</td><td class="n">{sc.strs}</td><td class="n">{sc.swrs}</td>'
+        f'<tr><td>{esc(model.area(sc.scope).title)}</td><td class="n">{sc.strs}</td>'
+        f'<td class="n">{sc.swrs}</td>'
         f'<td class="n">{esc(ratio(sc.implemented, sc.targets))}</td><td class="n">'
         f"{esc(ratio(sc.tested, sc.targets))}</td></tr>"
         for sc in s.scopes
@@ -234,7 +236,12 @@ def render_single(model: Model) -> str:
     for area in model.areas:
         group = _group(model, area.id)
         if group:
-            lines.append(f"<tr><th colspan=4>{esc(area.id)}</th></tr>{group}")
+            heading = esc(area.title)
+            if area.title != area.id:
+                heading += f" <code>{esc(area.id)}</code>"
+            if area.description:
+                heading += f' <span class="adesc">{description_html(area.description)}</span>'
+            lines.append(f"<tr><th colspan=4>{heading}</th></tr>{group}")
     others = s.other_tiers
     other_text = (
         "<p><b>Other tiers</b>: "

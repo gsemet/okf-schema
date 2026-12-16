@@ -17,6 +17,8 @@ generated_fields: [derived_by, supersedes, implemented_in_files, tested_in_files
   accepted_in_files, default_owner_email, status, verified]
 scopes:
   core:
+    title: Validation and formatting
+    description: 'Validating OKF bundles against their schemas, formatting them without losing comments, and the `okf-schema` command line and Python API.'
     id_token: CORE
     folder: core
     source_dirs: [src/okf_schema/__init__.py, src/okf_schema/_internal,
@@ -35,6 +37,8 @@ scopes:
         tests/test_validator.py, tests/test_examples.py,
         tests/test_projection.py]
   okfkb:
+    title: Knowledge base
+    description: 'The `okfkb` knowledge base: findings, hypotheses, experiments and the other layers of agent-driven findings, and the skills that install and use them.'
     id_token: OKFKB
     folder: okfkb
     source_dirs: [src/okf_schema/okfkb, src/okf_schema/skill_installer.py,
@@ -46,6 +50,8 @@ scopes:
         tests/test_shipped_files.py, tests/test_skill_resources.py,
         tests/test_tutorial_okfkb.py]
   okfreq:
+    title: Requirements
+    description: 'The `okfreq` tool: requirement documents, lifecycle, validation, traceability to source and tests, and the reports built from them.'
     id_token: OKFREQ
     folder: okfreq
     source_dirs: [src/okf_schema/okfreq, src/okf_schema/data/requirements,

@@ -146,6 +146,7 @@ satisfied. It is not an issue title, design choice, code comment, or task.
 | Capture stakeholder intent | Create an StRS with a stakeholder-observable `SHALL` statement and a preserved `--user-need`. |
 | Refine intent into software behavior | Create an SwRS with one bounded `SHALL` response and at least one valid StRS `--derives-from` parent. |
 | Implement a software requirement | Change code and focused tests together, add source/test markers near the evidence, run tests, then refresh coverage explicitly. |
+| Place a new requirement | Read `okfreq scope .`: each scope may carry a `title` and a `description` saying what it holds. Pick the scope whose description fits, and say so when none does instead of inventing one. |
 | Inspect gaps or change impact | Use `trace`, `graph`, `status`, validation, and reports without mutating authored content. |
 | Audit or reconcile a brownfield bundle | Use `okfreq-gardening`, which extends this skill with an explicit maintenance workflow. |
 | Troubleshoot generic OKF structure or schemas | Use `okf-schema`. |

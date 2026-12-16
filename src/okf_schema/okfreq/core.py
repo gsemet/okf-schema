@@ -1191,6 +1191,140 @@ def owner_policy(config: dict[str, Any], tier: str, scope: str) -> tuple[bool, s
     return lock is True, str(owner) if owner else None
 
 
+def natural_key(value: str) -> list[Any]:
+    """Return a sort key that orders the numbers inside an ID by value (``-9`` before ``-10``).
+
+    .. versionchanged:: 0.20.0
+        Moved here from ``html_model``, which still exports it, so that the
+        scope order and ``W005`` share it.
+
+    Examples:
+        >>> sorted(["a-10", "a-9"], key=natural_key)
+        ['a-9', 'a-10']
+    """
+    return [
+        (0, int(part), "") if part.isdigit() else (1, 0, part)
+        for part in re.split(r"(\d+)", value.lower())
+        if part
+    ]
+
+
+def _scope_text(value: Any) -> str | None:
+    """Return a title or a description as text, or ``None`` when it is not a non-empty text."""
+    return str(value).strip() if isinstance(value, str) and value.strip() else None
+
+
+# @implements_req SwRS-OKFSCHEMA-OKFREQ-017
+def scope_descriptions(config: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Return the title, description and apart flag of each described scope, in file order.
+
+    A scope is *described* when ``config.yml`` gives it a ``title``, a ``description`` or
+    ``apart: true``. A value that is not allowed (an empty title, ``apart: "yes"``) counts as
+    absent here; :func:`validate_requirements` reports it. Names are compared exactly, letter
+    case included, so ``payments`` and ``Payments`` are two scopes.
+
+    .. versionadded:: 0.20.0
+
+    Args:
+        config:
+            The configuration returned by :func:`load_config`.
+
+    Returns:
+        A mapping of scope name to the keys it has among ``title`` and ``description``
+        (plain text) and ``apart`` (a boolean); scopes that are not described are left out.
+
+    Examples:
+        >>> scope_descriptions({"scopes": {"a": {"title": "A", "apart": False}, "b": {}}})
+        {'a': {'title': 'A', 'apart': False}}
+        >>> scope_descriptions({"scopes": {"a": {"title": " "}}})
+        {}
+    """
+    scopes = config.get("scopes", {})
+    described: dict[str, dict[str, Any]] = {}
+    for name, value in scopes.items() if isinstance(scopes, dict) else []:
+        if not isinstance(value, dict):
+            continue
+        keys: dict[str, Any] = {}
+        for key in ("title", "description"):
+            text = _scope_text(value.get(key))
+            if text is not None:
+                keys[key] = text
+        if isinstance(value.get("apart"), bool):
+            keys["apart"] = value["apart"]
+        if "title" in keys or "description" in keys or keys.get("apart") is True:
+            described[str(name)] = keys
+    return described
+
+
+# @implements_req SwRS-OKFSCHEMA-OKFREQ-017
+def scope_order(config: dict[str, Any], scopes: Iterable[str]) -> list[str]:
+    """Return the scopes in the order every report shows them.
+
+    The described scopes come first, in the order of ``config.yml``; then the configured scopes
+    that are not described, in the order of the file; then the others, in natural order.
+
+    .. versionadded:: 0.20.0
+
+    Args:
+        config:
+            The configuration returned by :func:`load_config`.
+        scopes:
+            The scopes to order; a configured scope that is not among them is left out.
+
+    Returns:
+        The ordered scope names.
+
+    Examples:
+        >>> config = {"scopes": {"b": {}, "a": {"title": "A"}}}
+        >>> scope_order(config, ["a", "b", "c10", "c9"])
+        ['a', 'b', 'c9', 'c10']
+    """
+    wanted = {str(scope) for scope in scopes}
+    configured = config.get("scopes", {})
+    names = [str(name) for name in (configured if isinstance(configured, dict) else {})]
+    described = scope_descriptions(config)
+    first = [name for name in described if name in wanted]
+    second = [name for name in names if name in wanted and name not in described]
+    rest = sorted(wanted - set(first) - set(second), key=lambda name: (natural_key(name), name))
+    return [*first, *second, *rest]
+
+
+# @implements_req SwRS-OKFSCHEMA-OKFREQ-017
+def _scope_description_findings(
+    config: dict[str, Any], requirements: Mapping[str, tuple[Path, dict[str, Any], str]]
+) -> list[str]:
+    """Return the errors in scope titles, descriptions and ``apart``, and the ``W005`` warnings.
+
+    A wrong value is an error whether or not the bundle has requirements. ``W005`` names a
+    described scope that no requirement has, and is silent while the bundle has no requirement.
+    """
+    findings: list[str] = []
+    scopes = config.get("scopes", {})
+    for name, value in scopes.items() if isinstance(scopes, dict) else []:
+        if not isinstance(value, dict):
+            continue
+        for key in ("title", "description"):
+            if value.get(key) is not None and _scope_text(value[key]) is None:
+                findings.append(f"config.yml: scopes.{name}.{key} must be a non-empty text")
+        if value.get("apart") is not None and not isinstance(value["apart"], bool):
+            findings.append(f"config.yml: scopes.{name}.apart must be true or false")
+    if not requirements:
+        return findings
+    used = {str(data.get("scope", "")) for _, data, _ in requirements.values()}
+    for name in scope_descriptions(config):
+        if name in used:
+            continue
+        near = sorted(
+            (u for u in used if u != name and u.casefold() == name.casefold()),
+            key=lambda other: (natural_key(other), other),
+        )
+        hint = f"; requirements use {', '.join(near)}: correct the letter case" if near else ""
+        findings.append(
+            f"W005 config.yml: scopes.{name} is described but no requirement has this scope{hint}"
+        )
+    return findings
+
+
 def _ownership_config_findings(config: dict[str, Any]) -> list[str]:
     """Return configuration errors in ``approval_lock`` and ``owner_email`` settings."""
     # @implements_req SwRS-OKFSCHEMA-OKFREQ-013
@@ -2812,6 +2946,10 @@ def validate_requirements(
 ) -> list[str]:
     """Run deterministic structural and graph checks.
 
+    .. versionchanged:: 0.20.0
+       Also checks the ``title``, ``description`` and ``apart`` of each scope and reports
+       ``W005`` for a described scope that no requirement has.
+
     Args:
         root:
             The bundle root.
@@ -2839,6 +2977,7 @@ def validate_requirements(
     config = load_config(root)
     requirements = load_requirements(root)
     errors: list[str] = _ownership_config_findings(config)
+    errors.extend(_scope_description_findings(config, requirements))
     lifecycle_key = lifecycle_field(config)
     accepted_lifecycles = lifecycle_values(root, config)
     fields = (
@@ -3215,6 +3354,10 @@ def report(root: Path) -> dict[str, Any]:
     a requirement is test-covered when at least one test marker references it.
     No conclusion about whether that test ran or passed is made here.
 
+    .. versionchanged:: 0.20.0
+       The entry of a scope that ``config.yml`` describes carries the ``title``,
+       ``description`` and ``apart`` it was given, as written.
+
     Args:
         root:
             Bundle root to validate and scan.
@@ -3402,6 +3545,7 @@ def report(root: Path) -> dict[str, Any]:
 
     scopes: dict[str, dict[str, Any]] = {}
     configured_scopes = config.get("scopes", {})
+    described_scopes = scope_descriptions(config)
     for identifier, (_, data, _) in coverage_targets.items():
         scope_name = str(data.get("scope", ""))
         scope_report = scopes.setdefault(
@@ -3415,6 +3559,7 @@ def report(root: Path) -> dict[str, Any]:
         scope_report["configured"] = (
             isinstance(configured_scopes, dict) and scope_name in configured_scopes
         )
+        scope_report.update(described_scopes.get(scope_name, {}))
     for values in scopes.values():
         total = values["requirements"]
         values["source_coverage_percent"] = percentage(values["implemented"], total)
@@ -3595,6 +3740,9 @@ def write_json_report(root: Path, destination: Path) -> None:
 def report_schema() -> dict[str, Any]:
     """Return the JSON Schema for generated requirements reports.
 
+    .. versionchanged:: 0.20.0
+       A scope may carry the optional ``title``, ``description`` and ``apart``.
+
     Returns:
         A JSON Schema mapping describing the detailed report format.
     """
@@ -3704,6 +3852,9 @@ def report_schema() -> dict[str, Any]:
                     "tested": {"type": "integer", "minimum": 0},
                     "fully_traceable": {"type": "integer", "minimum": 0},
                     "configured": {"type": "boolean"},
+                    "title": {"type": "string", "minLength": 1},
+                    "description": {"type": "string", "minLength": 1},
+                    "apart": {"type": "boolean"},
                     "source_coverage_percent": {"type": "number", "minimum": 0, "maximum": 100},
                     "test_coverage_percent": {"type": "number", "minimum": 0, "maximum": 100},
                     "combined_coverage_percent": {"type": "number", "minimum": 0, "maximum": 100},
@@ -3832,8 +3983,23 @@ def write_report_schema(destination: Path) -> None:
     _atomic_write(destination, json.dumps(report_schema(), indent=2) + "\n")
 
 
+def _markdown_cell(text: object) -> str:
+    """Return ``text`` as a table cell that still holds: one line, with ``|`` escaped."""
+    return " ".join(str(text).split()).replace("|", "\\|")
+
+
+# @implements_req SwRS-OKFSCHEMA-OKFREQ-017
+def _markdown_title(text: object) -> str:
+    """Return a plain-text title with the characters Markdown or HTML would read escaped."""
+    return _markdown_cell(re.sub(r"([\\`*_\[\]<>&#!~])", r"\\\1", str(text)))
+
+
 def write_markdown_report(root: Path, destination: Path) -> None:
     """Write the concise human summary corresponding to :func:`report`.
+
+    .. versionchanged:: 0.20.0
+        When ``config.yml`` describes a scope, "By scope" gains ``Title`` and
+        ``Description`` columns and follows :func:`scope_order`.
 
     Args:
         root:
@@ -3847,6 +4013,8 @@ def write_markdown_report(root: Path, destination: Path) -> None:
         return {"covered": "✅", "missing": "❌"}.get(status, "⚪")
 
     data = report(root)
+    config = load_config(root)
+    described = bool(scope_descriptions(config))
     totals = data["totals"]
     stakeholder_totals = data["stakeholder_test_coverage"]
     acceptance_mode = stakeholder_totals["mode"] == ACCEPTANCE_PATHS_MODE
@@ -3886,12 +4054,22 @@ def write_markdown_report(root: Path, destination: Path) -> None:
         "",
         "## By scope",
         "",
-        "| Scope | Requirements | Source | Tests | Combined |",
-        "| --- | ---: | ---: | ---: | ---: |",
+        "| Scope |" + (" Title | Description |" if described else "") + " Requirements |"
+        " Source | Tests | Combined |",
+        "| --- |" + (" --- | --- |" if described else "") + " ---: | ---: | ---: | ---: |",
     ]
-    for scope, values in sorted(data["scopes"].items()):
+    scope_names = scope_order(config, data["scopes"]) if described else sorted(data["scopes"])
+    for scope in scope_names:
+        values = data["scopes"][scope]
+        detail = (
+            f" {_markdown_title(values.get('title', ''))} |"
+            f" {_markdown_cell(values.get('description', ''))} |"
+            if described
+            else ""
+        )
         lines.append(
-            f"| {scope} | {values['requirements']} | {values['source_coverage_percent']}% | "
+            f"| {scope} |{detail} {values['requirements']} | "
+            f"{values['source_coverage_percent']}% | "
             f"{values['test_coverage_percent']}% | {values['combined_coverage_percent']}% |"
         )
     requirements = sorted(

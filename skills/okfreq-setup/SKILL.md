@@ -57,12 +57,19 @@ choice below has a fixed default. Stop only on the stop rules.
 3. **Initialise.** Run `okfreq init requirements`. Never edit the generated
    `requirements/guidelines/requirements.guidelines.md`: `okfreq init --force` replaces it with
    the shipped text. Write a new `requirements/guidelines/project.guidelines.md` with: the bundle
-   path, the okfreq command line, the scope list with what each covers, the marker comment syntax
-   for each language in the project, and the project's check and test commands. Project-specific
+   path, the okfreq command line, the marker comment syntax for each language in the project, and the
+   project's check and test commands. Do not list the scopes or what each covers there: step 4
+   writes them in `config.yml`, where the reports and `okfreq scope` read them. Project-specific
    rules go only there, never in a skill and never in the installed file.
-4. **Configure** `requirements/config.yml`: the scopes and scan folders from the table. Record
-   the owner from the table as `tiers.<T>.owner_email` and confirm that each tier's
-   `approval_lock` keeps its generated value.
+4. **Configure** `requirements/config.yml`: the scopes and scan folders from the table. Give each
+   scope a `title` (plain text) and a one-sentence `description` (what it holds and, when
+   useful, what it does not; inline Markdown, between quotes when it holds a colon followed
+   by a space), and `apart: true` for what is not a product area, such as the project's own
+   release. The scopes come in the reports in the order you write them. `okfreq validate`
+   reports `W005` for a described scope that no requirement has, but says nothing while the
+   bundle has no requirement: once the first one exists (step 8), run `okfreq validate` again and
+   write the scopes it names. Record the owner from the table as `tiers.<T>.owner_email` and
+   confirm that each tier's `approval_lock` keeps its generated value.
 5. **Point to it.** Add this section to `AGENTS.md`, creating the file if it does not exist:
 
    ```markdown

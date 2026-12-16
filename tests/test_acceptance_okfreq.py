@@ -243,3 +243,61 @@ def test_validate_and_report_expose_gaps_and_drift_before_delivery(
     assert "StRS-default-001" in home
     assert (html_site / "default" / "StRS-default-001" / "index.html").is_file()
     assert (html_site / "search-index.js").is_file()
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-017#S1
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-017#S2
+def test_scope_text_in_config_reaches_both_html_reports_and_both_other_reports(
+    installed_product: InstalledProduct, tmp_path: Path
+) -> None:
+    """A title, a description and ``apart`` written in ``config.yml`` show in every report."""
+    project = _initialize_project(installed_product, tmp_path)
+    _new_requirement(
+        installed_product, project, "strs", "readable reports", "--user-need", "Review."
+    )
+    _new_requirement(
+        installed_product, project, "swrs", "export rows", "--derives-from", "StRS-default-001"
+    )
+    config = _requirements(project) / "config.yml"
+    text = config.read_text(encoding="utf-8")
+    assert re.search(r"(?m)^scopes:\n", text)
+    config.write_text(
+        re.sub(
+            r"(?ms)^scopes:.*\Z",
+            "scopes:\n  default:\n    title: Exports\n"
+            "    description: What a **writer** exports, see `report.md`.\n"
+            "    apart: true\n    source_dirs: [src]\n    test_dirs: [tests]\n"
+            "  ghost:\n    title: Ghost\n    description: Nobody uses it yet.\n",
+            text,
+        ),
+        encoding="utf-8",
+    )
+    code, validated = _okfreq(installed_product, project, "validate", ".", check=False)
+    assert code == 0, validated
+    assert (
+        "W005 config.yml: scopes.ghost is described but no requirement has this scope" in validated
+    )
+    output_json = project / "dist" / "report.json"
+    output_markdown = project / "dist" / "report.md"
+    html_single = project / "dist" / "report.html"
+    html_site = project / "dist" / "site"
+    _okfreq(
+        installed_product,
+        project,
+        *("generate-report", ".", "--output-json", str(output_json)),
+        *("--output-summary-md", str(output_markdown)),
+        *("--html-single", str(html_single), "--html-site", str(html_site)),
+    )
+
+    scopes = json.loads(output_json.read_text(encoding="utf-8"))["scopes"]
+    assert scopes["default"]["title"] == "Exports" and scopes["default"]["apart"] is True
+    assert scopes["default"]["description"] == "What a **writer** exports, see `report.md`."
+    assert "| Scope | Title | Description |" in output_markdown.read_text(encoding="utf-8")
+    home = (html_site / "index.html").read_text(encoding="utf-8")
+    assert "<h3>Other areas</h3>" in home and "#78716c" in home
+    assert '<a href="default/index.html">Exports</a>' in home
+    assert "What a <strong>writer</strong> exports, see <code>report.md</code>." in home
+    page = html_single.read_text(encoding="utf-8")
+    assert "Exports" in page and "<strong>writer</strong>" in page and "<script" not in page
+    assert (html_site / "default" / "index.html").is_file()
+    assert not (html_site / "Exports").exists()

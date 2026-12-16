@@ -1219,3 +1219,287 @@ def test_file_lists_are_sorted_whatever_order_the_scan_gives(
     req = build_model(root).by_id[SWRS_1]
     assert req.implemented_in == expected_src
     assert req.tested_in == expected_tests
+
+
+# ---------------------------------------------------------------- scope titles and descriptions
+def _scope_site(tmp_path: Path, scopes: str | None = None) -> tuple[Path, dict[str, str]]:
+    from tests.scope_support import DESCRIBED, scoped_bundle
+
+    root = scoped_bundle(tmp_path, DESCRIBED if scopes is None else scopes)
+    return root, {name: data.decode("utf-8") for name, data in site_of(root).items()}
+
+
+def _search_payload(files: dict[str, str]) -> list[dict[str, str]]:
+    text = files["search-index.js"]
+    return json.loads(text[len("window.SEARCH=") : -2])
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-017#S1
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S11
+def test_site_shows_the_title_and_description_of_a_scope_where_the_area_is_named(
+    tmp_path: Path,
+) -> None:
+    _, files = _scope_site(tmp_path)
+    home, beta = files["index.html"], files["beta/index.html"]
+    # Addresses stay the identifier, whatever the title.
+    assert set(files) >= {"alpha/index.html", "beta/index.html", "gamma/index.html"}
+    assert not any("Beta" in name for name in files)
+    assert '<a href="beta/index.html">Beta *area*</a>' in home
+    assert (
+        "The <strong>second</strong> area, see <code>source_dirs</code> and "
+        '<a href="https://example.org/beta" rel="noopener noreferrer">docs</a>.'
+    ) in home
+    # A scope without title keeps its identifier and an empty description cell.
+    assert '<a class="arow" href="gamma/index.html">' in home and ">gamma</span>" in home
+    # The area page: title as the heading, identifier beside, description under it.
+    assert (
+        '<p class="eyebrow"><span class="sw" style="background:#c2410c"></span>'
+        "Area <code>beta</code></p>" in beta
+    )
+    assert "<h1>Beta *area*</h1>" in beta
+    assert '<p class="lead">The <strong>second</strong> area' in beta
+    assert "<title>Beta *area*: use cases and behaviours | demo requirements</title>" in beta
+    assert '<meta name="description" content="The second area, see source_dirs and docs.">' in beta
+    assert '<span aria-current="page">Beta *area*</span>' in beta
+    # The use case and behaviour pages name the area by its title in the trail.
+    assert "Beta *area*" in files["beta/StRS-default-002/index.html"]
+    assert "Beta *area*" in files["beta/SwRS-default-003/index.html"]
+    # An undescribed scope's page is unchanged: identifier only, no description paragraph.
+    gamma = files["gamma/index.html"]
+    assert "<h1>gamma</h1>" in gamma and "Area <code>" not in gamma
+    assert '<p class="lead">' not in gamma
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-017#S2
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S11
+def test_apart_scopes_are_listed_after_the_others_in_grey(tmp_path: Path) -> None:
+    from okf_schema.okfreq.html_model import APART_COLOUR, AREA_COLOURS
+
+    _, files = _scope_site(tmp_path)
+    home = files["index.html"].split("<h2>What the requirements are</h2>")[0]
+    assert APART_COLOUR == "#78716c" and APART_COLOUR not in AREA_COLOURS
+    assert home.count("<h3>Other areas</h3>") == 1
+    main, other = home.split("<h3>Other areas</h3>")
+    assert (
+        "beta/index.html" in main and "gamma/index.html" in main and "alpha/index.html" not in main
+    )
+    assert "alpha/index.html" in other and "beta/index.html" not in other
+    assert 'style="background:#78716c"' in other
+    # The grey takes none of the colours of the others.
+    assert 'style="background:#c2410c"' in main
+    assert f'style="background:{AREA_COLOURS[1]}"' in main
+    assert "#78716c" not in main
+    # An apart scope stays in the tables of the other pages and in the search.
+    assert '<td><a href="alpha/index.html">Alpha</a></td>' in files["index.html"]
+    assert any(item["t"] == "Alpha" for item in _search_payload(files))
+    # Nothing apart: no second heading.
+    from tests.scope_support import BARE
+
+    _, plain = _scope_site(tmp_path / "plain", BARE)
+    assert "Other areas" not in plain["index.html"]
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-017#S2
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S11
+def test_a_site_with_only_apart_scopes_lists_them_once(tmp_path: Path) -> None:
+    only = "scopes:\n  alpha: {apart: true}\n  beta: {apart: true}\n  gamma: {apart: true}\n"
+    _, files = _scope_site(tmp_path, only)
+    home = files["index.html"].split("<h2>What the requirements are</h2>")[0]
+    assert home.count('class="areas"') == 1
+    assert home.index("<h2>Areas</h2>") < home.index("Other areas") < home.index('class="areas"')
+    assert all(f"{name}/index.html" in home for name in ("alpha", "beta", "gamma"))
+    assert home.count("#78716c") == 3
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-017#S3
+def test_a_project_describing_no_scope_gets_the_pages_it_had(tmp_path: Path) -> None:
+    from tests.scope_support import BARE
+
+    _, files = _scope_site(tmp_path, BARE)
+    home = files["index.html"]
+    for name in ("alpha", "beta", "gamma"):
+        assert f'<a class="arow" href="{name}/index.html">' in home
+        page = files[f"{name}/index.html"]
+        assert f"<h1>{name}</h1>" in page and '<p class="lead">' not in page
+        assert "Area <code>" not in page
+    assert 'class="desc"></span>' in home and "Other areas" not in home
+    assert all("m" not in item or item["k"] != "Area" for item in _search_payload(files))
+    # Colours are given in the order of the areas, as before.
+    colours = re.findall(r'class="sw" style="background:(#[0-9a-f]{6})"', home)
+    assert colours[:3] == list(html_model.AREA_COLOURS[:3])
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-017#S4
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="script", text="<script>alert(1)</script>", absent=("<script>alert",))
+@Parametrization.case(
+    name="tag", text="a <b>bold</b> <img src=x onerror=y>", absent=("<b>bold", "<img src=x")
+)
+@Parametrization.case(
+    name="relative link",
+    text="[x](../secret.md) [y](#top)",
+    absent=('href="../secret', 'href="#top'),
+)
+@Parametrization.case(
+    name="script link",
+    text="[x](javascript:alert(1)) [m](mailto:a@b.c)",
+    absent=('href="javascript', 'href="mailto'),
+)
+@Parametrization.case(name="image", text="![alt](https://example.org/i.png)", absent=("<img",))
+@Parametrization.case(
+    name="quote in link", text='[x](https://e.org/"onmouseover="y)', absent=('onmouseover="',)
+)
+def test_description_markup_is_converted_safely(
+    tmp_path: Path, text: str, absent: tuple[str, ...]
+) -> None:
+    import yaml
+
+    scopes = (
+        "scopes:\n  alpha:\n    title: Alpha\n    description: "
+        + yaml.safe_dump(text).strip()
+        + "\n"
+    )
+    root, files = _scope_site(tmp_path, scopes)
+    single = (html_report.build_html_reports(root, single=True, site=False).single or b"").decode()
+    for name, page in (*files.items(), ("single", single)):
+        if name.endswith((".js", ".css")):
+            continue
+        for needle in absent:
+            assert needle not in page, (name, needle)
+    assert "javascript:" not in files["alpha/index.html"].replace("javascript:alert(1)", "")
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-017#S4
+def test_description_converter_covers_the_allowed_marks_only() -> None:
+    from okf_schema.okfreq.html_common import description_html, description_text
+
+    assert description_html("a *b* **c** `d <e>` snake_case_name _f_") == (
+        "a <em>b</em> <strong>c</strong> <code>d &lt;e&gt;</code> snake_case_name <em>f</em>"
+    )
+    assert description_html("[a](http://x.org/p?q=1&r=2) [b](HTTPS://X.ORG)") == (
+        '<a href="http://x.org/p?q=1&amp;r=2" rel="noopener noreferrer">a</a> '
+        '<a href="HTTPS://X.ORG" rel="noopener noreferrer">b</a>'
+    )
+    assert description_html("line one\nline *two*\n") == "line one line <em>two</em>"
+    assert description_html("unclosed *mark and `code") == "unclosed *mark and `code"
+    assert "<a" not in description_html("[a](ftp://x.org) [b](x.html) [c]()")
+    assert description_html("# not a heading\n- not a list\n> not a quote") == (
+        "# not a heading - not a list &gt; not a quote"
+    )
+    assert description_text("a *b* **c** `d` [e](https://x.org)\nnext") == "a b c d e next"
+    assert description_text("") == ""
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-017#S4
+def test_a_title_is_plain_text_even_with_markup(tmp_path: Path) -> None:
+    scopes = (
+        "scopes:\n  alpha:\n    title: '<b>Alpha</b> & <script>x</script>'\n    description: d\n"
+        "  beta: {}\n"
+    )
+    root, files = _scope_site(tmp_path, scopes)
+    single = (html_report.build_html_reports(root, single=True, site=False).single or b"").decode()
+    escaped = "&lt;b&gt;Alpha&lt;/b&gt; &amp; &lt;script&gt;x&lt;/script&gt;"
+    assert escaped in files["index.html"] and escaped in files["alpha/index.html"]
+    assert escaped in single
+    for name, page in (*files.items(), ("single", single)):
+        if not name.endswith((".js", ".css")):
+            assert "<script>x" not in page and "<b>Alpha" not in page, name
+    titles = [item["t"] for item in _search_payload(files)]
+    assert "<b>Alpha</b> & <script>x</script>" in titles
+    assert "<" not in files["search-index.js"]
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-017#S1
+def test_search_finds_an_area_by_its_title_and_description(tmp_path: Path) -> None:
+    _, files = _scope_site(tmp_path)
+    items = {item["s"].split()[0]: item for item in _search_payload(files) if item["k"] == "Area"}
+    assert items["beta"]["t"] == "Beta *area*"
+    assert items["beta"]["m"] == "The second area, see source_dirs and docs."
+    assert "m" not in items["gamma"]
+    # A requirement is found by its scope's title, shown with its identifier.
+    behaviour = next(i for i in _search_payload(files) if i.get("i") == "SwRS-default-003")
+    assert behaviour["m"] == "Beta *area*" and "beta" in behaviour["s"]
+    # An undescribed scope adds nothing to a requirement's entry.
+    send = next(i for i in _search_payload(files) if i.get("i") == "SwRS-default-002")
+    assert "m" not in send
+    assert '(x.m || "")' in files["viewer.js"]
+    assert "<" not in files["search-index.js"]
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-017#S1
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S11
+def test_single_page_shows_title_code_identifier_and_description(tmp_path: Path) -> None:
+    from tests.scope_support import DESCRIBED
+
+    root, _ = _scope_site(tmp_path)
+    single = (html_report.build_html_reports(root, single=True, site=False).single or b"").decode()
+    assert "<script" not in single and "<link" not in single
+    assert (
+        '<th colspan=4>Beta *area* <code>beta</code> <span class="adesc">'
+        "The <strong>second</strong>"
+    ) in single
+    assert (
+        '<th colspan=4>Alpha <code>alpha</code> <span class="adesc">The first area.</span></th>'
+        in single
+    )
+    # A scope with no title keeps its identifier alone, as before.
+    assert re.search(r"<th colspan=4>gamma</th>", single)
+    # The order follows the file: beta, alpha, then gamma.
+    assert (
+        single.index("<td>Beta *area*</td>")
+        < single.index("<td>Alpha</td>")
+        < single.index("<td>gamma</td>")
+    )
+    assert DESCRIBED  # the fixture is the one the site tests read
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-017#S1
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S11
+def test_model_orders_the_areas_and_gives_them_their_text(tmp_path: Path) -> None:
+    from tests.scope_support import write_scopes
+
+    root, _ = _scope_site(tmp_path)
+    model = build_model(root)
+    assert [area.id for area in model.areas] == ["beta", "alpha", "gamma"]
+    beta, alpha, gamma = model.areas
+    assert (beta.title, beta.apart, alpha.apart, gamma.apart) == ("Beta *area*", False, True, False)
+    assert gamma.title == "gamma" and gamma.description == ""
+    # Only the colours of areas that are not apart are used up.
+    assert [a.colour for a in model.areas] == [
+        html_model.AREA_COLOURS[0],
+        html_model.APART_COLOUR,
+        html_model.AREA_COLOURS[1],
+    ]
+    # With nothing described, the order is the one a project had.
+    write_scopes(root, "scopes:\n  gamma: {}\n  alpha: {}\n")
+    assert [a.id for a in build_model(root).areas] == ["gamma", "alpha", "beta"]
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-017#S3
+def test_the_pages_of_this_repository_name_their_scopes_by_title() -> None:
+    config = (REPO_ROOT / "requirements" / "config.yml").read_text(encoding="utf-8")
+    from ruamel.yaml import YAML
+
+    scopes = YAML(typ="safe").load(config)["scopes"]
+    assert {"core", "okfkb", "okfreq"} <= set(scopes)
+    for name in ("core", "okfkb", "okfreq"):
+        assert scopes[name].get("title") and scopes[name].get("description"), name
+    model = build_model(REPO_ROOT / "requirements")
+    titles = {area.id: area.title for area in model.areas}
+    for name in ("core", "okfkb", "okfreq"):
+        assert titles[name] == scopes[name]["title"]
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-017#S3
+def test_the_site_built_from_this_repository_shows_the_titles_of_its_scopes() -> None:
+    from ruamel.yaml import YAML
+
+    config = (REPO_ROOT / "requirements" / "config.yml").read_text(encoding="utf-8")
+    scopes = YAML(typ="safe").load(config)["scopes"]
+    site = site_of(REPO_ROOT / "requirements")
+    home = site["index.html"].decode("utf-8")
+    for name in ("core", "okfkb", "okfreq"):
+        title = scopes[name]["title"]
+        assert title.isascii() and "&" not in title and "<" not in title
+        assert title in home, name
+        assert title in site[f"{name}/index.html"].decode("utf-8"), name
