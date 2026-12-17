@@ -90,6 +90,8 @@ writes one self-contained HTML page and `--html-site DIR` a multi-page site
 `search-index.js` and a `manifest.json` for a site that adds its own head, header and footer (embedding
 and restyling are in the `embedding.md` reference of this skill); naming any of the three writes only
 the files you name. The
+HTML reports are white, light only, with no option for another look; a host of `--html-chunks`
+replaces the `--okfreq-*` settings it needs (default values in `embedding.md`). The
 site writer overwrites its own files, keeps any other file and deletes nothing, so
 empty the folder first for a clean site. A bundle that cannot be read writes nothing.
 Both HTML reports ignore retired behaviours (`superseded`, `deprecated`, `archived`)

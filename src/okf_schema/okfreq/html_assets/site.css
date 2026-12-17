@@ -1,7 +1,7 @@
 /* okfreq HTML site: the frame of the report's own pages (header, breadcrumb, footer), written by --html-site only.
    It is linked after viewer.css and styles nothing inside an element of the class okfreq-report.
    Another site that embeds the page bodies has its own frame and does not use this file. */
-:root{color-scheme:light;--bg:#f5f1e8;--paper:#fbf8f1;--ink:#2b2a27;--soft:#5e5850;--line:#d6cdbd;--faint:#cfc5b2;--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;--max:1080px;--c:#1d4ed8}
+:root{color-scheme:light;--bg:#ffffff;--paper:#fafafa;--ink:#2b2a27;--soft:#595959;--line:#d9d9d9;--faint:#cccccc;--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;--max:1080px;--c:#1d4ed8}
 body.area-1{--c:#c2410c}
 body.area-2{--c:#be185d}
 body.area-3{--c:#7c3aed}

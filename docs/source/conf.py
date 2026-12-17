@@ -11,6 +11,8 @@ from pathlib import Path
 
 # Add src/ to the path so autodoc can import okf_schema
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+# The local extension that publishes this repository's requirements report
+sys.path.insert(0, str(Path(__file__).resolve().parent / "_ext"))
 
 from okf_schema import __version__
 
@@ -31,10 +33,14 @@ extensions = [
     "sphinx_copybutton",
     "myst_parser",
     "sphinxcontrib.mermaid",
+    "okfreq_report",
 ]
 
 templates_path = ["_templates"]
 exclude_patterns = ["_build", "_static/*.prompt.md", "Thumbs.db", ".DS_Store"]
+
+# The requirements the report at requirements-report/ is built from
+okfreq_report_bundle = str(Path(__file__).resolve().parents[2] / "requirements")
 
 # -- Options for HTML output -------------------------------------------------
 html_theme = "furo"

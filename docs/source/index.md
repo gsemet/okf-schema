@@ -90,6 +90,14 @@ Record observations, distinguish them from explanations and plans, then
 maintain a navigable evidence trail with people and coding agents.
 :::
 
+:::{grid-item-card} 🔎 Our requirements report
+:link: reference/requirements-report
+:link-type: doc
+
+Read okf-schema's own requirements report, in this documentation and as a plain white site,
+and see how simply it fits in another site.
+:::
+
 :::{grid-item-card} 📐 Requirements Traceability
 :link: tutorials/okfreq-traceability
 :link-type: doc

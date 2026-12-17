@@ -1,5 +1,18 @@
 # Update Log
 
+## 2026-12-17
+
+### Write the HTML reports on a white page, and publish this repository's report
+
+- Why: the HTML reports used a cream page and a reader of the documentation site met a
+  different look from the one of the site around it (CR-118). The reports are now white and
+  light only, and this repository's own requirements report is published twice: inside the
+  documentation site, in the site's frame, and as the plain `--html-site` pages on GitHub
+  Pages.
+- [SwRS-OKFSCHEMA-OKFREQ-016](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-016.md) gains S13 (the
+  reports are written on a white page that stays white in a dark system). Its ID, UUID,
+  lifecycle and approval are unchanged, and this entry approves nothing.
+
 ## 2026-12-16
 
 ### Write report page bodies another site can embed and restyle

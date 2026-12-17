@@ -45,9 +45,9 @@ HOME_DESCRIPTION = (
     "Requirements written down as use cases, behaviours, code and tests, each linked to the next."
 )
 MERMAID_THEME = (
-    '{"background":"transparent","primaryColor":"#fffdf8","primaryTextColor":"#2b2a27","primaryBord'
-    'erColor":"#d9d3c4",'
-    '"lineColor":"#6e6a60","secondaryColor":"#f4f0e6","tertiaryColor":"#faf7f0",'
+    '{"background":"transparent","primaryColor":"#ffffff","primaryTextColor":"#2b2a27","primaryBord'
+    'erColor":"#d9d9d9",'
+    '"lineColor":"#595959","secondaryColor":"#f5f5f5","tertiaryColor":"#fafafa",'
     '"fontFamily":"system-ui,-apple-system,\\"Segoe UI\\",Roboto,sans-serif"}'
 )
 MERMAID_LOADER = (

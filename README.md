@@ -20,6 +20,9 @@ and the [migration guide](skills/okf-schema/references/migrate-to-okf-0.3.md) mo
 
 📚 **Full documentation**: [okf-schema.readthedocs.io](https://okf-schema.readthedocs.io/en/stable/)
 
+🔎 **Our requirements report**: read okf-schema's own requirements report [in the documentation](https://okf-schema.readthedocs.io/en/latest/requirements-report/index.html),
+in the documentation's theme, or as a [plain white site](https://gsemet.github.io/okf-schema/).
+
 📐 **Specifications**: [OKF-schema](docs/spec/okf-schema.md), [OKF-KB](docs/spec/okf-kb.md) and
 [OKF-REC](docs/spec/okf-rec.md) state each format rule by rule for agents; the
 [Specifications section](docs/source/specifications/index.md) of the documentation explains them

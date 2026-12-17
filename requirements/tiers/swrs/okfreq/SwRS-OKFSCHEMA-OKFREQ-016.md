@@ -6,7 +6,8 @@ title: Write HTML reports of the requirements
 description: When okfreq generate-report receives --html-single or --html-site,
   okfreq SHALL write a self-contained one-page HTML report, or a multi-page HTML
   site with one page per area, use case and behaviour, built from the active
-  requirements and the live markers, without changing any other output.
+  requirements and the live markers, both on a white page that stays white in a
+  dark system, without changing any other output.
 project: okf-schema
 scope: okfreq
 req_lifecycle: proposed
@@ -19,9 +20,12 @@ annotation_exemption: false
 exemption_reason:
 documentation_files:
 - docs/source/reference/okfreq-cli.md
+- docs/source/reference/okfreq-report-formats.md
+- docs/source/reference/requirements-report.md
 - docs/source/tutorials/okfreq-traceability.md
 - README.md
 agent_skill_files:
+- skills/okfreq/references/embedding.md
 - skills/okfreq/references/operations.md
 - skills/okfreq-gardening/SKILL.md
 example_files:
@@ -51,6 +55,8 @@ scenarios:
   title: Name the areas by their title and description
 - id: S12
   title: Build the site pages from the same bodies as the embeddable report
+- id: S13
+  title: Write the HTML reports on a white page, light only
 derived_by: []
 implemented_in_files:
 - src/okf_schema/okfreq/cli.py
@@ -73,7 +79,7 @@ default_owner_email: gaetan@xeberon.net
 
 ### Normative behavior
 
-When okfreq generate-report receives --html-single or --html-site, okfreq SHALL write a self-contained one-page HTML report, or a multi-page HTML site with one page per area, use case and behaviour, built from the active requirements and the live markers, without changing any other output.
+When okfreq generate-report receives --html-single or --html-site, okfreq SHALL write a self-contained one-page HTML report, or a multi-page HTML site with one page per area, use case and behaviour, built from the active requirements and the live markers, both on a white page that stays white in a dark system, without changing any other output.
 
 ### Scenario S1: Write the one-page report
 
@@ -172,6 +178,18 @@ When okfreq generate-report receives --html-single or --html-site, okfreq SHALL 
   `--html-chunks` writes for it (see `SwRS-OKFSCHEMA-OKFREQ-018`), the frame of the site
   (header, footer, breadcrumb) is in `site.css`, written beside `viewer.css`, and
   `--html-chunks` is a third target beside the other two
+
+### Scenario S13: Write the HTML reports on a white page, light only
+
+- GIVEN any bundle, and a reader whose system is light or dark
+- WHEN `okfreq generate-report --html-single` or `--html-site` runs
+- THEN the page and its top bar are white (`#ffffff`) and the cards very light grey, the
+  site declares `color-scheme: light` so it stays white in a dark system, no colour of the
+  earlier cream palette is left in the stylesheet, the frame, the diagram theme or the
+  one-page report, every colour used for text reaches 4.5:1 on the page, the cards and
+  the code background, the counts beside headings use the secondary text colour and the pale
+  grey colours only lines and separators; `--html-chunks` carries the same default values,
+  which a host's own setting replaces
 
 ### Verification notes
 

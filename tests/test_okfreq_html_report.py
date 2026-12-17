@@ -1872,3 +1872,146 @@ def test_the_manifest_schema_accepts_keys_it_does_not_know(tmp_path: Path) -> No
     Draft202012Validator(manifest_schema()).validate(manifest)
     manifest["format_version"] = 2
     assert list(Draft202012Validator(manifest_schema()).iter_errors(manifest))
+
+
+# -- The white theme: no cream left, white page, light only, readable text -------------------------
+
+CREAM_VALUES = [
+    "f5f1e8",
+    "fbf8f1",
+    "ede6da",
+    "efe9dd",
+    "d6cdbd",
+    "cfc5b2",
+    "5e5850",
+    "a89d89",
+    "fffdf8",
+    "faf7f0",
+    "f4f0e6",
+    "d9d3c4",
+    "6e6a60",
+    "f1ecdd",
+    "f6f2e6",
+]
+TEXT_SETTINGS = ("ink", "soft", "link", "p1", "p2", "p3", "nom", "bnd", "ref", "missing")
+SURFACE_SETTINGS = ("bg", "paper", "code-bg")
+
+
+def _shipped(name: str) -> str:
+    return (REPO_ROOT / "src" / "okf_schema" / "okfreq" / "html_assets" / name).read_text(
+        encoding="utf-8"
+    )
+
+
+def _default_settings() -> dict[str, str]:
+    """Return the default ``--okfreq-*`` values of the shipped stylesheet."""
+    block = re.search(r"\{(--okfreq-bg:[^}]*)\}", _shipped("viewer.css"))
+    assert block is not None
+    return dict(re.findall(r"--okfreq-([\w-]+):([^;]+)", block.group(1)))
+
+
+def _luminance(colour: str) -> float:
+    channels = [int(colour.lstrip("#")[i : i + 2], 16) / 255 for i in (0, 2, 4)]
+    linear = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+
+def _contrast(first: str, second: str) -> float:
+    high, low = sorted((_luminance(first), _luminance(second)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+def _rules_declaring(sheet: str, pattern: str) -> set[str]:
+    """Return the selectors of the rules of a sheet whose declarations match ``pattern``."""
+    text = re.sub(r"/\*.*?\*/", "", sheet, flags=re.S)
+    return {
+        selector.strip()
+        for selector, body in re.findall(r"([^{}]+)\{([^{}]*)\}", text)
+        if re.search(pattern, body)
+    }
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S13
+def test_no_cream_value_is_left_in_the_stylesheet_the_frame_the_diagram_theme_or_the_single_page(
+    tmp_path: Path,
+) -> None:
+    from okf_schema.okfreq.html_pages import MERMAID_THEME
+
+    root = rich_project(tmp_path)
+    files = site_of(root)
+    single = html_report.build_html_reports(root, single=True, site=False).single
+    assert single is not None
+    where = {
+        "viewer.css": _shipped("viewer.css"),
+        "site.css": _shipped("site.css"),
+        "the written viewer.css": files["viewer.css"].decode("utf-8"),
+        "the written site.css": files["site.css"].decode("utf-8"),
+        "the diagram theme": MERMAID_THEME,
+        "the use case page": files[f"default/{STRS_1}/index.html"].decode("utf-8"),
+        "the home page": files["index.html"].decode("utf-8"),
+        "the one page": single.decode("utf-8"),
+    }
+    for name, text in where.items():
+        found = [value for value in CREAM_VALUES if value in text.lower()]
+        assert not found, (name, found)
+    assert "cream" not in where["viewer.css"].lower()
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S13
+def test_the_page_is_white_and_stays_white_in_a_dark_system(tmp_path: Path) -> None:
+    root = rich_project(tmp_path)
+    files = site_of(root)
+    settings = _default_settings()
+    assert settings["bg"] == "#ffffff" and settings["paper"] == "#fafafa"
+    assert settings["code-bg"] == "#f2f2f2" and settings["quote-bg"] == "#f5f5f5"
+    assert settings["line"] == "#d9d9d9" and settings["faint"] == "#cccccc"
+    assert settings["soft"] == "#595959" and settings["alt"] == "#8c8c8c"
+    frame = files["site.css"].decode("utf-8")
+    assert re.search(r":root\{[^}]*color-scheme:light[^}]*--bg:#ffffff;--paper:#fafafa", frame)
+    assert re.search(r"body\{[^}]*background:var\(--bg\)", frame)
+    assert "prefers-color-scheme" not in frame + files["viewer.css"].decode("utf-8")
+    assert 'href="site.css"' in files["index.html"].decode("utf-8")
+    single = html_report.build_html_reports(root, single=True, site=False).single
+    assert single is not None
+    page = single.decode("utf-8")
+    assert re.search(r"--paper:#fafafa;--bg:#ffffff", page)
+    assert re.search(r"body\{[^}]*background:var\(--bg\)", page)
+    assert "background:#f2f2f2" in page and "background:#f5f5f5" in page
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S13
+def test_the_chunks_carry_the_white_defaults_and_a_host_setting_replaces_them(
+    tmp_path: Path,
+) -> None:
+    files = chunks_of(rich_project(tmp_path))
+    sheet = files["viewer.css"].decode("utf-8")
+    assert sheet == _shipped("viewer.css")
+    assert "--okfreq-bg:#ffffff" in sheet
+    # a host sets its own value on .okfreq-report; the delivered rule weighs less than a class
+    assert re.search(
+        r":where\(\.okfreq-report\):not\(x-o x-o x-o x-o x-o x-o\)\{--okfreq-bg", sheet
+    )
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S13
+def test_every_text_colour_reaches_4_5_to_1_on_the_three_surfaces() -> None:
+    settings = _default_settings()
+    for text in TEXT_SETTINGS:
+        for surface in SURFACE_SETTINGS:
+            ratio_ = _contrast(settings[text], settings[surface])
+            assert ratio_ >= 4.5, (text, surface, round(ratio_, 2))
+    for kind in ("nom", "bnd", "ref", "p1", "p2", "p3"):
+        assert _contrast(settings["kt"], settings[kind]) >= 4.5, kind
+    # the optional steps of the map are lines and marks: 3:1 on the surfaces they sit on
+    for surface in ("bg", "paper"):
+        assert _contrast(settings["alt"], settings[surface]) >= 3, surface
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S13
+def test_counts_beside_headings_use_secondary_text_and_pale_grey_colours_no_text() -> None:
+    viewer, frame = _shipped("viewer.css"), _shipped("site.css")
+    small = [s for s in _rules_declaring(viewer, r"color:var\(--okfreq-soft\)") if "h2 small" in s]
+    assert small
+    assert not list(_rules_declaring(viewer, r"(?<![\w-])color:var\(--okfreq-faint\)"))
+    assert not list(_rules_declaring(viewer, r"(?<![\w-])fill:var\(--okfreq-faint\)"))
+    assert _rules_declaring(frame, r"(?<![\w-])color:var\(--faint\)") == {".crumbs .sep"}
