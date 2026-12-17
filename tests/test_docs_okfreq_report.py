@@ -240,3 +240,12 @@ def test_visited_and_hover_rules_reach_the_report() -> None:
     sheet = CSS.read_text(encoding="utf-8")
     assert ".okfreq-report a:visited" in sheet
     assert ".okfreq-report a:hover" in sheet
+
+
+def test_the_search_dialog_stacks_above_furos_sidebar() -> None:
+    sheet = re.sub(r"/\*.*?\*/", "", CSS.read_text(encoding="utf-8"), flags=re.S)
+    rule = re.search(r"\.okfreq-report\.search\s*\{([^}]*)\}", sheet)
+    assert rule
+    level = re.search(r"z-index:\s*(\d+)", rule[1])
+    assert level
+    assert int(level[1]) > 50  # Furo: sidebar 30, overlay 20, header 10, right drawer 50

@@ -105,6 +105,14 @@ body[data-theme="dark"] .okfreq-report {
   cursor: pointer;
 }
 
+/* The search box is a full-screen dialog (position: fixed, z-index 20 in the delivered viewer.css). Furo
+   stacks its sidebar at 30, its overlay at 20, its header at 10 and its right drawer at 50, so between
+   about 1072 and 1300 px the sidebar covered the left of the box and took clicks meant for it. 60 puts
+   the dialog above all of them. The box is hidden by [hidden] until opened, so nothing else changes. */
+.okfreq-report.search {
+  z-index: 60;
+}
+
 /* Rows that are links take Furo's hover background */
 .okfreq-report a.stop:hover,
 .okfreq-report a.brow:hover {
