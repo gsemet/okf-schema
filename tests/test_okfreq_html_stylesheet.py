@@ -241,6 +241,85 @@ def test_every_element_of_the_bodies_has_its_own_values_set_against_a_host_rule(
         assert not missing, (tag, sorted(missing))
 
 
+SHORTHANDS = {
+    "font": ("font-family", "font-size", "font-weight", "font-style", "line-height"),
+    "margin": ("margin-top", "margin-right", "margin-bottom", "margin-left"),
+    "padding": ("padding-top", "padding-right", "padding-bottom", "padding-left"),
+    "background": ("background-color", "background-image"),
+}
+
+
+def _top_level(sheet: str) -> str:
+    """Return ``sheet`` without comments and without the blocks of its at-rules."""
+    text = re.sub(r"/\*.*?\*/", "", sheet, flags=re.S)
+    kept: list[str] = []
+    index = 0
+    while (at := text.find("@", index)) != -1:
+        kept.append(text[index:at])
+        depth = 0
+        index = text.index("{", at)
+        while True:
+            depth += {"{": 1, "}": -1}.get(text[index], 0)
+            index += 1
+            if depth == 0:
+                break
+    kept.append(text[index:])
+    return "".join(kept)
+
+
+def _cascaded(element: str) -> dict[str, str]:
+    """Return what the rules outside media queries leave on ``element`` once the later ones win.
+
+    Every delivered rule weighs the same, so the order alone decides.
+    """
+    values: dict[str, str] = {}
+    for selector, body in _rules(_top_level(SHEET)):
+        if f"{WRAPPER} {element}" not in _inside(selector):
+            continue
+        for declaration in filter(None, (d.strip() for d in body.split(";"))):
+            name, value = (part.strip() for part in declaration.split(":", 1))
+            for longhand in SHORTHANDS.get(name, ()):
+                values.pop(longhand, None)
+            values[name] = value
+    return values
+
+
+# Values of the stylesheet before the report became embeddable (be821d7): a later rule there
+# replaced part of an earlier one, and the merged rule must keep what the later one said.
+BEFORE_EMBEDDING = {
+    "pre": {
+        "max-width": "100%",
+        "overflow-x": "auto",
+        "padding": "10px 12px",
+        "border": "1px solid var(--okfreq-line)",
+        "border-radius": "8px",
+        "background": "var(--okfreq-paper)",
+        "font": "12.5px/1.5 var(--okfreq-mono)",
+        "margin": "1em 0",
+    },
+    "pre code": {"font": "inherit", "padding": "0", "background": "transparent"},
+    "code": {
+        "font": ".92em var(--okfreq-mono)",
+        "padding": ".12rem .28rem",
+        "border-radius": "4px",
+        "background": "var(--okfreq-code-bg)",
+    },
+    "blockquote": {
+        "margin": "1em 40px 1em 0",
+        "padding": ".6rem 1rem",
+        "border-left": "4px solid var(--okfreq-faint)",
+        "background": "var(--okfreq-quote-bg)",
+    },
+}
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-019#S2
+def test_code_blocks_and_quotes_keep_the_look_they_had_before_embedding() -> None:
+    for element, expected in BEFORE_EMBEDDING.items():
+        values = _cascaded(element)
+        assert {name: values.get(name) for name in expected} == expected, element
+
+
 # @tests_req SwRS-OKFSCHEMA-OKFREQ-019#S3
 def test_the_bodies_carry_no_inline_appearance_but_the_width_of_the_map(tmp_path: Path) -> None:
     root = rich_project(tmp_path)

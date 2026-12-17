@@ -243,7 +243,7 @@ button. `scopes[].colour` of the manifest is the default value, not the host's.
 | Setting | What it sets |
 |---|---|
 | `--okfreq-bg` | the page background that panels and the search box sit on |
-| `--okfreq-paper` | the background of cards, rows and tables |
+| `--okfreq-paper` | the background of cards, rows, tables and code blocks |
 | `--okfreq-ink` | the text colour |
 | `--okfreq-soft` | the muted text colour |
 | `--okfreq-line` | borders and rules |

@@ -88,13 +88,13 @@
 :where(.okfreq-report figure):not(x-o x-o x-o x-o x-o x-o){margin:1em 40px}
 :where(.okfreq-report th):not(x-o x-o x-o x-o x-o x-o){font-weight:bold}
 :where(.okfreq-report code, .okfreq-report pre):not(x-o x-o x-o x-o x-o x-o){font-family:var(--okfreq-mono)}
-:where(.okfreq-report pre):not(x-o x-o x-o x-o x-o x-o){max-width:100%;overflow-x:auto;padding:1rem;border:1px solid var(--okfreq-line);border-radius:8px;background:var(--okfreq-code-bg)}
+:where(.okfreq-report pre):not(x-o x-o x-o x-o x-o x-o){max-width:100%;overflow-x:auto;padding:10px 12px;border:1px solid var(--okfreq-line);border-radius:8px;background:var(--okfreq-paper);font:12.5px/1.5 var(--okfreq-mono)}
 :where(.okfreq-report table):not(x-o x-o x-o x-o x-o x-o){width:100%;border-collapse:collapse}
 :where(.okfreq-report th):not(x-o x-o x-o x-o x-o x-o){text-align:left}
 :where(.okfreq-report th, .okfreq-report td):not(x-o x-o x-o x-o x-o x-o){padding:.3rem .75rem .3rem 0;vertical-align:top}
 :where(.okfreq-report code):not(x-o x-o x-o x-o x-o x-o){font:.92em var(--okfreq-mono);overflow-wrap:anywhere;padding:.12rem .28rem;border-radius:4px;background:var(--okfreq-code-bg)}
 :where(.okfreq-report pre code):not(x-o x-o x-o x-o x-o x-o){font:inherit;overflow-wrap:normal;padding:0;background:transparent}
-:where(.okfreq-report blockquote):not(x-o x-o x-o x-o x-o x-o){margin:1em 0;padding:.6rem 1rem;border-left:4px solid var(--okfreq-faint);background:var(--okfreq-quote-bg)}
+:where(.okfreq-report blockquote):not(x-o x-o x-o x-o x-o x-o){margin:1em 40px 1em 0;padding:.6rem 1rem;border-left:4px solid var(--okfreq-faint);background:var(--okfreq-quote-bg)}
 :where(.okfreq-report :focus-visible):not(x-o x-o x-o x-o x-o x-o){outline:2px solid var(--okfreq-c);outline-offset:2px}
 :where(.okfreq-report .btn):not(x-o x-o x-o x-o x-o x-o){border:1px solid var(--okfreq-line);background:var(--okfreq-paper);color:var(--okfreq-ink);border-radius:8px;padding:6px 11px;font:13px var(--okfreq-sans);cursor:pointer;white-space:nowrap}
 :where(.okfreq-report .btn:hover):not(x-o x-o x-o x-o x-o x-o){border-color:var(--okfreq-soft)}
