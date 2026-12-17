@@ -1,6 +1,8 @@
 """Guard the live repository's maintained requirements and traceability evidence."""
 
+import re
 from pathlib import Path
+from typing import Any
 
 from okf_schema.okfreq.core import report, update_coverage, validate_requirements
 from okf_schema.okfreq.navigation import lint_indexes
@@ -53,3 +55,60 @@ def test_repository_guideline_is_the_installed_shipped_text() -> None:
         shipped.read_text(encoding="utf-8")
     )
     assert (project / "requirements/guidelines/project.guidelines.md").is_file()
+
+
+def _workflow() -> dict[str, Any]:
+    """Read the CI workflow as data."""
+    from ruamel.yaml import YAML
+
+    path = Path(__file__).parents[1] / ".github/workflows/ci.yml"
+    data: dict[str, Any] = YAML(typ="safe").load(path.read_text(encoding="utf-8"))
+    return data
+
+
+def test_the_requirements_site_is_published_only_from_main_after_preflight() -> None:
+    """The Pages job runs on a push to main, needs the preflight job and nothing else."""
+    jobs = _workflow()["jobs"]
+    job = jobs["publish-requirements-site"]
+    assert job["if"] == jobs["tag-release"]["if"]
+    assert "refs/heads/main" in job["if"]
+    assert job["needs"] == ["preflight"]
+    assert job["permissions"] == {"contents": "read", "pages": "write", "id-token": "write"}
+    assert "publish-requirements-site" not in jobs["tag-release"]["needs"]
+    assert not any(
+        "publish-requirements-site" in (other.get("needs") or [])
+        for name, other in jobs.items()
+        if name != "publish-requirements-site"
+    )
+
+
+def test_the_published_folder_is_the_folder_the_command_writes() -> None:
+    """The artifact path equals the --html-site folder of the generating step."""
+    steps = _workflow()["jobs"]["publish-requirements-site"]["steps"]
+    commands = [step["run"] for step in steps if "run" in step]
+    written = [
+        command.split("--html-site")[1].split()[0]
+        for command in commands
+        if "--html-site" in command
+    ]
+    uploads = [
+        step["with"]["path"] for step in steps if "upload-pages-artifact" in step.get("uses", "")
+    ]
+    assert written == uploads == ["dist/requirements-site"]
+
+
+def test_the_style_lint_and_type_recipes_cover_the_sphinx_extension() -> None:
+    """The extension that lives outside src/ is formatted, linted and typed by the recipes."""
+    text = (Path(__file__).parents[1] / "justfile").read_text(encoding="utf-8")
+    extension = "docs/source/_ext/okfreq_report.py"
+    for recipe, tools in {
+        "style": ("ruff format", "ruff check --fix"),
+        "style-check": ("ruff format --check", "ruff check"),
+        "lint": ("ruff check",),
+        "typecheck": ("ty check", "mypy"),
+    }.items():
+        found = re.search(rf"^{recipe}:\n((?:[ \t]+.*\n|\n)*)", text, re.M)
+        assert found, recipe
+        lines = found[1].splitlines()
+        for tool in tools:
+            assert any(tool in line and extension in line for line in lines), (recipe, tool)

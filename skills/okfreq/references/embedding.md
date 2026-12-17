@@ -263,6 +263,18 @@ button. `scopes[].colour` of the manifest is the default value, not the host's.
 | `--okfreq-area-1`, `--okfreq-area-2`, `--okfreq-area-3`, `--okfreq-area-4`, `--okfreq-area-5`, `--okfreq-area-6`, `--okfreq-area-7`, `--okfreq-area-8`, `--okfreq-area-9`, `--okfreq-area-10`, `--okfreq-area-11`, `--okfreq-area-12`, `--okfreq-area-13`, `--okfreq-area-14`, `--okfreq-area-15`, `--okfreq-area-16` | the scope colours, by position in the palette |
 | `--okfreq-area-apart` | the colour of the scopes set apart |
 
+### Default look and values
+
+With no host rule, the report is white and light only: `--okfreq-bg` `#ffffff` (page and top bar),
+`--okfreq-paper` `#fafafa` (cards, map, search box), `--okfreq-ink` `#2b2a27`, `--okfreq-soft`
+`#595959` (secondary text, also the counts beside headings), `--okfreq-line` `#d9d9d9`,
+`--okfreq-faint` `#cccccc` (pale lines and separators, never text), `--okfreq-code-bg` `#f2f2f2`,
+`--okfreq-quote-bg` `#f5f5f5`, `--okfreq-alt` `#8c8c8c`, `--okfreq-link` `#a14e32`. The text
+colours reach 4.5:1 on the three light surfaces. `--html-site` and `--html-single` use the same
+look and have no dark mode and no option for another. A host that wants another look, a dark
+theme or its own brand sets the settings it needs (see the recipes), and keeps 4.5:1 for text.
+The default values are outside the format number.
+
 Keyframe and custom property names of the report start with `okfreq-`. `--okfreq-c` and `--okfreq-pc` are internal: the stylesheet sets them from the `area-N` and `path-N` classes, so set `--okfreq-area-N` and `--okfreq-p1` to `--okfreq-p3` instead.
 
 ## Transforming the bodies

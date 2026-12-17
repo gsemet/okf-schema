@@ -134,6 +134,12 @@ network and no other file: styles are inline and its figure is drawn in SVG.
 - `viewer.css`, `viewer.js`, `search-index.js` and `site.css`; and
 - `mermaid.min.js`, only when a use case has a Mermaid diagram.
 
+Both reports are white, in a light and in a dark system: a white page, very light grey cards,
+the same text and scope colours, and no dark mode and no option to change it. This
+repository publishes its own report that way at <https://gsemet.github.io/okf-schema/> and,
+in the documentation's theme, as {ref}`its requirements report <okfreq-requirements-report>`.
+`--html-chunks` carries the same default values, which the host's own rules replace.
+
 The site reads two forms in the text of a StRS, and shows what it finds:
 
 - `### Main paths`: one `#### Path S1: title` heading per path, then numbered

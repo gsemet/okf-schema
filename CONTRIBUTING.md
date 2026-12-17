@@ -129,12 +129,18 @@ entry of `uv.lock` must match it.
 	the tag. When you change the file during review, update the description to match. Your
 	merge is the act that publishes: after it, everything is automatic.
 
-5. After successful main-branch CI, the tagging job checks whether the pushed version
+5. A merge into `main` also publishes the plain requirements report at
+	<https://gsemet.github.io/okf-schema/> (the `publish-requirements-site` job, once the Linux
+	`preflight` job is green), and updates the report in the `latest` documentation. Both
+	can show requirements that are not in a released version yet. The job needs GitHub Pages
+	set to the source "GitHub Actions" in the repository settings.
+
+6. After successful main-branch CI, the tagging job checks whether the pushed version
 	changed and whether `vX.Y.Z` exists remotely. It verifies matching lockfile versions
 	and an increasing version, then tags the exact tested commit. Ordinary pushes and
 	existing tags are left unchanged. It never commits files back to `main`.
 
-6. CI starts **Release** (`publish.yml`) explicitly with that tag. A tag pushed by
+7. CI starts **Release** (`publish.yml`) explicitly with that tag. A tag pushed by
 	`GITHUB_TOKEN` does not trigger another push workflow, so this step is required. The
 	release job verifies the tag, manifest, and default-branch ancestry, then prepares the
 	reviewed notes committed at the tag with `scripts/release_notes.py --prepare`. A tag

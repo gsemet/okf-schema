@@ -1,0 +1,139 @@
+/* The requirements report inside this documentation (Furo). Loaded by the report's pages only, from
+   _templates/okfreq-report.html. It is an example for other sites: every setting and class below is
+   named in reference/okfreq-report-formats.md, and it uses no !important. A rule on .okfreq-report
+   wins over the delivered viewer.css in either load order. */
+
+/* Colours and fonts take Furo's variables, so the report follows the light/dark button by itself */
+.okfreq-report {
+  --okfreq-bg: var(--color-background-primary);
+  --okfreq-paper: var(--color-background-secondary);
+  --okfreq-ink: var(--color-foreground-primary);
+  --okfreq-soft: var(--color-foreground-secondary);
+  --okfreq-line: var(--color-background-border);
+  --okfreq-faint: var(--color-background-border);
+  --okfreq-link: var(--color-brand-content);
+  --okfreq-focus: var(--color-brand-primary);
+  --okfreq-code-bg: var(--color-inline-code-background);
+  --okfreq-quote-bg: var(--color-background-secondary);
+  --okfreq-serif: var(--font-stack);
+  --okfreq-sans: var(--font-stack);
+  --okfreq-mono: var(--font-stack--monospace);
+}
+
+/* Dark: the scope, path and scenario colours are lightened (4.5:1 on Furo's dark surfaces, and the
+   text on them, --okfreq-kt, stays readable). Furo has two dark cases: the button on "dark", and the
+   button on "auto" with a dark system. */
+body[data-theme="dark"] .okfreq-report {
+  --okfreq-area-1:#d37650;
+  --okfreq-area-2:#d7709b;
+  --okfreq-area-3:#a679f3;
+  --okfreq-area-4:#8a84de;
+  --okfreq-area-5:#6e8ee6;
+  --okfreq-area-6:#4f96bd;
+  --okfreq-area-7:#529c97;
+  --okfreq-area-8:#4a9e86;
+  --okfreq-area-9:#789b49;
+  --okfreq-area-10:#b6853e;
+  --okfreq-area-11:#c88049;
+  --okfreq-area-12:#d47272;
+  --okfreq-area-13:#b370f0;
+  --okfreq-area-14:#4d98ad;
+  --okfreq-area-15:#868f9c;
+  --okfreq-area-16:#c67898;
+  --okfreq-area-apart:#938d89;
+  --okfreq-p1:#bb806b;
+  --okfreq-p2:#9d88b2;
+  --okfreq-p3:#a78b52;
+  --okfreq-nom:#6d9875;
+  --okfreq-bnd:#6d94b1;
+  --okfreq-ref:#d07874;
+  --okfreq-alt:#8e8e8e;
+  --okfreq-missing:#d47272;
+  --okfreq-kt:#131416;
+}
+@media (prefers-color-scheme: dark) {
+  body[data-theme="auto"] .okfreq-report {
+    --okfreq-area-1:#d37650;
+    --okfreq-area-2:#d7709b;
+    --okfreq-area-3:#a679f3;
+    --okfreq-area-4:#8a84de;
+    --okfreq-area-5:#6e8ee6;
+    --okfreq-area-6:#4f96bd;
+    --okfreq-area-7:#529c97;
+    --okfreq-area-8:#4a9e86;
+    --okfreq-area-9:#789b49;
+    --okfreq-area-10:#b6853e;
+    --okfreq-area-11:#c88049;
+    --okfreq-area-12:#d47272;
+    --okfreq-area-13:#b370f0;
+    --okfreq-area-14:#4d98ad;
+    --okfreq-area-15:#868f9c;
+    --okfreq-area-16:#c67898;
+    --okfreq-area-apart:#938d89;
+    --okfreq-p1:#bb806b;
+    --okfreq-p2:#9d88b2;
+    --okfreq-p3:#a78b52;
+    --okfreq-nom:#6d9875;
+    --okfreq-bnd:#6d94b1;
+    --okfreq-ref:#d07874;
+    --okfreq-alt:#8e8e8e;
+    --okfreq-missing:#d47272;
+    --okfreq-kt:#131416;
+  }
+}
+
+/* The frame above the body: breadcrumb, History and Search, with the names of the contract */
+#okfreq-frame {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin: 0 0 1rem;
+  font: 0.875rem/1.4 var(--okfreq-sans);
+  color: var(--okfreq-soft);
+}
+#okfreq-frame [aria-current] {
+  color: var(--okfreq-ink);
+}
+#okfreq-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+#okfreq-controls label {
+  cursor: pointer;
+}
+
+/* Rows that are links take Furo's hover background */
+.okfreq-report a.stop:hover,
+.okfreq-report a.brow:hover {
+  background: var(--color-background-hover);
+}
+
+/* Furo colours links that are visited or under the pointer (a:visited, a:hover, a:visited:hover). The
+   rules below give the report's own colours back, through its class. */
+.okfreq-report a:visited {
+  color: inherit;
+  text-decoration-color: currentcolor;
+}
+.okfreq-report a:hover {
+  color: inherit;
+  text-decoration-color: currentcolor;
+}
+.okfreq-report a:visited:hover {
+  color: inherit;
+  text-decoration-color: currentcolor;
+}
+/* the links of a scope's description use the link colour */
+.okfreq-report .arow .desc a:visited,
+.okfreq-report .arow .desc a:hover,
+.okfreq-report .arow .desc a:visited:hover {
+  color: var(--okfreq-link);
+}
+/* the underline of a name in a row is the pale line */
+.okfreq-report .arow .name a:visited,
+.okfreq-report .arow .name a:hover,
+.okfreq-report .arow .name a:visited:hover {
+  text-decoration-color: var(--okfreq-faint);
+}

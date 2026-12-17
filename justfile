@@ -48,19 +48,19 @@ test-fast:
 # Format code with ruff
 [group("format")]
 style:
-    {{ uv_run }} ruff format src tests examples/okfreq-examples/showcase.py
-    {{ uv_run }} ruff check --fix src tests examples/okfreq-examples/showcase.py
+    {{ uv_run }} ruff format src tests examples/okfreq-examples/showcase.py docs/source/_ext/okfreq_report.py
+    {{ uv_run }} ruff check --fix src tests examples/okfreq-examples/showcase.py docs/source/_ext/okfreq_report.py
 
 # Check formatting without modifying files
 [group("format")]
 style-check:
-    {{ uv_run }} ruff format --check src tests examples/okfreq-examples/showcase.py
-    {{ uv_run }} ruff check src tests examples/okfreq-examples/showcase.py
+    {{ uv_run }} ruff format --check src tests examples/okfreq-examples/showcase.py docs/source/_ext/okfreq_report.py
+    {{ uv_run }} ruff check src tests examples/okfreq-examples/showcase.py docs/source/_ext/okfreq_report.py
 
 # Run linters (ruff)
 [group("lint")]
 lint:
-    {{ uv_run }} ruff check src tests examples/okfreq-examples/showcase.py
+    {{ uv_run }} ruff check src tests examples/okfreq-examples/showcase.py docs/source/_ext/okfreq_report.py
 
 # Validate the repository's generated okfreq requirement layer
 [group("lint")]
@@ -81,8 +81,8 @@ requirements-report:
 # Run type checkers (ty + mypy)
 [group("typecheck")]
 typecheck:
-    {{ uv_run }} ty check src
-    {{ uv_run }} mypy src
+    {{ uv_run }} ty check src docs/source/_ext/okfreq_report.py
+    {{ uv_run }} mypy src docs/source/_ext/okfreq_report.py
 
 # Build Sphinx documentation (regenerates CHANGELOG first, treats warnings as errors)
 [group("docs")]

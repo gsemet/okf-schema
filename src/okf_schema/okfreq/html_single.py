@@ -13,7 +13,7 @@ from .html_common import description_html, esc, percent, plural, ratio
 from .html_model import ACCEPTANCE_MODE, BEHAVIOUR_TIER, USE_CASE_TIER, VALIDATION_MODE, Model, Req
 
 CSS = """
-:root{--paper:#fffdf8;--bg:#faf7f0;--ink:#2b2a27;--soft:#6e6a60;--line:#d9d3c4;--ok:#256b3a;
+:root{--paper:#fafafa;--bg:#ffffff;--ink:#2b2a27;--soft:#595959;--line:#d9d9d9;--ok:#256b3a;
 --no:#9b2c2c}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);
@@ -21,7 +21,7 @@ font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 main{max-width:1000px;margin:0 auto;padding:28px 20px 60px}
 h1{font-size:28px;margin:0 0 4px}h2{font-size:20px;margin:34px 0 8px}
 p{max-width:820px}.date,.soft{color:var(--soft)}
-code{font:13px ui-monospace,Menlo,Consolas,monospace;background:#f1ecdd;padding:1px 4px;
+code{font:13px ui-monospace,Menlo,Consolas,monospace;background:#f2f2f2;padding:1px 4px;
 border-radius:4px}
 svg{max-width:100%;height:auto}.box{fill:var(--paper);stroke:var(--line);stroke-width:1.5}
 .name{font:600 15px system-ui,sans-serif;fill:var(--ink)}
@@ -32,9 +32,9 @@ fill:var(--soft)}
 .label{font:12px system-ui,sans-serif;fill:var(--soft)}
 table{border-collapse:collapse;width:100%;background:var(--paper);font-size:14px}
 th,td{border:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}
-th{background:#f1ecdd}th .adesc{font-weight:400;color:var(--soft)}
+th{background:#f2f2f2}th .adesc{font-weight:400;color:var(--soft)}
 td.n{text-align:right;white-space:nowrap}
-tr.uc td{font-weight:600;background:#f6f2e6}tr.sub td:first-child{padding-left:22px}
+tr.uc td{font-weight:600;background:#f5f5f5}tr.sub td:first-child{padding-left:22px}
 .yes{color:var(--ok)}.no{color:var(--no);font-weight:600}.na,.exempt{color:var(--soft)}
 .read{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:6px 18px;
 margin-top:30px}

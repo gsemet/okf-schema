@@ -559,6 +559,10 @@ and script, and a `manifest.json` that lists the pages. The site reads the manif
 its `format_version` and wraps each body in its own page. The names it can restyle and a
 page to copy are in the {ref}`report formats <okfreq-report-formats>` reference.
 
+Both HTML reports are white, with the same colours everywhere and no dark mode. To see the
+result, and how the report fits in another site, read this project's own
+{ref}`requirements report <okfreq-requirements-report>`.
+
 Open `dist/requirements-report.html`, or `dist/requirements-site/index.html`. Naming
 an HTML option writes only the files you name. Running it again overwrites the site's
 own files and deletes nothing, so empty the folder first for a clean site.

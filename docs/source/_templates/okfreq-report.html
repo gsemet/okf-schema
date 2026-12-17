@@ -1,0 +1,43 @@
+{#- A page of the requirements report, in Furo's frame (see _ext/okfreq_report.py).
+    The names #history, #search, #search-open, #search-close, #q and #results are the report's
+    contract (reference/okfreq-report-formats.md). The page values are plain text: escape them. -#}
+{% extends "page.html" %}
+
+{%- block extrahead %}
+{{ super() }}
+<link rel="stylesheet" href="{{ pathto(okfreq_report_dir ~ '/' ~ okfreq_assets.stylesheet, 1) }}">
+<link rel="stylesheet" href="{{ pathto('_static/okfreq-report.css', 1) }}">
+{%- endblock %}
+
+{% block content %}
+<div class="okfreq-report" id="okfreq-frame">
+  <nav aria-label="Breadcrumb">
+    {%- for crumb in okfreq_crumbs %}
+    {%- if not loop.first %} <span aria-hidden="true">/</span> {% endif -%}
+    {%- if crumb.href is none %}<span aria-current="page">{{ crumb.text|e }}</span>
+    {%- else %}<a href="{{ crumb.href|e }}">{{ crumb.text|e }}</a>{% endif -%}
+    {%- endfor %}
+  </nav>
+  <div id="okfreq-controls">
+    <input type="checkbox" id="history" aria-label="Show retired requirements">
+    <label for="history">History</label>
+    <button type="button" class="btn" id="search-open">Search</button>
+  </div>
+</div>
+{{ body }}
+<div class="search okfreq-report" id="search" data-okfreq-slash="off" hidden role="dialog" aria-label="Search the requirements">
+  <div class="box">
+    <div class="bar">
+      <input id="q" type="search" placeholder="Search" autocomplete="off" aria-label="Search">
+      <button type="button" class="btn" id="search-close">Close</button>
+    </div>
+    <div id="results" class="results"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts -%}
+{{ super() }}
+<script src="{{ pathto(okfreq_report_dir ~ '/' ~ okfreq_assets.search_index, 1) }}"></script>
+<script src="{{ pathto(okfreq_report_dir ~ '/' ~ okfreq_assets.script, 1) }}"></script>
+{%- endblock %}
