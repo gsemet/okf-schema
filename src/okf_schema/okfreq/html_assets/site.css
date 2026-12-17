@@ -1,7 +1,7 @@
 /* okfreq HTML site: the frame of the report's own pages (header, breadcrumb, footer), written by --html-site only.
    It is linked after viewer.css and styles nothing inside an element of the class okfreq-report.
    Another site that embeds the page bodies has its own frame and does not use this file. */
-:root{color-scheme:light;--bg:#ffffff;--paper:#fafafa;--ink:#2b2a27;--soft:#595959;--line:#d9d9d9;--faint:#cccccc;--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;--max:1080px;--c:#1d4ed8}
+:root{color-scheme:light;--bg:#ffffff;--paper:#fafafa;--ink:#000000;--soft:#595959;--line:#d9d9d9;--faint:#cccccc;--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;--max:1080px;--c:#1d4ed8}
 body.area-1{--c:#c2410c}
 body.area-2{--c:#be185d}
 body.area-3{--c:#7c3aed}
@@ -18,12 +18,12 @@ body.area-13{--c:#9333ea}
 body.area-14{--c:#0e7490}
 body.area-15{--c:#475569}
 body.area-16{--c:#9d174d}
-body.area-apart{--c:#78716c}
+body.area-apart{--c:#737373}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--sans)}
 a{color:inherit}
-.top :focus-visible,footer :focus-visible{outline:2px solid var(--c);outline-offset:2px}
+.top :focus-visible,footer :focus-visible{outline:2px solid #333333;outline-offset:2px}
 /* page header */
 .top{position:sticky;top:0;z-index:10;background:var(--bg);border-bottom:1px solid var(--line)}
 .top .in{display:flex;align-items:center;gap:14px;max-width:1080px;margin:0 auto;padding:0 24px;min-height:60px}
@@ -41,7 +41,7 @@ kbd{font:11px var(--mono);color:var(--soft);border:1px solid var(--line);border-
 footer{border-top:1px solid var(--line);color:var(--soft);font-size:12.5px;padding:18px 0 28px}
 /* history: the checkbox is hidden, its label is the button */
 .hist{position:absolute;opacity:0;pointer-events:none}
-.top:has(.hist:focus-visible) .hist-label{outline:2px solid var(--c);outline-offset:2px}
+.top:has(.hist:focus-visible) .hist-label{outline:2px solid #333333;outline-offset:2px}
 .top:has(.hist:checked) .hist-label{background:var(--ink);color:var(--paper)}
 .hist-label{display:inline-flex;align-items:center}
 @media print{.top,footer .noprint{display:none}body{background:#fff}main{padding-top:0}}

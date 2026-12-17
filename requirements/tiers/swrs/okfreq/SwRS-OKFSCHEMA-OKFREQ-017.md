@@ -79,7 +79,7 @@ When config.yml gives a scope a title, a description or an apart flag, okfreq SH
 - GIVEN a scope with `apart: true`
 - WHEN the site and the one-page report are written
 - THEN the home page lists it under "Other areas" in the neutral colour
-  `#78716c`, the colours of the other scopes are those they have when none is
+  `#737373`, the colours of the other scopes are those they have when none is
   apart, and in every table it keeps its place in the order
 
 ### Scenario S3: Leave a project that describes no scope unchanged

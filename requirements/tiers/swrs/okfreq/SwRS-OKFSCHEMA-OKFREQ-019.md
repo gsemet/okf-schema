@@ -19,6 +19,7 @@ derives_from:
 annotation_exemption: false
 exemption_reason:
 documentation_files:
+- docs/source/how-to/okfreq-embed-report.md
 - docs/source/reference/okfreq-report-formats.md
 agent_skill_files:
 - skills/okfreq/references/embedding.md
@@ -53,8 +54,9 @@ When a host site embeds the bodies written by okfreq generate-report --html-chun
 
 - GIVEN a host that sets `--okfreq-ink` and `--okfreq-area-1` on `.okfreq-report`
 - WHEN a body is shown with `viewer.css`, in either load order
-- THEN the text and the first scope take the host's values, and no colour or font is written
-  outside the settings
+- THEN the text and the first scope take the host's values, no colour or font is written
+  outside the settings, variables alone are enough for a full look with no class rule, and
+  `--okfreq-focus` sets the focus ring
 
 ### Scenario S2: Keep the stylesheet inside the report and below a class
 

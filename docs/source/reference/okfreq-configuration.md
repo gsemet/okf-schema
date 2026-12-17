@@ -248,7 +248,7 @@ the ownership settings do already ignore the case, and do not change.
 
 A scope with `apart: true` is for what is not a product area, such as the project's own
 release. The home page of the HTML site lists it in a second list headed "Other areas", after
-the others, in a neutral grey (`#78716c`) that takes none of the colours of the others. It
+the others, in a neutral grey (`#737373`) that takes none of the colours of the others. It
 keeps its place in every table.
 
 (okfreq-ownership-and-approval)=

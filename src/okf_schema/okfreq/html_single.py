@@ -13,7 +13,7 @@ from .html_common import description_html, esc, percent, plural, ratio
 from .html_model import ACCEPTANCE_MODE, BEHAVIOUR_TIER, USE_CASE_TIER, VALIDATION_MODE, Model, Req
 
 CSS = """
-:root{--paper:#fafafa;--bg:#ffffff;--ink:#2b2a27;--soft:#595959;--line:#d9d9d9;--ok:#256b3a;
+:root{--paper:#fafafa;--bg:#ffffff;--ink:#000000;--soft:#595959;--line:#d9d9d9;--ok:#256b3a;
 --no:#9b2c2c}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);
