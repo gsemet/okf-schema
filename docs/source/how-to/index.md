@@ -14,4 +14,5 @@ bootstrap-knowledge-base
 setup-okfkb
 maintain-okfkb-with-skills
 okfreq-build-requirement-base
+okfreq-embed-report
 ```

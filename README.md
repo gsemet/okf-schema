@@ -258,7 +258,7 @@ the `okfkb` knowledge tiers. It provides:
   requirement and named by a `#S<n>` fragment on a test marker (see
   [acceptance paths](https://okf-schema.readthedocs.io/en/stable/reference/okfreq-acceptance-paths.html)
   and [why `okfreq` measures them](https://okf-schema.readthedocs.io/en/stable/explanation/okfreq-acceptance-paths.html)); and
-- validation, coverage, graph, report (JSON, Markdown and HTML, including page bodies another site can embed and restyle: see the [report formats](https://okf-schema.readthedocs.io/en/stable/reference/okfreq-report-formats.html)), archive, supersession, and draft-retirement commands.
+- validation, coverage, graph, report (JSON, Markdown and HTML, including page bodies another site can embed and restyle: see the [embedding guide](https://okf-schema.readthedocs.io/en/stable/how-to/okfreq-embed-report.html) and the [report formats](https://okf-schema.readthedocs.io/en/stable/reference/okfreq-report-formats.html)), archive, supersession, and draft-retirement commands.
 
 Initialize and validate a requirements bundle with:
 

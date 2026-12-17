@@ -32,7 +32,7 @@ guideline to follow.
 | Need | Read |
 |---|---|
 | Commands, backfilling existing features, harness setup, reports, or troubleshooting | [Standalone operations](references/operations.md) |
-| Put the HTML report inside another site, restyle it, or check such a site (`--html-chunks`, the manifest, class names, colour settings, format numbers) | [Embed the report](references/embedding.md) |
+| Put the HTML report inside another site, restyle it, or check such a site (`--html-chunks`, the manifest, class names, the default neutral look, colour settings, format numbers) | [Embed the report](references/embedding.md) |
 
 ## Installation
 
