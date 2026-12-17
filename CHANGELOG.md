@@ -26,6 +26,7 @@ JSON report is now format_version 3.
 
 ### Feat
 
+- **okfreq**: neutral default report look, focus ring follows --okfreq-focus
 - **okfreq**: white report theme and our report published twice
 - **okfreq**: embed report pages in another site and restyle them
 - **okfreq**: write report page bodies and a manifest for other sites
