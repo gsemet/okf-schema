@@ -12,7 +12,9 @@ It covers two contracts, each with a format number:
 | JSON report | `format_version` of the report, **3** | `okfreq generate-report --output-json FILE` and its JSON Schema |
 
 The command and its options are in the [okfreq CLI reference](okfreq-cli.md). A step-by-step
-use is the [traceability tutorial](../tutorials/okfreq-traceability.md). A real host is this
+use is the [traceability tutorial](../tutorials/okfreq-traceability.md), and the task guide
+[Embed the okfreq report in another site](../how-to/okfreq-embed-report.md) walks one embedding
+from the folder to the checks. A real host is this
 documentation: it builds its [requirements report](requirements-report.md) from
 `--html-chunks`, with a small Sphinx extension, a template and a stylesheet that use only the
 names of this page. An agent that
@@ -368,26 +370,31 @@ button. `scopes[].colour` of the manifest is the default value, not the host's.
 
 ### Default values
 
-Without a host's rule, `viewer.css` gives these values: a white page, very light grey cards, no
-dark mode. A host that wants another look replaces the settings it needs (this is how a site keeps
-its own cream, or follows a theme button). The report's own site, `--html-site`, and the one-page
+Without a host's rule, `viewer.css` gives these values: a neutral look with no warm tint, a white
+page, very light grey cards, black text, no dark mode. A host that wants another look sets the
+variables it needs on `.okfreq-report` and nothing else, with no class rule (a cream palette, a
+brand colour, or a theme button): see the guide
+[Embed the okfreq report in another site](../how-to/okfreq-embed-report.md). The report's own site, `--html-site`, and the one-page
 `--html-single` use the same white look and cannot be switched to another.
 
 | Setting | Default | What it is |
 |---|---|---|
 | `--okfreq-bg` | `#ffffff` | the page, the top bar and the panels it carries |
 | `--okfreq-paper` | `#fafafa` | cards, the map and the search box |
-| `--okfreq-ink` | `#2b2a27` | text |
+| `--okfreq-ink` | `#000000` | text |
 | `--okfreq-soft` | `#595959` | secondary text, including the counts beside headings; 4.5:1 or more on the three surfaces |
 | `--okfreq-line` | `#d9d9d9` | borders |
 | `--okfreq-faint` | `#cccccc` | pale lines and separators only, never text |
 | `--okfreq-code-bg` | `#f2f2f2` | inline code |
 | `--okfreq-quote-bg` | `#f5f5f5` | block quotes |
 | `--okfreq-alt` | `#8c8c8c` | optional steps of the map |
-| `--okfreq-link` | `#a14e32` | links |
+| `--okfreq-link` | `#333333` | links |
+| `--okfreq-focus` | `#333333` | the focus ring of every control of the report, whatever the scope |
+| `--okfreq-p1` | `#555555` | path 1 of the map; a dark grey, distinct from the optional steps |
+| `--okfreq-area-apart` | `#737373` | the scopes set apart |
 
-The text, link, focus, path, scenario and scope colours, the fonts and the spacing are the same
-as before; the text colours reach 4.5:1 on the three light surfaces. The default values are outside the format
+The scenario and scope colours, paths 2 and 3, the fonts and the spacing did not change with the
+neutral defaults; the text colours reach 4.5:1 on the three light surfaces. The default values are outside the format
 number: a host that cares about one sets it.
 
 Keyframe and custom property names of the report start with `okfreq-`. `--okfreq-c` and `--okfreq-pc` are internal: the stylesheet sets them from the `area-N` and `path-N` classes, so set `--okfreq-area-N` and `--okfreq-p1` to `--okfreq-p3` instead.

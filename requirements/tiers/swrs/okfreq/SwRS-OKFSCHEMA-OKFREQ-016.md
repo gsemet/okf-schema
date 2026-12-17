@@ -188,8 +188,14 @@ When okfreq generate-report receives --html-single or --html-site, okfreq SHALL 
   earlier cream palette is left in the stylesheet, the frame, the diagram theme or the
   one-page report, every colour used for text reaches 4.5:1 on the page, the cards and
   the code background, the counts beside headings use the secondary text colour and the pale
-  grey colours only lines and separators; `--html-chunks` carries the same default values,
-  which a host's own setting replaces
+  grey colours only lines and separators; the default look is neutral, with no warm tint:
+  the text is black (`#000000`), links and the focus setting are `#333333`, path 1 of the map is
+  a dark neutral grey distinct from the optional-step grey, the apart colour is a neutral grey,
+  and none of the earlier warm defaults (`#2b2a27`, `#a14e32`, `#b05a3c`, `#78716c`) is left in
+  the stylesheet, the frame, the diagram theme or the one-page report; the focus ring is drawn
+  with `--okfreq-focus`, and the rings of the `--html-site` frame's header, footer and History
+  control are `#333333` too; `--html-chunks` carries the same default values, which a host's
+  own setting replaces
 
 ### Verification notes
 

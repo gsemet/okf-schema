@@ -40,8 +40,8 @@ body[data-theme="dark"] .okfreq-report {
   --okfreq-area-14:#4d98ad;
   --okfreq-area-15:#868f9c;
   --okfreq-area-16:#c67898;
-  --okfreq-area-apart:#938d89;
-  --okfreq-p1:#bb806b;
+  --okfreq-area-apart:#a6a6a6;
+  --okfreq-p1:#c4c4c4;
   --okfreq-p2:#9d88b2;
   --okfreq-p3:#a78b52;
   --okfreq-nom:#6d9875;
@@ -69,8 +69,8 @@ body[data-theme="dark"] .okfreq-report {
     --okfreq-area-14:#4d98ad;
     --okfreq-area-15:#868f9c;
     --okfreq-area-16:#c67898;
-    --okfreq-area-apart:#938d89;
-    --okfreq-p1:#bb806b;
+    --okfreq-area-apart:#a6a6a6;
+    --okfreq-p1:#c4c4c4;
     --okfreq-p2:#9d88b2;
     --okfreq-p3:#a78b52;
     --okfreq-nom:#6d9875;

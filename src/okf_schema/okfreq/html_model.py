@@ -51,7 +51,7 @@ AREA_COLOURS = (
 )  # fmt: skip
 
 # The one colour of every scope that config.yml shows apart; it is not among the area colours.
-APART_COLOUR = "#78716c"
+APART_COLOUR = "#737373"
 
 SITE_FILES = frozenset(
     {

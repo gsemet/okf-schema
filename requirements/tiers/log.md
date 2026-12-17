@@ -2,6 +2,19 @@
 
 ## 2026-12-17
 
+### Make the report's default look neutral and teach how to embed it
+
+- Why: a host such as Markdown OKF Studio had to override warm defaults with class rules to get
+  its own look (CR-119; Q33, Q36, Q37, Q38, Q39). The default look is now neutral, with no warm
+  tint: black text, `#333333` links and focus, a dark grey path 1 and a neutral apart grey. The
+  focus ring now reads `--okfreq-focus`, and a host sets variables only. A how-to guide teaches
+  the whole embedding.
+- [SwRS-OKFSCHEMA-OKFREQ-016](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-016.md) S13 states the neutral
+  defaults and the focus ring, [SwRS-OKFSCHEMA-OKFREQ-017](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-017.md)
+  S2 the new apart grey, and [SwRS-OKFSCHEMA-OKFREQ-019](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-019.md)
+  lists the guide and says that variables alone are enough. Their IDs, UUIDs and lifecycles are
+  unchanged, and this entry approves nothing.
+
 ### Write the HTML reports on a white page, and publish this repository's report
 
 - Why: the HTML reports used a cream page and a reader of the documentation site met a

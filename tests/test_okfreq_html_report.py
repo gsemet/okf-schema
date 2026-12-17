@@ -1277,7 +1277,7 @@ def test_apart_scopes_are_listed_after_the_others_in_grey(tmp_path: Path) -> Non
 
     _, files = _scope_site(tmp_path)
     home = files["index.html"].split("<h2>What the requirements are</h2>")[0]
-    assert APART_COLOUR == "#78716c" and APART_COLOUR not in AREA_COLOURS
+    assert APART_COLOUR == "#737373" and APART_COLOUR not in AREA_COLOURS
     assert home.count("<h3>Other areas</h3>") == 1
     main, other = home.split("<h3>Other areas</h3>")
     assert (
@@ -1774,7 +1774,7 @@ def test_the_manifest_gives_each_page_its_title_identifier_and_description(tmp_p
         {"text": STRS_1, "target": f"alpha/{STRS_1}"},
         {"text": SWRS_1, "target": None},
     ]
-    assert behaviour["scope"] == "alpha" and behaviour["colour"] == "#78716c"
+    assert behaviour["scope"] == "alpha" and behaviour["colour"] == html_model.APART_COLOUR
 
 
 # @tests_req SwRS-OKFSCHEMA-OKFREQ-017#S1
@@ -1795,7 +1795,7 @@ def test_the_manifest_gives_both_forms_of_a_scope_description(tmp_path: Path) ->
     )
     assert scopes["gamma"]["description"] is None and scopes["gamma"]["description_html"] is None
     assert scopes["gamma"]["title"] == "gamma" and scopes["gamma"]["apart"] is False
-    assert scopes["alpha"]["apart"] is True and scopes["alpha"]["colour"] == "#78716c"
+    assert scopes["alpha"]["apart"] is True and scopes["alpha"]["colour"] == html_model.APART_COLOUR
     assert (
         scopes["beta"]["colour"] == html_model.AREA_COLOURS[0] and scopes["beta"]["path"] == "beta"
     )
@@ -1892,7 +1892,14 @@ CREAM_VALUES = [
     "6e6a60",
     "f1ecdd",
     "f6f2e6",
+    "2b2a27",
+    "a14e32",
+    "b05a3c",
+    "78716c",
+    "938d89",
+    "bb806b",
 ]
+DOCS_SHEET = Path("docs/source/_static/okfreq-report.css")
 TEXT_SETTINGS = ("ink", "soft", "link", "p1", "p2", "p3", "nom", "bnd", "ref", "missing")
 SURFACE_SETTINGS = ("bg", "paper", "code-bg")
 
@@ -1950,6 +1957,7 @@ def test_no_cream_value_is_left_in_the_stylesheet_the_frame_the_diagram_theme_or
         "the use case page": files[f"default/{STRS_1}/index.html"].decode("utf-8"),
         "the home page": files["index.html"].decode("utf-8"),
         "the one page": single.decode("utf-8"),
+        "the Read the Docs stylesheet": (REPO_ROOT / DOCS_SHEET).read_text(encoding="utf-8"),
     }
     for name, text in where.items():
         found = [value for value in CREAM_VALUES if value in text.lower()]
@@ -1966,6 +1974,10 @@ def test_the_page_is_white_and_stays_white_in_a_dark_system(tmp_path: Path) -> N
     assert settings["code-bg"] == "#f2f2f2" and settings["quote-bg"] == "#f5f5f5"
     assert settings["line"] == "#d9d9d9" and settings["faint"] == "#cccccc"
     assert settings["soft"] == "#595959" and settings["alt"] == "#8c8c8c"
+    assert settings["ink"] == "#000000"
+    assert settings["link"] == "#333333" and settings["focus"] == "#333333"
+    for grey in ("p1", "area-apart"):
+        assert _is_grey(settings[grey]), grey
     frame = files["site.css"].decode("utf-8")
     assert re.search(r":root\{[^}]*color-scheme:light[^}]*--bg:#ffffff;--paper:#fafafa", frame)
     assert re.search(r"body\{[^}]*background:var\(--bg\)", frame)
@@ -1977,6 +1989,74 @@ def test_the_page_is_white_and_stays_white_in_a_dark_system(tmp_path: Path) -> N
     assert re.search(r"--paper:#fafafa;--bg:#ffffff", page)
     assert re.search(r"body\{[^}]*background:var\(--bg\)", page)
     assert "background:#f2f2f2" in page and "background:#f5f5f5" in page
+
+
+def _is_grey(colour: str) -> bool:
+    """Tell whether a ``#rrggbb`` colour has equal red, green and blue."""
+    digits = colour.lstrip("#")
+    return len(digits) == 6 and digits[0:2] == digits[2:4] == digits[4:6]
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S13
+def test_the_neutral_defaults_are_greys_that_stay_readable_and_distinct() -> None:
+    settings = _default_settings()
+    for name in ("ink", "link", "focus", "p1", "area-apart"):
+        assert _is_grey(settings[name]), name
+    apart = settings["area-apart"]
+    for surface in ("bg", "paper"):
+        assert _contrast(apart, settings[surface]) >= 4.5, surface
+    assert _contrast(settings["kt"], apart) >= 4.5
+    others = ["alt", "soft", "p1"] + [f"area-{n}" for n in range(1, 17)]
+    assert all(settings[name] != apart for name in others)
+    for surface in ("bg", "paper", "code-bg"):
+        assert _contrast(settings["p1"], settings[surface]) >= 4.5, surface
+    assert settings["p1"] not in (settings["alt"], apart)
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S13
+def test_the_focus_ring_follows_the_focus_setting_and_the_frame_ring_is_dark_grey() -> None:
+    viewer, frame = _shipped("viewer.css"), _shipped("site.css")
+    outline = r"(?<![\w-])outline:[^;}]*"
+    ringed = _rules_declaring(viewer, outline + r"var\(--okfreq-focus\)")
+    assert any(":focus-visible" in selector for selector in ringed)
+    assert not _rules_declaring(viewer, outline + r"var\(--okfreq-c\)")
+    text = re.sub(r"/\*.*?\*/", "", frame, flags=re.S)
+    rings = {
+        selector.strip(): match.group(0)
+        for selector, body in re.findall(r"([^{}]+)\{([^{}]*)\}", text)
+        if "focus-visible" in selector and (match := re.search(outline, body))
+    }
+    assert ".top :focus-visible,footer :focus-visible" in rings
+    assert ".top:has(.hist:focus-visible) .hist-label" in rings
+    for selector, ring in rings.items():
+        assert "#333333" in ring, selector
+    assert not re.search(r"outline:[^;}]*var\(--c\)", frame)
+
+
+def _dark_blocks(sheet: str) -> list[dict[str, str]]:
+    """Return the settings of the two dark blocks of the Read the Docs stylesheet."""
+    text = re.sub(r"/\*.*?\*/", "", sheet, flags=re.S)
+    blocks = [
+        body
+        for selector, body in re.findall(r"([^{}]+)\{([^{}]*)\}", text)
+        if "--okfreq-p1" in body and "--okfreq-area-apart" in body
+    ]
+    return [dict(re.findall(r"--okfreq-([\w-]+):\s*([^;]+)", body)) for body in blocks]
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S13
+def test_the_read_the_docs_dark_blocks_have_neutral_distinct_readable_greys() -> None:
+    blocks = _dark_blocks((REPO_ROOT / DOCS_SHEET).read_text(encoding="utf-8"))
+    assert len(blocks) == 2
+    assert blocks[0] == blocks[1]
+    for block in blocks:
+        apart, p1 = block["area-apart"].strip(), block["p1"].strip()
+        assert _is_grey(apart) and _is_grey(p1)
+        assert apart != p1 and block["alt"].strip() not in (apart, p1)
+        for surface in ("#131416", "#1a1c1e"):
+            assert _contrast(apart, surface) >= 4.5, (apart, surface)
+            assert _contrast(p1, surface) >= 4.5, (p1, surface)
+        assert _contrast(block["kt"].strip(), apart) >= 4.5
 
 
 # @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S13

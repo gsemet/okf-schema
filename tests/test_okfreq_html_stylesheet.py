@@ -438,3 +438,47 @@ def test_the_skill_guide_stands_alone_and_the_documentation_names_both_forms_of_
     for name, text in _documents().items():
         assert text.count("!important") >= 1, name
         assert "path`, `circle` and `rect`" in text, name
+
+
+GUIDE = Path("docs/source/how-to/okfreq-embed-report.md")
+NEUTRAL_SETTINGS = ("ink", "link", "focus", "p1", "area-apart")
+NAMED_DEFAULT = re.compile(r"`--okfreq-([a-z0-9-]+)`(?:\s*\|)?\s*`(#[0-9a-fA-F]{6})`")
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-019#S5
+def test_the_default_values_the_documents_name_equal_those_of_the_shipped_stylesheet() -> None:
+    root = Path(__file__).resolve().parent.parent
+    block = re.search(r"\{(--okfreq-bg:[^}]*)\}", _asset("viewer.css"))
+    assert block is not None
+    shipped = dict(re.findall(r"--okfreq-([\w-]+):([^;]+)", block.group(1)))
+    documents = {**DOCUMENTS, "the guide": GUIDE}
+    for name, path in documents.items():
+        text = (root / path).read_text(encoding="utf-8")
+        named = NAMED_DEFAULT.findall(text)
+        assert {setting for setting, _ in named} >= set(NEUTRAL_SETTINGS), name
+        for setting, value in named:
+            assert shipped[setting] == value.lower(), (name, setting, value, shipped[setting])
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-019#S5
+def test_the_embedding_guide_is_listed_links_to_the_reference_and_gives_the_format_message() -> (
+    None
+):
+    root = Path(__file__).resolve().parent.parent
+    guide = (root / GUIDE).read_text(encoding="utf-8")
+    index = (root / "docs/source/how-to/index.md").read_text(encoding="utf-8")
+    toctree = index.split("```{toctree}")[1].split("```")[0].split()
+    assert "okfreq-embed-report" in toctree
+    assert (
+        toctree.index("okfreq-embed-report") == toctree.index("okfreq-build-requirement-base") + 1
+    )
+    assert "](../reference/okfreq-report-formats.md)" in guide
+    assert "okfreq report manifest: format 2 is not supported by this site (supported: 1)." in guide
+    for source in (
+        "reference/okfreq-report-formats.md",
+        "reference/requirements-report.md",
+        "reference/okfreq-cli.md",
+        "tutorials/okfreq-traceability.md",
+    ):
+        text = (root / "docs/source" / source).read_text(encoding="utf-8")
+        assert "how-to/okfreq-embed-report.md" in text, source
