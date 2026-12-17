@@ -557,7 +557,8 @@ To put the report inside another site, which keeps its own head, header and foot
 `--html-chunks dist/requirements-chunks`: it writes the body of each page, the stylesheet
 and script, and a `manifest.json` that lists the pages. The site reads the manifest, checks
 its `format_version` and wraps each body in its own page. The names it can restyle and a
-page to copy are in the {ref}`report formats <okfreq-report-formats>` reference.
+page to copy are in the {ref}`report formats <okfreq-report-formats>` reference; the how-to guide
+[Embed the okfreq report in another site](../how-to/okfreq-embed-report.md) walks it through.
 
 Both HTML reports are white, with the same colours everywhere and no dark mode. To see the
 result, and how the report fits in another site, read this project's own

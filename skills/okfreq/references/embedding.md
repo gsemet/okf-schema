@@ -265,11 +265,14 @@ button. `scopes[].colour` of the manifest is the default value, not the host's.
 
 ### Default look and values
 
-With no host rule, the report is white and light only: `--okfreq-bg` `#ffffff` (page and top bar),
-`--okfreq-paper` `#fafafa` (cards, map, search box), `--okfreq-ink` `#2b2a27`, `--okfreq-soft`
+With no host rule, the report is neutral (no warm tint), white and light only: `--okfreq-bg`
+`#ffffff` (page and top bar), `--okfreq-paper` `#fafafa` (cards, map, search box), `--okfreq-ink`
+`#000000`, `--okfreq-soft`
 `#595959` (secondary text, also the counts beside headings), `--okfreq-line` `#d9d9d9`,
 `--okfreq-faint` `#cccccc` (pale lines and separators, never text), `--okfreq-code-bg` `#f2f2f2`,
-`--okfreq-quote-bg` `#f5f5f5`, `--okfreq-alt` `#8c8c8c`, `--okfreq-link` `#a14e32`. The text
+`--okfreq-quote-bg` `#f5f5f5`, `--okfreq-alt` `#8c8c8c`, `--okfreq-link` `#333333`, `--okfreq-focus` `#333333` (it draws the
+focus ring of every control, whatever the scope), `--okfreq-p1` `#555555` (path 1, a dark grey
+distinct from the optional steps) and `--okfreq-area-apart` `#737373`. The text
 colours reach 4.5:1 on the three light surfaces. `--html-site` and `--html-single` use the same
 look and have no dark mode and no option for another. A host that wants another look, a dark
 theme or its own brand sets the settings it needs (see the recipes), and keeps 4.5:1 for text.
@@ -303,15 +306,26 @@ rules, in either load order, with no `!important`.
 
 ### Colours
 
-Set the settings on `.okfreq-report`, never by overriding each rule:
+Set the settings on `.okfreq-report` (and on `#search`, which carries the class), never by
+overriding each rule. Variables alone give a full look, with no class rule. A warm cream look
+sets the eight background and grey settings, plus ink, link and focus, because their defaults
+are neutral (black, `#333333`, `#333333`):
 
 ```css
 .okfreq-report {
-  --okfreq-ink: #1a1a1a;
-  --okfreq-link: #0b5cad;
-  --okfreq-paper: #fff;
+  --okfreq-bg: #f6f1e7;
+  --okfreq-paper: #fbf8f1;
+  --okfreq-soft: #5d574b;
+  --okfreq-line: #ddd5c3;
+  --okfreq-faint: #cfc6b1;
+  --okfreq-code-bg: #eee7d6;
+  --okfreq-quote-bg: #f0e9d8;
+  --okfreq-alt: #8a8272;
+  --okfreq-ink: #2a2620;
+  --okfreq-link: #9a4a2e;
+  --okfreq-focus: #a85a3a;    /* the focus ring */
   --okfreq-area-1: #0b5cad;   /* the colour of the first scope */
-  --okfreq-p1: #c2410c;       /* path 1 of the map */
+  --okfreq-p1: #c2410c;       /* path 1 of the map, if it should be coloured */
 }
 ```
 
@@ -364,19 +378,22 @@ Nothing else is needed for History, Search and Play.
 
 ### Dark mode
 
-Set the settings under the host's dark condition:
+Set the settings under the host's dark condition, in the host's stylesheet **after** the light
+(cream) block: with equal weight, the later rule wins, so the dark condition overrides the light
+settings. Set the same on `#search`, which carries the class `okfreq-report` too.
 
 ```css
 @media (prefers-color-scheme: dark) {
-  .okfreq-report {
+  .okfreq-report, #search.okfreq-report {
     --okfreq-bg: #111; --okfreq-paper: #1b1b1b; --okfreq-ink: #eee;
     --okfreq-soft: #aaa; --okfreq-line: #333; --okfreq-link: #8ab4f8;
-    --okfreq-code-bg: #222; --okfreq-quote-bg: #1f1f1f;
+    --okfreq-focus: #8ab4f8; --okfreq-code-bg: #222; --okfreq-quote-bg: #1f1f1f;
   }
 }
 ```
 
-Set the same on `#search`, which carries the class `okfreq-report` too.
+A theme button sets the same under its own state, such as `[data-theme="dark"]`. Lighten the
+path, apart and scope colours too, so they keep 4.5:1 on the dark surfaces.
 
 ### Diagrams
 
@@ -514,6 +531,7 @@ The body goes in last, so a body's own text is never read as a placeholder.
   type, follow a result, close with Escape. A page without the search elements has no error.
 - Play: press a Play button on a use case map; the dot walks the path.
 - Diagrams: the source reads as text, or the drawing shows.
+- Focus ring: Tab through the report; the ring has the colour of `--okfreq-focus`.
 - Narrow screen: below 760 px the map becomes a list; no horizontal scroll of the page.
 - Dark mode: text and the map stay readable.
 - Console: no error in the browser console on any page.

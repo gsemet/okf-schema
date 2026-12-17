@@ -16,7 +16,8 @@ that you can read it and see how simply it fits in another site.
 Both are built from the same requirements (`requirements/` in the repository) by the same
 command, `okfreq generate-report`. The plain site is `--html-site`, which writes the whole site
 with its own frame. The report in this documentation is `--html-chunks`, which writes only
-the page bodies and a manifest; this documentation supplies the frame.
+the page bodies and a manifest; this documentation supplies the frame. To do the same in your
+own site, follow the guide [Embed the okfreq report in another site](../how-to/okfreq-embed-report.md).
 
 ## How the embedding is done
 

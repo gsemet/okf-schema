@@ -138,7 +138,8 @@ Both reports are white, in a light and in a dark system: a white page, very ligh
 the same text and scope colours, and no dark mode and no option to change it. This
 repository publishes its own report that way at <https://gsemet.github.io/okf-schema/> and,
 in the documentation's theme, as {ref}`its requirements report <okfreq-requirements-report>`.
-`--html-chunks` carries the same default values, which the host's own rules replace.
+`--html-chunks` carries the same default values, which the host's own rules replace. The guide
+[Embed the okfreq report in another site](../how-to/okfreq-embed-report.md) shows how.
 
 The site reads two forms in the text of a StRS, and shows what it finds:
 
