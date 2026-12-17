@@ -38,6 +38,7 @@ JSON report is now format_version 3.
 
 ### Fix
 
+- **docs**: stack the report search dialog above the sidebar
 - **okfreq**: keep the code block and quote look in the embeddable stylesheet
 - **just**: read and write the example report files as UTF-8
 - **okfreq**: sort the implemented-in and tested-by file lists
