@@ -41,6 +41,7 @@ JSON report is now format_version 3.
 
 ### Fix
 
+- **okfreq**: match Studio's cream and leave no named colour in diagrams
 - **docs**: stack the report search dialog above the sidebar
 - **okfreq**: keep the code block and quote look in the embeddable stylesheet
 - **just**: read and write the example report files as UTF-8
