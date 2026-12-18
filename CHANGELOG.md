@@ -26,6 +26,7 @@ JSON report is now format_version 3.
 
 ### Feat
 
+- **okfreq**: draw use case diagrams as SVG with themable colours
 - **okfreq**: more manifest figures, folder links, search texts
 - **okfreq**: neutral default report look, focus ring follows --okfreq-focus
 - **okfreq**: white report theme and our report published twice
