@@ -689,6 +689,12 @@ def graph_command(path: str, as_json: bool) -> None:
     help="Write the page bodies and manifest.json, for another site to embed, to this folder.",
 )
 @click.option(
+    "--require-diagrams",
+    is_flag=True,
+    help="Fail instead of warning when the use case diagrams cannot be drawn "
+    "(okf-schema[diagrams] and Chromium missing).",
+)
+@click.option(
     "--folder-links",
     is_flag=True,
     help="With --html-chunks: leave index.html out of the links of the bodies and of "
@@ -702,6 +708,7 @@ def generate_report(
     html_site: str | None,
     html_chunks: str | None,
     folder_links: bool,
+    require_diagrams: bool,
 ) -> None:
     """Generate JSON and Markdown traceability reports, and optional HTML reports.
 
@@ -730,6 +737,13 @@ def generate_report(
         ``links``. Given alone it is refused, and nothing is written. ``--html-site`` and
         ``--html-single`` keep their links.
 
+    .. versionchanged:: 0.20.0
+        The HTML reports draw each use case diagram as inline SVG, once, with colours that are CSS
+        variables, when ``okf-schema[diagrams]`` and Chromium are installed. Without them the
+        diagram keeps its Mermaid source and one warning goes to standard error.
+        ``--require-diagrams`` turns that warning into an error and writes nothing. Mermaid
+        refusing a diagram stops the run. A bundle without a diagram needs neither.
+
     Args:
         path:
             Project or requirements-bundle path.
@@ -748,6 +762,9 @@ def generate_report(
         folder_links:
             Write the links of the bodies and of their ``search-index.js`` as folders, without
             ``index.html``; needs ``html_chunks``.
+        require_diagrams:
+            Fail with exit code 1, and write nothing, when the use case diagrams cannot be drawn.
+            Without effect on the Markdown and JSON reports.
 
     Examples:
         Write both report formats to explicit destinations::
@@ -776,6 +793,7 @@ def generate_report(
         site=site_folder is not None,
         chunks=chunks_folder is not None,
         folder_links=folder_links,
+        require_diagrams=require_diagrams,
     )
     check_targets(single_file, site_folder, reports, chunks_folder)
     destinations = []

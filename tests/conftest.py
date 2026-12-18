@@ -11,6 +11,27 @@ from tests.acceptance_support import InstalledProduct, install_product
 from tests.symlink_support import symlink_refusal
 
 
+def pytest_configure(config: pytest.Config) -> None:
+    """Register the marker of the tests that draw diagrams in a real Chromium."""
+    config.addinivalue_line(
+        "markers", "chromium: draws diagrams in a real headless Chromium (just dev installs it)"
+    )
+
+
+@pytest.fixture(autouse=True)
+def no_diagram_browser(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Leave the use case diagrams undrawn, unless the test is marked ``chromium``.
+
+    Drawing starts a browser; most tests check pages, not drawings. They see the report as it is
+    without ``okf-schema[diagrams]``, minus the warning.
+    """
+    if request.node.get_closest_marker("chromium"):
+        return
+    from okf_schema.okfreq import html_report
+
+    monkeypatch.setattr(html_report, "draw_diagrams", lambda model, *, require=False: {})
+
+
 def pytest_sessionstart(session: pytest.Session) -> None:
     """Probe symbolic links once, so a refusing host is known before the first test."""
     symlink_refusal()

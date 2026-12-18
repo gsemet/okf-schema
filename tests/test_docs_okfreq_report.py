@@ -118,15 +118,20 @@ def test_an_ordinary_page_carries_nothing_of_the_report(built: Path) -> None:
     assert 'id="okfreq-frame"' not in text
 
 
-def test_the_diagram_page_has_its_script_and_blocks(built: Path) -> None:
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-020#S1
+def test_the_diagram_page_holds_the_drawing_and_loads_no_mermaid_script(built: Path) -> None:
     pages = [
         page
         for page in (built / "requirements-report").rglob("index.html")
-        if '<pre class="mermaid">' in page.read_text(encoding="utf-8")
+        if '<figure class="ucd">' in page.read_text(encoding="utf-8")
     ]
     assert pages
     for page in pages:
-        assert "mermaid" in page.read_text(encoding="utf-8").split("</pre>")[-1]
+        text = page.read_text(encoding="utf-8")
+        assert re.search(r'<figure class="ucd"><svg[^>]* role="img"', text), page
+        assert '<pre class="mermaid">' not in text, page
+        assert "mermaid.min.js" not in text, page
+    assert not (built / "requirements-report/mermaid.min.js").exists()
 
 
 def test_a_title_with_markup_is_shown_as_text(
@@ -249,3 +254,23 @@ def test_the_search_dialog_stacks_above_furos_sidebar() -> None:
     level = re.search(r"z-index:\s*(\d+)", rule[1])
     assert level
     assert int(level[1]) > 50  # Furo: sidebar 30, overlay 20, header 10, right drawer 50
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-020#S5
+def test_the_extension_always_asks_okfreq_for_drawn_diagrams(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[list[str]] = []
+
+    def fake_run(command: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
+        seen.append(command)
+        return subprocess.CompletedProcess(command, 1, "", "okfreq: --require-diagrams: no browser")
+
+    monkeypatch.setattr(okfreq_report.subprocess, "run", fake_run)
+    monkeypatch.setattr(okfreq_report.shutil, "which", lambda _, path=None: "okfreq")
+    from sphinx.errors import ExtensionError
+
+    with pytest.raises(ExtensionError) as error:
+        okfreq_report.run_okfreq(EXAMPLE, tmp_path / "chunks")
+    assert "--require-diagrams" in seen[0]
+    assert "okfreq: --require-diagrams: no browser" in str(error.value)

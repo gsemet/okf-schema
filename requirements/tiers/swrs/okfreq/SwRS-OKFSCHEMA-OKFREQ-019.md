@@ -56,7 +56,9 @@ When a host site embeds the bodies written by okfreq generate-report --html-chun
 
 - GIVEN a host that sets `--okfreq-ink` and `--okfreq-area-1` on `.okfreq-report`
 - WHEN a body is shown with `viewer.css`, in either load order
-- THEN the text and the first scope take the host's values, no colour or font is written
+- THEN the text and the first scope take the host's values, the six `--okfreq-diagram-*`
+  settings (fill, text, border, line, alt, note) recolour the drawn use case diagrams and each
+  follows a report colour until set, no colour or font is written
   outside the settings, variables alone are enough for a full look with no class rule,
   `--okfreq-focus` sets the focus ring of every control, the search field included, and
   `--okfreq-count` sets the colour of the counts beside the headings
@@ -89,7 +91,8 @@ When a host site embeds the bodies written by okfreq generate-report --html-chun
 
 - GIVEN the classes, settings, hooks and attributes of format 1
 - WHEN the reference page and the skill guide are read
-- THEN each lists exactly them, the known limit with its correction, and the format-number
+- THEN each lists exactly them (the `--okfreq-diagram-*` settings and the classes `ucd`,
+  `mermaid` and `ucd-fail` included), the known limit with its correction, and the format-number
   check, and the guide links nowhere
 
 ### Verification notes

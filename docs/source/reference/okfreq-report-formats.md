@@ -63,7 +63,7 @@ okfreq generate-report requirements --html-chunks chunks
 | `viewer.js`, `search-index.js` | the script (History, search, Play) and the search data |
 
 The set of pages is exactly that of `--html-site` for the same bundle. `mermaid.min.js` (5.8 MB)
-and the manifest's JSON Schema are not written. The writer overwrites its own files and never
+and the manifest's JSON Schema are not written; the diagrams are already drawn in the bodies. The writer overwrites its own files and never
 deletes one; a body left by an earlier run is not in the manifest, so a host that reads the
 manifest never shows it.
 
@@ -90,8 +90,9 @@ Each body is one HTML fragment, UTF-8: what `<main>` holds in the site, in one w
 - The numbers of the map (coordinates, sizes, the width the map asks for) are rounded half up:
   a value of 200.5 is written 201, and a whole value is written without a decimal point (91,
   never 91.0). A host that draws the same map from the same figures gets the same numbers.
-- A use case with a diagram has exactly one `<pre class="mermaid">` in its body. Its text is the
-  Mermaid source, also given as `diagram` in the manifest. Left alone, it reads as text. See
+- A use case with a diagram has one `<figure class="ucd">` in its body. It holds the drawing as an
+  `<svg role="img">`, or, when no browser was available, one `<pre class="mermaid">` with the Mermaid
+  source. The source is also given as `diagram` in the manifest. See
   [diagrams](#okfreq-formats-diagrams).
 - Links between pages are relative and end in `index.html`. They hold when the host keeps the
   tree at any address. No link depends on the report being at the root of the host. With
@@ -345,7 +346,7 @@ not in the bodies and not in the contract. Select by class, and nest your select
 | `pnum` | the number of the path that starts at a shared step |
 | `dots`, `nom`, `bnd`, `ref` | the scenario dots and the kinds they show: nominal, boundary, refusal (also the colour of the scenario kind) |
 | `ucd` | the figure of a use case diagram |
-| `mermaid` | the `<pre>` that holds the diagram's source |
+| `mermaid` | the `<pre>` that holds the diagram's source, only when the diagram was not drawn |
 | `ucd-fail` | the message shown when the diagram could not be drawn; `hidden` until then |
 | `path-row`, `path-name`, `sid`, `cols` | a declared path with its tests, its name, its path or scenario identifier, and the two columns Tested by and Accepted by |
 | `files`, `dir` | a list of source or test files, and the folder part of a file name |
@@ -453,6 +454,12 @@ button. `scopes[].colour` of the manifest is the default value, not the host's.
 | `--okfreq-map-width` | the minimum width of one map, set inline on the map by the report; used by `viewer.css` |
 | `--okfreq-area-1`, `--okfreq-area-2`, `--okfreq-area-3`, `--okfreq-area-4`, `--okfreq-area-5`, `--okfreq-area-6`, `--okfreq-area-7`, `--okfreq-area-8`, `--okfreq-area-9`, `--okfreq-area-10`, `--okfreq-area-11`, `--okfreq-area-12`, `--okfreq-area-13`, `--okfreq-area-14`, `--okfreq-area-15`, `--okfreq-area-16` | the scope colours, by position in the palette |
 | `--okfreq-area-apart` | the colour of the scopes set apart |
+| `--okfreq-diagram-fill` | the fill of a diagram's boxes, actors and use cases; default `var(--okfreq-bg)` |
+| `--okfreq-diagram-text` | the text of a diagram; default `var(--okfreq-ink)` |
+| `--okfreq-diagram-border` | the outline of a diagram's boxes; default `var(--okfreq-line)` |
+| `--okfreq-diagram-line` | the lines, arrows and arrowheads of a diagram; default `var(--okfreq-soft)` |
+| `--okfreq-diagram-alt` | the background of an alternative block and of a label; default `var(--okfreq-quote-bg)` |
+| `--okfreq-diagram-note` | the background of a note in a diagram; default `var(--okfreq-paper)` |
 
 ### Default values
 
@@ -555,11 +562,21 @@ classes, replace the diagram. For the script to work, these stay:
 (okfreq-formats-diagrams)=
 ## Diagrams
 
-The host draws a use case diagram from its source. `mermaid.min.js` is not delivered with the
-bodies. A host that draws nothing shows the text. To draw at build time, take `diagram` from the
-manifest (or the text of the body's `<pre class="mermaid">`) and replace that element with the
-SVG. To draw in the browser, load a Mermaid script of the host's own: it finds the `mermaid`
-element, as in the site.
+A use case diagram is drawn when the report is generated. The body holds the drawing as an
+`<svg role="img">` inside `<figure class="ucd">`, with the colours written as
+`var(--okfreq-diagram-<name>, var(--okfreq-<fallback>, <default>))`, so a host recolours it with
+CSS alone and no script runs in the browser. The six `--okfreq-diagram-*` settings are in the
+colour settings table; by default each follows a report colour, so a theme that sets the report
+colours sets the diagrams too. The ids inside a drawing start with `ucd-<ID>-`, so two diagrams
+on one page share no id. The manifest's `diagram` is still the Mermaid source.
+
+Drawing needs Chromium: `okf-schema[diagrams]` and `playwright install chromium`. Without a
+browser the report is written with the source as text (`<pre class="mermaid">`) and one warning
+on standard error; `--require-diagrams` turns that into an error and writes nothing. The site
+writes `mermaid.min.js` only for a diagram it could not draw; chunks never do.
+
+The single page (`--html-single`) has a section *Use case diagrams* with every drawing, in the order
+of the tables.
 
 ## The JSON report
 

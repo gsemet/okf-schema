@@ -602,6 +602,7 @@ class Model:
     example: Req | None = None
     version: str = "unknown"
     folder_links: bool = False
+    drawn: dict[str, str] = field(default_factory=dict)
 
     def area(self, scope: str) -> Area:
         """Return the area of a scope."""

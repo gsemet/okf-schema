@@ -30,7 +30,10 @@ jobs:
         uses: extractions/setup-just@v2
 
       - name: Sync dependencies
-        run: uv sync --all-groups
+        run: uv sync --all-groups --all-extras
+
+      - name: Install Chromium
+        run: uv run --no-sync -- playwright install --with-deps chromium
 
       - name: Run preflight
         run: uv run --no-sync -- just preflight
@@ -75,7 +78,10 @@ jobs:
         uses: extractions/setup-just@v2
 
       - name: Sync dependencies
-        run: uv sync --all-groups
+        run: uv sync --all-groups --all-extras
+
+      - name: Install Chromium
+        run: uv run --no-sync -- playwright install chromium
 
       - name: Run preflight
         run: uv run --no-sync -- just preflight
@@ -143,10 +149,13 @@ jobs:
           version: "latest"
 
       - name: Sync dependencies
-        run: uv sync --all-groups
+        run: uv sync --all-groups --all-extras
+
+      - name: Install Chromium
+        run: uv run --no-sync -- playwright install --with-deps chromium
 
       - name: Write the requirements site
-        run: uv run --no-sync -- okfreq generate-report requirements --html-site dist/requirements-site
+        run: uv run --no-sync -- okfreq generate-report requirements --html-site dist/requirements-site --require-diagrams
 
       - name: Upload the site
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0

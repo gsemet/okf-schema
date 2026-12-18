@@ -18,6 +18,19 @@ uv tool install okf-schema
 pip install okf-schema
 ```
 
+## Draw the use case diagrams of `okfreq` reports
+
+`okfreq generate-report` draws the Mermaid diagrams of use cases as SVG at generation, in headless
+Chromium. This is optional: install the extra and the browser once.
+
+```bash
+uv tool install "okf-schema[diagrams]"
+uv tool run --from "okf-schema[diagrams]" playwright install chromium
+```
+
+Without them the report is still written, with the diagram as Mermaid source and one warning.
+`--require-diagrams` makes that an error, for a build that must publish drawings.
+
 ## Verify the installation
 
 ```bash

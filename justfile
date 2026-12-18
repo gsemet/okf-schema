@@ -6,9 +6,10 @@ PACKAGE_NAME := "okf_schema"
 help:
     @just --list
 
-# Install all dependencies (including dev)
+# Install all dependencies (including dev and the diagrams extra) and Chromium, which draws the use case diagrams
 dev:
-    {{ uv }} sync --all-groups
+    {{ uv }} sync --all-groups --all-extras
+    {{ uv }} run --no-sync -- playwright install chromium
 
 update:
     rm -rf uv.lock
@@ -206,7 +207,7 @@ refresh-okfreq-examples:
         --output-summary-md examples/okfreq-examples/dist/requirements-report.md
     {{ uv_run }} python -c 'import json; import re; from pathlib import Path; fixed_date="2026-09-01T00:00:00+00:00"; report_path=Path("examples/okfreq-examples/dist/requirements-report.json"); report=json.loads(report_path.read_text(encoding="utf-8")); report.pop("bundle_path", None); scan=report.get("scan", {}); scan.pop("project_root", None); report["generated_at"]=fixed_date; report["generated_by"]["version"]="0.0.0-example"; report_path.write_text(json.dumps(report, indent=2) + chr(10), encoding="utf-8"); markdown_path=Path("examples/okfreq-examples/dist/requirements-report.md"); markdown=markdown_path.read_text(encoding="utf-8"); markdown, count=re.subn(r"(?m)^Generated: .*$", "Generated: " + fixed_date, markdown, count=1); assert count == 1; markdown_path.write_text(markdown, encoding="utf-8")'
     # The embeddable report: write the chunks to a temporary folder and keep only the manifest and its schema.
-    {{ uv_run }} python -c 'import json, tempfile; from pathlib import Path; from click.testing import CliRunner; from okf_schema.okfreq.cli import okfreq; from okf_schema.okfreq.html_manifest import manifest_schema; fixed_date="2026-09-01T00:00:00+00:00"; dist=Path("examples/okfreq-examples/dist"); tmp=tempfile.TemporaryDirectory(); chunks=Path(tmp.name)/"chunks"; result=CliRunner().invoke(okfreq, ["generate-report", "examples/okfreq-examples/", "--html-chunks", str(chunks)]); assert result.exit_code == 0, result.output; manifest=json.loads((chunks/"manifest.json").read_text(encoding="utf-8")); manifest["generated_at"]=fixed_date; manifest["generated_by"]["version"]="0.0.0-example"; (dist/"requirements-manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + chr(10), encoding="utf-8"); (dist/"requirements-manifest.schema.json").write_text(json.dumps(manifest_schema(), indent=2) + chr(10), encoding="utf-8"); tmp.cleanup()'
+    {{ uv_run }} python -c 'import json, tempfile; from pathlib import Path; from click.testing import CliRunner; from okf_schema.okfreq.cli import okfreq; from okf_schema.okfreq.html_manifest import manifest_schema; fixed_date="2026-09-01T00:00:00+00:00"; dist=Path("examples/okfreq-examples/dist"); tmp=tempfile.TemporaryDirectory(); chunks=Path(tmp.name)/"chunks"; result=CliRunner().invoke(okfreq, ["generate-report", "examples/okfreq-examples/", "--html-chunks", str(chunks)]); assert result.exit_code == 0, result.output; manifest=json.loads((chunks/"manifest.json").read_text(encoding="utf-8")); manifest["generated_at"]=fixed_date; manifest["generated_by"]["version"]="0.0.0-example"; import re, sys; page=next(chunks.rglob("StRS-CORE-001/index.html")).read_text(encoding="utf-8"); svg=re.search(r"<figure class=\"ucd\">(<svg.*?</svg>)</figure>", page, re.S); assert svg, "no drawn use case diagram: install okf-schema[diagrams] and playwright install chromium"; (dist/"requirements-use-case-diagram.svg").write_text(svg.group(1) + chr(10), encoding="utf-8"); sys.stderr.write("" if sys.platform.startswith("linux") else "requirements-use-case-diagram.svg is byte-exact on Linux only: do not commit the one written on this system.\n"); (dist/"requirements-manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + chr(10), encoding="utf-8"); (dist/"requirements-manifest.schema.json").write_text(json.dumps(manifest_schema(), indent=2) + chr(10), encoding="utf-8"); tmp.cleanup()'
 
 # ── Skill Evals ──────────────────────────────────────────────────────────────
 

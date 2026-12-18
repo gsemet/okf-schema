@@ -100,8 +100,8 @@ When okfreq generate-report receives --html-single or --html-site, okfreq SHALL 
   not, and one use case with a `### Use case diagram` fence
 - WHEN `okfreq generate-report --html-site DIR` runs
 - THEN DIR holds `index.html`, one page per area, use case and behaviour, the
-  stylesheet, the script, the search data and, only because a diagram exists,
-  `mermaid.min.js`; every link is relative, ends in `index.html` and reaches a file
+  stylesheet, the script, the search data and, only for a diagram that okfreq could not draw (no browser: see
+  SwRS-OKFSCHEMA-OKFREQ-020), `mermaid.min.js`; every link is relative, ends in `index.html` and reaches a file
   the run wrote
 
 ### Scenario S3: Update an existing site folder
@@ -189,8 +189,8 @@ When okfreq generate-report receives --html-single or --html-site, okfreq SHALL 
 - WHEN `okfreq generate-report --html-single` or `--html-site` runs
 - THEN the page and its top bar are white (`#ffffff`) and the cards very light grey, the
   site declares `color-scheme: light` so it stays white in a dark system, no colour of the
-  earlier cream palette is left in the stylesheet, the frame, the diagram theme or the
-  one-page report, every colour used for text reaches 4.5:1 on the page, the cards and
+  earlier cream palette is left in the stylesheet, the frame, the diagram theme (the defaults of
+  the six `--okfreq-diagram-*` settings are these neutral values) or the one-page report, every colour used for text reaches 4.5:1 on the page, the cards and
   the code background, the counts beside headings use the secondary text colour and the pale
   grey colours only lines and separators; the default look is neutral, with no warm tint:
   the text is black (`#000000`), links and the focus setting are `#333333`, path 1 of the map is

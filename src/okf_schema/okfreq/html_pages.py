@@ -891,7 +891,10 @@ def use_case_page(model: Model, uc: Req) -> Page:
             "its behaviours are listed below.</p>"
         )
     diagram = ""
-    if uc.diagram is not None:
+    drawn = model.drawn.get(uc.id)
+    if drawn is not None:
+        diagram = f'<h2>Use case diagram</h2>\n<figure class="ucd">{drawn}</figure>\n'
+    elif uc.diagram is not None:
         diagram = (
             "<h2>Use case diagram</h2>\n"
             f'<figure class="ucd"><pre class="mermaid">{esc(uc.diagram)}</pre>'
@@ -913,7 +916,7 @@ def use_case_page(model: Model, uc: Req) -> Page:
         body,
         [("Areas", ""), (area.title, area_dir(uc.scope)), (uc.id, None)],
         area.colour,
-        mermaid=uc.diagram is not None,
+        mermaid=uc.diagram is not None and drawn is None,
         description=uc.user_need or uc.description,
         level="use-case",
         identifier=uc.id,

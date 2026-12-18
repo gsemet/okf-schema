@@ -263,7 +263,13 @@
       "--okfreq-area-apart",
       "--okfreq-missing",
       "--okfreq-shadow",
-      "--okfreq-shade"
+      "--okfreq-shade",
+      "--okfreq-diagram-fill",
+      "--okfreq-diagram-text",
+      "--okfreq-diagram-border",
+      "--okfreq-diagram-line",
+      "--okfreq-diagram-alt",
+      "--okfreq-diagram-note"
     ],
     "ids": [
       "history",

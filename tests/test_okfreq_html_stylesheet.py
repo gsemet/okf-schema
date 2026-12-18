@@ -131,11 +131,20 @@ def test_the_settings_exist_and_carry_every_colour_and_font() -> None:
         assert colour in settings
     for _, body in SELECTED:
         for name in re.findall(r"var\((--okfreq-[a-z0-9-]+)", body):
-            assert name in declared or name in {
-                "--okfreq-c",
-                "--okfreq-pc",
-                "--okfreq-map-width",
-            }, name
+            assert (
+                name in declared
+                or name.startswith("--okfreq-diagram-")
+                or name in {"--okfreq-c", "--okfreq-pc", "--okfreq-map-width"}
+            ), name
+
+
+def _without_variables(body: str) -> str:
+    """Remove every ``var(...)``, nested ones too: the neutral default of a drawing sits in one."""
+    previous = None
+    while previous != body:
+        previous = body
+        body = re.sub(r"var\([^()]*\)", "", body)
+    return body
 
 
 # @tests_req SwRS-OKFSCHEMA-OKFREQ-019#S1
@@ -143,8 +152,9 @@ def test_no_colour_is_written_outside_the_settings() -> None:
     for selector, body in SELECTED:
         if selector == f":where({WRAPPER}){WEIGHT}":
             continue
-        assert not re.search(r"#[0-9a-fA-F]{3,8}\b|\b(?:rgb|rgba|hsl|hsla)\(", body), selector
-        values = " ".join(re.findall(r":([^;]*)", body))
+        bare = _without_variables(body)
+        assert not re.search(r"#[0-9a-fA-F]{3,8}\b|\b(?:rgb|rgba|hsl|hsla)\(", bare), selector
+        values = " ".join(re.findall(r":([^;]*)", bare))
         values = re.sub(r"var\([^)]*\)|url\([^)]*\)|\"[^\"]*\"", "", values)
         assert not re.search(rf"\b(?:{NAMED_COLOURS})\b", values), selector
 

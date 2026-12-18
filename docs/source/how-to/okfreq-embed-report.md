@@ -187,15 +187,48 @@ colours in its two dark blocks. Read it as a worked example.
 
 ## 9. Diagrams
 
-`mermaid.min.js` is not delivered, and a use case's diagram is a `<pre class="mermaid">` holding
-the Mermaid source. Either draw it at build time from `diagram` in the manifest and replace that
-element with the SVG, or load a Mermaid script of your own in the page: it finds the `mermaid`
-element. A host that draws nothing shows the source as text.
+The diagrams are drawn when the report is generated, so a body holds `<figure class="ucd">` with
+an `<svg role="img">` and no script runs in the browser. Drawing needs Chromium at generation
+time: install `okf-schema[diagrams]`, run `playwright install chromium`, and add
+`--require-diagrams` in a build that must fail rather than ship the Mermaid source. The colours of
+a drawing are CSS variables, so the host recolours it with the same rule as the rest of the
+report. Six settings, each following a report colour until set:
+
+| Setting | Follows | Colours |
+|---|---|---|
+| `--okfreq-diagram-fill` | `--okfreq-bg` | boxes, actors, use cases |
+| `--okfreq-diagram-text` | `--okfreq-ink` | text |
+| `--okfreq-diagram-border` | `--okfreq-line` | outlines of boxes |
+| `--okfreq-diagram-line` | `--okfreq-soft` | lines, arrows, arrowheads |
+| `--okfreq-diagram-alt` | `--okfreq-quote-bg` | alternative blocks and labels |
+| `--okfreq-diagram-note` | `--okfreq-paper` | notes |
+
+A theme that sets the report colours of step 6 already recolours the diagrams. To tune them,
+for instance on the cream palette of Studio:
+
+```css
+.okfreq-report {
+  --okfreq-diagram-fill: #fbf8f1;
+  --okfreq-diagram-text: #2a2620;
+  --okfreq-diagram-border: #ddd5c3;
+  --okfreq-diagram-line: #5d574b;
+  --okfreq-diagram-alt: #f0e9d8;
+  --okfreq-diagram-note: #f6f1e7;
+}
+```
+
+and in the dark block of step 8, the same six names with dark values, for example
+`--okfreq-diagram-fill: #1b1b1b; --okfreq-diagram-text: #eee; --okfreq-diagram-border: #333;
+--okfreq-diagram-line: #aaa; --okfreq-diagram-alt: #1f1f1f; --okfreq-diagram-note: #222;`.
+Check that text, boxes, lines and notes keep 4.5:1 on both themes. Without a browser at
+generation the body holds the source in `<pre class="mermaid">`, which a host may draw with a
+Mermaid script of its own.
 
 ## 10. What to verify
 
 - Pages against the manifest: every `body` exists, every page is written, no page is written that
   the manifest does not list.
+- Diagrams: a drawing shows in the host's colours on the light and the dark theme.
 - Links between pages, and to the home page.
 - History: turn it on, see the retired entries, reload and see it kept; turn it off.
 - Search: open it with its button and with `/` (or check `/` is left alone when turned off), type,
