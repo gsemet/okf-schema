@@ -45,6 +45,15 @@ it in your page's main area. Take your page's title from `title`, its descriptio
 `description` and its breadcrumb from `breadcrumb` (`target` is the `path` of another page, `null`
 for the current one). Escape every value, except `scopes[].description_html`, which is safe HTML.
 
+The manifest also holds what your own home page needs, so you do not read the bodies for it:
+`figures` (the overall counts and percentages, such as `fully_traceable_percent`, `paths`,
+`scenarios`, `exemptions`, `retired` and `known_issues`), the same `figures` for each entry of
+`scopes[]`, and for each entry of `requirements[]` its `file` (the requirement file, as a path
+relative to the project root, such as `requirements/tiers/swrs/SwRS-CORE-003.md`),
+`implemented_in_files`, `tested_in_files` and `known_issues` (the known limits, as text). Percentages carry two decimals (`33.33`) and are `null` when there is nothing to
+count; round them for display as your site wants. All keys are in the
+[manifest reference](../reference/okfreq-report-formats.md).
+
 A body is one fragment inside one `<div class="okfreq-report">` wrapper: no doctype, `head`,
 `body`, `main`, `script`, `style` or `link`. Keep that wrapper once per page. The reference lists
 [the manifest](../reference/okfreq-report-formats.md) key by key.
@@ -54,6 +63,18 @@ A body is one fragment inside one `<div class="okfreq-report">` wrapper: no doct
 Copy `viewer.css`, `search-index.js` and `viewer.js` to your site. Link `viewer.css` (before or
 after your own stylesheet: any order works), then load `search-index.js` and `viewer.js`, in that
 order, as classic scripts (not modules) at the end of the page.
+
+If your host serves a folder as its index (`/core/` rather than `/core/index.html`), generate
+the chunks with `--folder-links`:
+
+```console
+okfreq generate-report requirements --html-chunks chunks --folder-links
+```
+
+The links in the bodies and in `search-index.js` then end with a folder (`core/`, `../`) and the
+manifest says `"links": "folder"`. Without the flag they end with `index.html` and the manifest
+says `"links": "index"`. The flag is valid only with `--html-chunks`; the site and the single page
+keep their links.
 
 ## 5. Place the History and Search controls
 
@@ -66,6 +87,26 @@ state of History in the `localStorage` key `okfreq-history`.
 add `data-okfreq-slash="off"` to `#search`: the button and Escape keep working. Without the
 elements there is no search and no script error. See
 [the hooks](../reference/okfreq-report-formats.md) for the full table.
+
+The two texts the search shows are English by default. To show your language, set
+`data-okfreq-hint` (the text before the reader types) and `data-okfreq-nothing` (the text when
+nothing matches, where `{q}` stands for the query) on `#search`:
+
+```html
+<div id="search" class="okfreq-report" hidden
+     data-okfreq-hint="Type to search"
+     data-okfreq-nothing="No result for {q}">
+```
+
+The search field shows the focus ring of `--okfreq-focus` like every control. To hide the clear
+button that some browsers draw in a search field, add to your stylesheet:
+
+```css
+.okfreq-report.search input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+```
 
 ## 6. Restyle with variables
 
@@ -82,7 +123,8 @@ By default the report is neutral, with no warm tint, white and light only:
 The other settings (backgrounds, greys, fonts, path 2 and 3, scenario kinds, scope colours) are
 in [the colour settings](../reference/okfreq-report-formats.md). A brand usually sets
 `--okfreq-ink`, `--okfreq-link`, `--okfreq-focus` and the backgrounds. `--okfreq-focus` sets the
-focus ring of every control of the report, whatever the scope.
+focus ring of every control of the report, whatever the scope. `--okfreq-count` (default: the
+value of `--okfreq-soft`) sets the colour of the counts beside the headings.
 
 A full look needs variables only, set on `.okfreq-report` (and on `#search`, which carries that
 class). For example, a warm cream palette:
@@ -160,6 +202,7 @@ element. A host that draws nothing shows the source as text.
   follow a result, close with Escape.
 - Play: press a Play button on a use case map; the dot walks the path.
 - Diagrams: the source reads as text, or the drawing shows.
+- Links: no link in a body ends with `index.html` when you generated with `--folder-links`.
 - Focus ring: Tab through the report and see your `--okfreq-focus` colour.
 - Narrow screen: below 760 px the map becomes a list, with no horizontal scroll.
 - Dark mode: text and the map stay readable.

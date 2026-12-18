@@ -1,5 +1,24 @@
 # Update Log
 
+## 2026-12-18
+
+### Close the gaps found in a trial of the embeddable chunks
+
+- Why: a host (Markdown OKF Studio) that embedded the chunks needed more from the manifest and
+  fewer overrides (CR-120). The manifest gains the home figures, the figures of each scope, the
+  file, the source and test files and the known limits of each requirement, and a `links` key;
+  `--html-chunks` gains `--folder-links`; a retired requirement shows its file; the map rounds
+  half up, dashes an option pill by a rule and no longer underlines; the counts have
+  `--okfreq-count`; the search texts come from two attributes; the search field keeps the focus
+  ring. The manifest stays at format 1: every change is an addition.
+- [SwRS-OKFSCHEMA-OKFREQ-018](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-018.md) S2 names the new
+  figures and requirement keys and gains S6 (`--folder-links`),
+  [SwRS-OKFSCHEMA-OKFREQ-019](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-019.md) S1, S2 and S4 name the
+  count setting, the search focus ring, the pill dash and the search attributes, and
+  [SwRS-OKFSCHEMA-OKFREQ-016](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-016.md) S4 names the file of a
+  retired requirement and S14 the numbers and the underline of the map. Their IDs, UUIDs and
+  lifecycles are unchanged, and this entry approves nothing.
+
 ## 2026-12-17
 
 ### Make the report's default look neutral and teach how to embed it

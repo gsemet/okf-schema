@@ -11,6 +11,7 @@ Key APIs: :func:`build_metro_map`, :func:`metro_svg`, :func:`metro_list`, :func:
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 from .html_common import (
@@ -29,6 +30,62 @@ PILL_CHAR, PILL_PAD, PILL_HEIGHT = 6.8, 20, 36
 WIDTH_MARGIN, PILL_GAP = 1.1, 24
 GROW = (PILL_HEIGHT - 22) / 2
 MAX_PATH_COLOURS = 3
+
+
+# @implements_req SwRS-OKFSCHEMA-OKFREQ-016
+def half_up(value: float) -> int:
+    """Return ``value`` rounded to the nearest integer, a tie going to the larger one.
+
+    .. versionadded:: 0.20.0
+
+    The Studio writes its map with ``Math.round`` and ``toFixed(0)``, which round half up; Python's
+    ``round`` and ``:.0f`` round half to even, so ``200.5`` gave ``200`` where the Studio writes
+    ``201``. Every number the map rounds goes through this function, so the rule is in one place.
+
+    Args:
+        value:
+            Any number.
+
+    Returns:
+        ``floor(value + 0.5)``.
+
+    Examples:
+        >>> half_up(200.5)
+        201
+        >>> half_up(91.0)
+        91
+        >>> half_up(0.5)
+        1
+        >>> half_up(12.4)
+        12
+    """
+    return math.floor(value + 0.5)
+
+
+def _num(value: float) -> str:
+    """Write a number of the map as the Studio's script does: no decimal point when whole.
+
+    Examples:
+        >>> _num(91.0)
+        '91'
+        >>> _num(253.5)
+        '253.5'
+        >>> _num(-4)
+        '-4'
+    """
+    return str(int(value)) if value == int(value) else repr(float(value))
+
+
+def _tenth(value: float) -> str:
+    """Write ``value`` with one decimal, a tie going to the larger one (a whole one has none).
+
+    Examples:
+        >>> _tenth(20.42)
+        '20.4'
+        >>> _tenth(0.25)
+        '0.3'
+    """
+    return _num(math.floor(value * 10 + 0.5) / 10)
 
 
 @dataclass
@@ -267,7 +324,7 @@ def _lines(x: float, y: float, value: str, width: int, up: bool = False) -> str:
     wrapped = _wrap(value, width)
     first = y - (len(wrapped) - 1) * LINE if up else y
     return "".join(
-        f'<tspan x="{x:.0f}" y="{first + i * LINE:.0f}">{_rich(line)}</tspan>'
+        f'<tspan x="{half_up(x)}" y="{half_up(first + i * LINE)}">{_rich(line)}</tspan>'
         for i, line in enumerate(wrapped)
     )
 
@@ -276,19 +333,17 @@ def _pill_width(identifier: str, count: str) -> float:
     return max(len(identifier), len(count)) * PILL_CHAR + PILL_PAD
 
 
-def _pill(
-    left: float, cy: float, identifier: str, count: str, colour: str, dashed: bool = False
-) -> str:
+def _pill(left: float, cy: float, identifier: str, count: str, colour: str) -> str:
     width = _pill_width(identifier, count)
-    x = f"{left + width / 2:.0f}"
-    dash = ' stroke-dasharray="4 3"' if dashed else ""
+    x = half_up(left + width / 2)
     return (
-        f'<rect class="pill {colour}" x="{left:.0f}" y="{cy - PILL_HEIGHT / 2:.0f}" '
-        f'width="{width:.0f}" '
+        f'<rect class="pill {colour}" x="{half_up(left)}" y="{half_up(cy - PILL_HEIGHT / 2)}" '
+        f'width="{half_up(width)}" '
         f'height="{PILL_HEIGHT}"'
-        f' rx="12"{dash}/><text class="pt" text-anchor="middle"><tspan x="{x}" '
-        f'y="{cy - 3:.0f}">'
-        f'{esc(identifier)}</tspan><tspan x="{x}" y="{cy + 11:.0f}">{esc(count)}</tspan></text>'
+        f' rx="12"/><text class="pt" text-anchor="middle"><tspan x="{x}" '
+        f'y="{half_up(cy - 3)}">'
+        f'{esc(identifier)}</tspan><tspan x="{x}" y="{half_up(cy + 11)}">'
+        f"{esc(count)}</tspan></text>"
     )
 
 
@@ -297,7 +352,8 @@ def _dots(scenarios: list, x: float, cy: float, centred: bool) -> str:
     for index, scenario in enumerate(scenarios):
         cx = x + (index - (len(scenarios) - 1) / 2) * 11 if centred else x + index * 11
         out.append(
-            f'<circle cx="{cx:.0f}" cy="{cy:.0f}" r="4.2" class="{kind_class(scenario.kind)}"/>'
+            f'<circle cx="{half_up(cx)}" cy="{half_up(cy)}" r="4.2" '
+            f'class="{kind_class(scenario.kind)}"/>'
         )
     return "".join(out)
 
@@ -305,43 +361,44 @@ def _dots(scenarios: list, x: float, cy: float, centred: bool) -> str:
 def _route(x1: float, y1: float, x2: float, y2: float, depth: float) -> tuple[str, float, float]:
     """Return the path data of an edge and the middle where its pill sits.
 
-    Straight on one row; an arc under the line when ``depth`` is set (a second behaviour between the
-    same
-    states, or a back edge, whose ``x2`` is left of ``x1``); otherwise down or up in a lane beside
-    the state.
+    Straight on one row; an arc under the line when ``depth`` is set (a second behaviour between
+    the same states, or a back edge, whose ``x2`` is left of ``x1``); otherwise down or up in a
+    lane beside the state. The numbers are written without a decimal point when they are whole.
     """
+    n = _num
     if y1 == y2:
         if x1 == x2:  # a state followed by itself: a small loop under it
             bottom = y1 + depth
             return (
-                f"M{x1},{y1} C{x1 + 40},{bottom + 20} {x1 - 40},{bottom + 20} {x2},{y2}",
+                f"M{n(x1)},{n(y1)} C{n(x1 + 40)},{n(bottom + 20)} {n(x1 - 40)},{n(bottom + 20)} "
+                f"{n(x2)},{n(y2)}",
                 x1,
                 bottom,
             )
         if depth == 0:
-            return f"M{x1},{y1} L{x2},{y2}", (x1 + x2) / 2, y1
+            return f"M{n(x1)},{n(y1)} L{n(x2)},{n(y2)}", (x1 + x2) / 2, y1
         s = 1 if x2 > x1 else -1
         a, b, bottom, r = x1 + 10 * s, x2 - 10 * s, y1 + depth, 14
         return (
-            f"M{x1},{y1} Q{a},{y1} {a},{y1 + r} L{a},{bottom - r} Q{a},{bottom} "
-            f"{a + r * s},{bottom}"
-            f" L{b - r * s},{bottom} Q{b},{bottom} {b},{bottom - r} L{b},{y1 + r} Q{b},{y1} "
-            f"{x2},{y2}",
+            f"M{n(x1)},{n(y1)} Q{n(a)},{n(y1)} {n(a)},{n(y1 + r)} L{n(a)},{n(bottom - r)} "
+            f"Q{n(a)},{n(bottom)} {n(a + r * s)},{n(bottom)}"
+            f" L{n(b - r * s)},{n(bottom)} Q{n(b)},{n(bottom)} {n(b)},{n(bottom - r)} "
+            f"L{n(b)},{n(y1 + r)} Q{n(b)},{n(y1)} {n(x2)},{n(y2)}",
             (x1 + x2) / 2,
             bottom,
         )
     if y1 < y2:
         lx = x1 - LANE
         return (
-            f"M{x1},{y1} Q{lx},{y1} {lx},{y1 + LANE} L{lx},{y2 - BEND} Q{lx},{y2} {lx + BEND},{y2} "
-            f"L{x2},{y2}",
+            f"M{n(x1)},{n(y1)} Q{n(lx)},{n(y1)} {n(lx)},{n(y1 + LANE)} L{n(lx)},{n(y2 - BEND)} "
+            f"Q{n(lx)},{n(y2)} {n(lx + BEND)},{n(y2)} L{n(x2)},{n(y2)}",
             (lx + x2) / 2 + BEND / 2,
             y2,
         )
     lx = x2 - LANE
     return (
-        f"M{x1},{y1} L{lx - BEND},{y1} Q{lx},{y1} {lx},{y1 - BEND} L{lx},{y2 + LANE} Q{lx},{y2} "
-        f"{x2},{y2}",
+        f"M{n(x1)},{n(y1)} L{n(lx - BEND)},{n(y1)} Q{n(lx)},{n(y1)} {n(lx)},{n(y1 - BEND)} "
+        f"L{n(lx)},{n(y2 + LANE)} Q{n(lx)},{n(y2)} {n(x2)},{n(y2)}",
         (x1 + lx) / 2 - BEND / 2,
         y1,
     )
@@ -521,7 +578,7 @@ def metro_svg(model: Model, paths: list[MainPath], from_dir: str) -> str:
             )
         for index, path in enumerate(edge.paths):
             offset = (index - (strokes - 1) / 2) * 8
-            shift = f"0,{offset:g}" if y1 == y2 else f"{offset:g},{offset:g}"
+            shift = f"0,{_num(offset)}" if y1 == y2 else f"{_num(offset)},{_num(offset)}"
             transform = f' transform="translate({shift})"' if offset else ""
             parts.append(
                 f'<path class="ln {path_class(path)}" d="{d}"{transform} stroke-width="7"'
@@ -564,12 +621,12 @@ def metro_svg(model: Model, paths: list[MainPath], from_dir: str) -> str:
             tag = "a" if href else "g"
             same = option.id in main_ids
             count = count_of(option.id)
-            pill = "" if same else _pill(stem + 24, row_at, option.id, count, "alt", True)
+            pill = "" if same else _pill(stem + 24, row_at, option.id, count, "alt")
             below = dots_below(node, option)
             owner = (
-                f'<text class="oid"><tspan x="{stem + 22}" y="{row_at - 3}">'
+                f'<text class="oid"><tspan x="{_num(stem + 22)}" y="{_num(row_at - 3)}">'
                 f"{esc(option.id)}</tspan>"
-                f'<tspan x="{stem + 22}" y="{row_at + 11}">{esc(count)}</tspan></text>'
+                f'<tspan x="{_num(stem + 22)}" y="{_num(row_at + 11)}">{esc(count)}</tspan></text>'
                 if same
                 else ""
             )
@@ -591,9 +648,14 @@ def metro_svg(model: Model, paths: list[MainPath], from_dir: str) -> str:
             rows.append(
                 f'<{tag} class="tr opt"{href_attr} data-option=""><title>{esc(label)}</title>'
                 f'<path class="ln alt" '
-                f'd="M{stem},{row_at} L{stem + (18 if same else 12)},{row_at}" '
+                f'd="M{_num(stem)},{_num(row_at)} '
+                f'L{_num(stem + (18 if same else 12))},{_num(row_at)}" '
                 'stroke-width="2" stroke-dasharray="3 3" fill="none"/>'
-                + ("" if same else f'<circle class="end" cx="{stem + 16}" cy="{row_at}" r="4"/>')
+                + (
+                    ""
+                    if same
+                    else f'<circle class="end" cx="{_num(stem + 16)}" cy="{_num(row_at)}" r="4"/>'
+                )
                 + pill
                 + owner
                 + _dots(scenarios, dots_left, dots_y, False)
@@ -603,7 +665,8 @@ def metro_svg(model: Model, paths: list[MainPath], from_dir: str) -> str:
             last_row = row_at
             row_at += PILL_HEIGHT + (16 if below else 0) + len(caption) * LINE + 16
         out.append(
-            f'<path class="stem" d="M{stem},{y + 14} L{stem},{last_row}" stroke-width="2"'
+            f'<path class="stem" d="M{_num(stem)},{_num(y + 14)} L{_num(stem)},{_num(last_row)}" '
+            'stroke-width="2"'
             ' stroke-dasharray="3 3" fill="none"/>'
         )
         out.append("".join(rows))
@@ -617,8 +680,9 @@ def metro_svg(model: Model, paths: list[MainPath], from_dir: str) -> str:
         if node.goal and others:
             arc = 3.14159265 * 26 / (2 * (len(others) + 1))
             tone = "".join(
-                f'<circle cx="{x:g}" cy="{y:g}" r="13" class="tone {path_class(p)}"'
-                f' stroke-dasharray="{arc:.1f} {arc * 2:.1f}" stroke-dashoffset="{-i * 6:.0f}"/>'
+                f'<circle cx="{_num(x)}" cy="{_num(y)}" r="13" class="tone {path_class(p)}"'
+                f' stroke-dasharray="{_tenth(arc)} {_tenth(arc * 2)}"'
+                f' stroke-dashoffset="{half_up(-i * 6)}"/>'
                 for i, p in enumerate(others)
             )
         starts = [
@@ -627,9 +691,9 @@ def metro_svg(model: Model, paths: list[MainPath], from_dir: str) -> str:
             if i > 0 and p.steps and p.steps[0].state == node.key and any(o < i for o in node.paths)
         ]
         badges = "".join(
-            f'<g class="badge"><circle cx="{x - LANE - at * 20:g}" cy="{y + 40:g}" r="9"'
-            f' class="{path_class(i)}"/><text x="{x - LANE - at * 20:g}"'
-            f' y="{y + 44:g}" text-anchor="middle">{i + 1}</text></g>'
+            f'<g class="badge"><circle cx="{_num(x - LANE - at * 20)}" cy="{_num(y + 40)}" r="9"'
+            f' class="{path_class(i)}"/><text x="{_num(x - LANE - at * 20)}"'
+            f' y="{_num(y + 44)}" text-anchor="middle">{i + 1}</text></g>'
             for at, i in enumerate(starts)
         )
         radius = 13 if node.goal else 12 if len(node.paths) > 1 else 10
@@ -640,15 +704,15 @@ def metro_svg(model: Model, paths: list[MainPath], from_dir: str) -> str:
         )
         out.append(
             f'<g class="{cls}" data-state="{esc(node.key)}"><title>{esc(node.key)}{shared}</title>'
-            f'<circle cx="{x:g}" cy="{y:g}" r="{radius}"{ring}/>{tone}'
+            f'<circle cx="{_num(x)}" cy="{_num(y)}" r="{radius}"{ring}/>{tone}'
             f'<text text-anchor="middle">{_lines(x, y - 22, node.key, NAME_WRAP, True)}</text>'
             f"{badges}</g>"
         )
     view_height = top - 16
     full = int(max(width, right + 16) + 0.999)
     return (
-        f'<svg class="metro" width="{full}" viewBox="0 0 {full} {view_height:g}" '
-        f'style="--okfreq-map-width:{round(full * 0.85)}px"'
+        f'<svg class="metro" width="{full}" viewBox="0 0 {full} {_num(view_height)}" '
+        f'style="--okfreq-map-width:{half_up(full * 0.85)}px"'
         ' role="group" aria-label="Map of the use case: states joined by steps, the paths joining '
         "at shared"
         ' states; each cited behaviour is a link">' + "".join(out) + "</svg>"
@@ -720,6 +784,7 @@ __all__ = [
     "MapNode",
     "MetroMap",
     "build_metro_map",
+    "half_up",
     "map_summary",
     "metro_list",
     "metro_svg",

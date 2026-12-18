@@ -8,14 +8,23 @@ from pathlib import Path
 from parametrization import Parametrization
 
 from okf_schema.okfreq.html_metro import (
+    _dots,
     build_metro_map,
+    half_up,
     map_summary,
     metro_list,
     metro_svg,
     path_class,
     walk_count,
 )
-from okf_schema.okfreq.html_model import MainPath, Model, PathStep, Transition, build_model
+from okf_schema.okfreq.html_model import (
+    MainPath,
+    Model,
+    PathStep,
+    Scenario,
+    Transition,
+    build_model,
+)
 from tests.test_okfreq_acceptance_paths import SWRS_1, SWRS_2
 from tests.test_okfreq_html_report import REPO_ROOT, rich_project
 
@@ -200,3 +209,68 @@ def test_map_summary_drops_the_sentence_on_behaviours_when_none_is_cited(tmp_pat
     assert "different ways" in plain and "tested one by one" not in plain
     cited = map_summary(model, LINEAR)
     assert "<b>1</b> behaviours" in cited and "tested one by one" in cited
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S14
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="tie-200", value=200.5, expected=201)
+@Parametrization.case(name="tie-211", value=211.5, expected=212)
+@Parametrization.case(name="tie-222", value=222.5, expected=223)
+@Parametrization.case(name="tie-233", value=233.5, expected=234)
+@Parametrization.case(name="whole", value=91.0, expected=91)
+@Parametrization.case(name="half", value=0.5, expected=1)
+@Parametrization.case(name="ordinary", value=12.4, expected=12)
+def test_the_rounding_helper_takes_the_larger_value_at_a_tie(value: float, expected: int) -> None:
+    assert half_up(value) == expected
+    assert isinstance(half_up(value), int)
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S14
+def test_scenario_dots_on_a_tie_are_written_with_the_larger_value() -> None:
+    dots = [Scenario("S1", "nominal", "a"), Scenario("S2", "nominal", "b")]
+    assert re.findall(r'cx="([^"]+)"', _dots(dots, 206, 100, True)) == ["201", "212"]
+    assert re.findall(r'cx="([^"]+)"', _dots(dots, 206.5, 100.5, False)) == ["207", "218"]
+    assert re.findall(r'cy="([^"]+)"', _dots(dots, 206, 100.5, True)) == ["101", "101"]
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S14
+def test_the_width_of_a_map_on_a_tie_is_rounded_up(tmp_path: Path) -> None:
+    model = build_model(rich_project(tmp_path))
+    svg = metro_svg(model, MIXED, "default/x")
+    width = re.search(r'<svg class="metro" width="(\d+)"', svg)
+    assert width is not None
+    full = int(width[1])
+    assert full * 0.85 == 756.5
+    assert "--okfreq-map-width:757px" in svg
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S14
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="linear", paths=LINEAR)
+@Parametrization.case(name="shared", paths=SHARED)
+@Parametrization.case(name="loop", paths=LOOP)
+@Parametrization.case(name="self", paths=SELF)
+@Parametrization.case(name="pair", paths=PAIR)
+@Parametrization.case(name="mixed", paths=MIXED)
+@Parametrization.case(name="alone", paths=ALONE)
+def test_no_number_of_a_map_ends_in_a_decimal_point_and_a_zero(
+    tmp_path: Path, paths: list[MainPath]
+) -> None:
+    svg = metro_svg(build_model(rich_project(tmp_path)), paths, "default/x")
+    assert not re.search(r"\d\.0(?!\d)", svg), re.findall(r".{12}\d\.0(?!\d).{6}", svg)[:3]
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-019#S2
+def test_the_pill_of_an_option_carries_no_dash_attribute_and_the_option_line_keeps_its(
+    tmp_path: Path,
+) -> None:
+    model = build_model(rich_project(tmp_path))
+    svg = metro_svg(model, MIXED, "default/x")
+    option = re.search(r'<[ag] class="tr opt".*?</[ag]>', svg, re.DOTALL)
+    assert option is not None
+    pills = re.findall(r"<rect [^>]*>", option[0])
+    assert pills and all("stroke-dasharray" not in rect for rect in pills)
+    assert all('class="pill' in rect for rect in pills)
+    assert 'class="ln alt"' in option[0] and 'stroke-dasharray="3 3"' in option[0]
+    # a pill of a step that is not an option has none either
+    assert "stroke-dasharray" not in "".join(re.findall(r"<rect [^>]*>", svg))

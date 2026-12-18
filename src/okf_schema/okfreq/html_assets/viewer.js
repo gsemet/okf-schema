@@ -33,9 +33,13 @@
     const skip = have.length - want.length;
     return want.every((part, k) => k === want.length - 1 ? +have[skip + k] === +part : have[skip + k] === part);
   }
+  // The two texts the script writes are the host's to replace: data-okfreq-hint and data-okfreq-nothing on the search box.
+  // A missing or empty attribute gives the English default; {q} in the second one is the query, escaped.
+  const hintText = () => box.getAttribute("data-okfreq-hint") || "Type a word, an ID or the end of one (such as 12), or a file name.";
+  const nothingText = () => box.getAttribute("data-okfreq-nothing") || "Nothing matches “{q}”.";
   function draw() {
     const t = q.value.trim().toLowerCase();
-    if (t.length < 2) { res.innerHTML = "<p>Type a word, an ID or the end of one (such as 12), or a file name.</p>"; hits = []; return; }
+    if (t.length < 2) { res.innerHTML = `<p>${esc(hintText())}</p>`; hits = []; return; }
     const shown = (window.SEARCH || []).filter(x => !history || history.checked || !x.r);
     const byId = shown.filter(x => idMatch(t, x.i));
     // The ID matches come first, then the text hits, each entry once; the cap counts the ID matches first.
@@ -46,7 +50,7 @@
       const sub = x.k === "File" ? `${x.s} · ${x.n} behaviour${x.n > 1 ? "s" : ""}` : x.s;
       html += `<a href="${esc(base + x.h)}" data-i="${i}"><small>${esc(sub)}${x.r ? " · retired" : ""}</small>${esc(x.t)}</a>`;
     });
-    res.innerHTML = html || `<p>Nothing matches “${esc(q.value)}”.</p>`;
+    res.innerHTML = html || `<p>${esc(nothingText()).split("{q}").join(esc(q.value))}</p>`;
     sel = 0; mark();
   }
   const mark = () => res.querySelectorAll("a").forEach(a => a.classList.toggle("sel", +a.dataset.i === sel));

@@ -43,18 +43,28 @@ Two contracts have a number. The embeddable report is `format_version` of `manif
 ### Manifest keys
 
 `manifest_format` (always `okfreq-report-manifest`; check it before the number),
-`format_version`, `generated_at`, `generated_by` (`tool`, `version`), `title`, `figures`
+`format_version`, `generated_at`, `generated_by` (`tool`, `version`), `title`, `links`
+(`index`, the default, or `folder`; see "Links without `index.html`"), `figures`
 (`active_requirements` by tier, `coverage_targets`, `implemented`, `tested`,
-`implemented_percent`, `tested_percent`; `null` percentages when there is no target),
+`implemented_percent`, `tested_percent`, `fully_traceable`, `fully_traceable_percent`,
+`exemptions`, `paths` (`total`, `tested`, `accepted`), `scenarios` (`total`, `tested`),
+`stakeholder_test_coverage` (`mode`, `covered`, `total`, `percent`), `lifecycles` (active
+requirements by lifecycle), `retired` (`total` and `by_lifecycle`, the count by tier) and
+`known_issues` (the sum of the lists below); every percentage has two decimals, `33.33`, and is
+`null` when there is no target, where the pages show one decimal),
 `assets` (`stylesheet`, `script`, `search_index`: file names relative to the manifest),
 `scopes` (each `id`, `title`, `description` as inline Markdown or `null`, `description_html` as
-safe HTML or `null`, `apart`, `colour`, `path`), `pages` (each `path`, `level` of `home`,
+safe HTML or `null`, `apart`, `colour`, `path`, and `figures`: the same keys as the top-level
+`figures`, counted on that scope), `pages` (each `path`, `level` of `home`,
 `scope`, `use-case`, `behaviour` or `other`, `id`, `title`, `description`, `scope`, `colour`,
 `breadcrumb`, `body`, and `diagram` only on a use case that has one), and `requirements` (every
 requirement by identifier, with `scope`, `path` and `active`; a retired one has `active: false`
-and `path: null` because it has no page). The manifest holds no body, no e-mail and no
-absolute path. The schema, `manifest_schema()` in `okf_schema.okfreq.html_manifest`, accepts
-unknown keys.
+and `path: null` because it has no page; and `file`, the project-relative path of its Markdown
+file with `/`, `implemented_in_files` and `tested_in_files`, the sorted files its page lists
+(empty for a use case), and `known_issues`, the lines of its "Known limits" list without the
+`Known issue:` prefix). The manifest holds no body, no snippet of code, no e-mail and no
+absolute path: a host that shows marker lines opens the files and cuts them itself.
+The schema, `manifest_schema()` in `okf_schema.okfreq.html_manifest`, accepts unknown keys.
 
 ### What a body is
 
@@ -62,10 +72,21 @@ One HTML fragment in one `<div class="okfreq-report">` wrapper that also carries
 the scope colour. It has no doctype, `html`, `head`, `body`, `main`, `header`, `footer`,
 breadcrumb, `script`, `style` or `link`; the page's `<h1>` is in it once. Retired requirements
 are in the bodies, hidden until History is on. Links between pages are relative and end in
-`index.html`, so the tree works at any address. No appearance is in an inline style; the map's
+`index.html`, so the tree works at any address (with `--folder-links` they end in the folder:
+see "Links without `index.html`"). The numbers of the map are rounded half up (200.5 is written
+201, a whole value has no decimal point). No appearance is in an inline style; the map's
 minimum width is the custom property `--okfreq-map-width`. The Play buttons carry `hidden` and
 the script removes it. A use case with a diagram has one `<pre class="mermaid">` holding the
 Mermaid source, also given as `diagram` in the manifest.
+
+### Links without `index.html`
+
+`okfreq generate-report requirements --html-chunks chunks --folder-links` leaves `index.html`
+out of every link of the bodies and of `search-index.js`: `../SwRS-A-2/` instead of
+`../SwRS-A-2/index.html`, `../../` instead of `../../index.html`, `./` for the same page, for a
+host a web server serves. It is valid only with `--html-chunks` (alone it is refused, exit 1,
+nothing written). The body files stay `index.html`, `--html-site` and `--html-single` do not
+change, and the manifest says `"links": "folder"` (`"index"` by default).
 
 ## Every name the host can rely on
 
@@ -84,6 +105,8 @@ classic scripts, from the delivered folder. These names are covered by the forma
 | `/` | opens the search, except while the reader types in a field |
 | `Escape` | closes the search |
 | `data-okfreq-slash="off"` | on `#search`: the script ignores `/`, so the host's own use of `/` works; the button and Escape work as before |
+| `data-okfreq-hint` | on `#search`: the text shown while the query has fewer than two characters; default `Type a word, an ID or the end of one (such as 12), or a file name.` |
+| `data-okfreq-nothing` | on `#search`: the text shown when nothing matches, where `{q}` stands for the query (escaped); default `Nothing matches “{q}”.` |
 | `search-index.js` | the search data; sets `window.SEARCH`, with links relative to the folder of `viewer.js` |
 | `okfreq-history` | the `localStorage` key that keeps the state of History |
 | `okfreq-report` | the class of the wrapper; on `#search` too |
@@ -95,6 +118,11 @@ classic scripts, from the delivered folder. These names are covered by the forma
 - `/` opens the search unless `data-okfreq-slash="off"` is on `#search`. Sphinx and many sites
   use `/` for their own search: turn it off there.
 - Escape closes the search. Both keys are covered by the format number.
+- `data-okfreq-hint` and `data-okfreq-nothing` change the two texts of the script, for a site in
+  another language. A missing or empty attribute gives the default; the script writes them as
+  text, never as HTML.
+- The field `#q` shows the focus ring (`--okfreq-focus`) for a keyboard user. The browser's clear
+  button stays; a host that does not want it hides it with a rule of its own (see the recipes).
 
 ## Class names
 
@@ -118,6 +146,7 @@ not in the bodies and not in the contract. Select by class, and nest your select
 |---|---|
 | `lead` | the introduction paragraph of the home page and the description of a scope |
 | `hint` | an explanatory note |
+| `paths-hint` | the note under the heading "Paths" of a use case page, with `hint` |
 | `layers` | the list of the three layers |
 | `areas` | the table of scopes |
 | `arow` | one row of it, a link or a div with a link; with `head`, its header row |
@@ -136,6 +165,7 @@ not in the bodies and not in the contract. Select by class, and nest your select
 | Class | What it marks |
 |---|---|
 | `eyebrow` | the small line above the `<h1>`: swatch and the kind of page |
+| `scope-id` | the scope's identifier, in a `<code>` of a scope page's eyebrow |
 | `facts` | the line of figures under a title |
 | `line` | the list of use cases of a scope, drawn as a line of stops |
 | `stop` | one use case in that list (a link, or a div when retired) |
@@ -163,7 +193,7 @@ not in the bodies and not in the contract. Select by class, and nest your select
 | `pager`, `next` | the links to the next behaviour, and the one at the right |
 | `retired` | a retired requirement; hidden until History is on |
 | `tag`, `waived`, `missing` | a small label, and its variants for a waived acceptance and a missing item |
-| `src` | the link to a requirement's Markdown file |
+| `src` | the file path of a retired requirement's Markdown file, in the form of the code and test lists (`dir` for the folder, then the name): a link (`<a>`) to the file at the built commit when the project's `origin` is on GitHub, plain text (`<span>`) otherwise |
 | `by` | the note that names the replacement of a retired requirement |
 | `soft` | a muted inline text |
 | `code` | a monospace part of a text of the map |
@@ -201,7 +231,7 @@ not in the bodies and not in the contract. Select by class, and nest your select
 | `back` | a step that goes back to an earlier state |
 | `opt` | another outcome of a step |
 | `end` | the end of an other outcome |
-| `pill` | the box that holds a behaviour's identifier |
+| `pill` | the box that holds a behaviour's identifier; with `opt` on its group, its outline is dashed by a rule of `viewer.css` (`.metro .opt .pill`), not by an attribute |
 | `pt` | the text in the pill |
 | `verb` | the caption of a step |
 | `oid` | the identifier of another outcome |
@@ -246,6 +276,7 @@ button. `scopes[].colour` of the manifest is the default value, not the host's.
 | `--okfreq-paper` | the background of cards, rows, tables and code blocks |
 | `--okfreq-ink` | the text colour |
 | `--okfreq-soft` | the muted text colour |
+| `--okfreq-count` | the colour of the count beside a heading (`h2 small`); by default the value of `--okfreq-soft` |
 | `--okfreq-line` | borders and rules |
 | `--okfreq-faint` | very light lines and the grey of an unused item |
 | `--okfreq-link` | links |
@@ -268,10 +299,11 @@ button. `scopes[].colour` of the manifest is the default value, not the host's.
 With no host rule, the report is neutral (no warm tint), white and light only: `--okfreq-bg`
 `#ffffff` (page and top bar), `--okfreq-paper` `#fafafa` (cards, map, search box), `--okfreq-ink`
 `#000000`, `--okfreq-soft`
-`#595959` (secondary text, also the counts beside headings), `--okfreq-line` `#d9d9d9`,
+`#595959` (secondary text), `--okfreq-count` `var(--okfreq-soft)` (the counts beside headings),
+`--okfreq-line` `#d9d9d9`,
 `--okfreq-faint` `#cccccc` (pale lines and separators, never text), `--okfreq-code-bg` `#f2f2f2`,
 `--okfreq-quote-bg` `#f5f5f5`, `--okfreq-alt` `#8c8c8c`, `--okfreq-link` `#333333`, `--okfreq-focus` `#333333` (it draws the
-focus ring of every control, whatever the scope), `--okfreq-p1` `#555555` (path 1, a dark grey
+focus ring of every control, whatever the scope, the search field included), `--okfreq-p1` `#555555` (path 1, a dark grey
 distinct from the optional steps) and `--okfreq-area-apart` `#737373`. The text
 colours reach 4.5:1 on the three light surfaces. `--html-site` and `--html-single` use the same
 look and have no dark mode and no option for another. A host that wants another look, a dark
@@ -359,6 +391,27 @@ Name the class under the wrapper:
 A host rule wins on narrow screens too, so a layout meant for wide screens goes in the host's
 own width condition, as above, or it also applies on a narrow one.
 
+### The search field: texts, focus ring and clear button
+
+Change the two texts with attributes on the element `id="search"` (they are the defaults when
+absent or empty); `{q}` is the query:
+
+```html
+<div class="search okfreq-report" id="search" hidden role="dialog"
+     data-okfreq-hint="Tapez un mot, un identifiant ou un nom de fichier."
+     data-okfreq-nothing="Aucun résultat pour « {q} ».">
+```
+
+The ring of the field follows `--okfreq-focus`; set that setting to change it. Keep the ring: it
+is how a keyboard user sees the field. The native clear button of the field stays; to hide it, add
+a rule of your own:
+
+```css
+.okfreq-report.search input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+```
+
+To change the colour of the counts beside headings, set `--okfreq-count` on `.okfreq-report`.
+
 ### Hiding a part
 
 ```css
@@ -428,8 +481,10 @@ correction: repeat the selector with the report's class in it, with the value th
 have, as in `.content .okfreq-report h2 { ... }` or `.okfreq-report a:visited { ... }`.
 
 On the SVG shape elements `path`, `circle` and `rect`, a host rule on the bare element can still
-change the paint of a few parts of the map (the dash of other outcomes and pills, the width and
-caps of the hit lines and back arcs). Select those by class (`.ln`, `.hit`, `.pill`).
+change the paint of a few parts of the map (the dash of the lines of other outcomes, the width and
+caps of the hit lines and back arcs). Select those by class (`.ln`, `.hit`). The dash of the pill
+of another outcome is set by a rule of the report (`.metro .opt .pill`), so a bare `rect` rule
+does not remove it. No text of the map is underlined; the links outside the map keep theirs.
 
 `!important` is in two rules only: one hides the retired requirements while History is off, the
 other hides the closed search box. A host that wants neither leaves `viewer.css` out.

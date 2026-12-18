@@ -15,7 +15,7 @@ import json
 import os
 import tempfile
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from importlib import resources
 from pathlib import Path
 
@@ -57,12 +57,14 @@ def _site_from_model(model: Model, site: Site) -> dict[str, bytes]:
     return files
 
 
-def _chunks_from_model(model: Model, site: Site) -> dict[str, bytes]:
+def _chunks_from_model(model: Model) -> dict[str, bytes]:
     """Return the files of the chunks folder by path: bodies, assets, search data, manifest.
 
     The manifest is the last entry, so the writer writes it last. Neither ``mermaid.min.js`` nor
-    the manifest's schema is part of it.
+    the manifest's schema is part of it. The pages are built here, with the links the model asks
+    for, so that a run that also writes the site leaves the site's links as they are.
     """
+    site = build_site_pages(model)
     files = {body_path(page.dir): body(page).encode("utf-8") + b"\n" for page in site.page_list}
     for name in _ASSETS:
         files[name] = _asset(name)
@@ -77,7 +79,7 @@ def _chunks_from_model(model: Model, site: Site) -> dict[str, bytes]:
 # @implements_req SwRS-OKFSCHEMA-OKFREQ-016
 # @implements_req SwRS-OKFSCHEMA-OKFREQ-018
 def build_html_reports(
-    root: Path, *, single: bool, site: bool, chunks: bool = False
+    root: Path, *, single: bool, site: bool, chunks: bool = False, folder_links: bool = False
 ) -> HtmlReports:
     """Build the requested HTML reports in memory, from one model.
 
@@ -92,22 +94,30 @@ def build_html_reports(
             Build the multi-page site.
         chunks:
             Build the page bodies and their manifest.
+        folder_links:
+            Leave ``index.html`` out of the links of the chunks' bodies and ``search-index.js``;
+            the site and the single page keep theirs.
 
     Returns:
         The reports; each is ``None`` when it was not asked for.
 
     Raises:
         RequirementError:
-            If the bundle cannot be read or a scope or an ID is not a plain folder name.
+            If the bundle cannot be read or a scope or an ID is not a plain folder name, or
+            ``folder_links`` is set without ``chunks``.
     """
+    if folder_links and not chunks:
+        raise RequirementError(
+            "--folder-links needs --html-chunks: it sets the links of the chunks."
+        )
     if not (single or site or chunks):
         return HtmlReports()
     model = build_model(root)
-    pages = build_site_pages(model) if site or chunks else None
+    pages = build_site_pages(model) if site else None
     return HtmlReports(
         single=render_single(model).encode("utf-8") if single else None,
         site=_site_from_model(model, pages) if site and pages else None,
-        chunks=_chunks_from_model(model, pages) if chunks and pages else None,
+        chunks=_chunks_from_model(replace(model, folder_links=folder_links)) if chunks else None,
     )
 
 

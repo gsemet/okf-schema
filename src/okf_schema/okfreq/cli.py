@@ -688,6 +688,12 @@ def graph_command(path: str, as_json: bool) -> None:
     type=click.Path(),
     help="Write the page bodies and manifest.json, for another site to embed, to this folder.",
 )
+@click.option(
+    "--folder-links",
+    is_flag=True,
+    help="With --html-chunks: leave index.html out of the links of the bodies and of "
+    "search-index.js (core/SwRS-A-1/ instead of core/SwRS-A-1/index.html).",
+)
 def generate_report(
     path: str,
     output_json: str | None,
@@ -695,6 +701,7 @@ def generate_report(
     html_single: str | None,
     html_site: str | None,
     html_chunks: str | None,
+    folder_links: bool,
 ) -> None:
     """Generate JSON and Markdown traceability reports, and optional HTML reports.
 
@@ -717,6 +724,12 @@ def generate_report(
         another site to embed. It combines with every other output; the same folder as
         ``--html-site`` is refused.
 
+    .. versionchanged:: 0.20.0
+        ``--folder-links``, valid only with ``--html-chunks``, leaves ``index.html`` out of every
+        link of the bodies and of the chunks' ``search-index.js``, and the manifest says so in
+        ``links``. Given alone it is refused, and nothing is written. ``--html-site`` and
+        ``--html-single`` keep their links.
+
     Args:
         path:
             Project or requirements-bundle path.
@@ -732,6 +745,9 @@ def generate_report(
         html_chunks:
             Optional folder for the page bodies and ``manifest.json``. Its own files are
             overwritten without warning; other files in it are kept.
+        folder_links:
+            Write the links of the bodies and of their ``search-index.js`` as folders, without
+            ``index.html``; needs ``html_chunks``.
 
     Examples:
         Write both report formats to explicit destinations::
@@ -746,6 +762,10 @@ def generate_report(
                 --html-single dist/report.html \
                 --html-site dist/site
     """
+    if folder_links and not html_chunks:
+        raise click.ClickException(
+            "--folder-links needs --html-chunks: it sets the links of the chunks."
+        )
     root = _root(path)
     single_file = Path(html_single) if html_single else None
     site_folder = Path(html_site) if html_site else None
@@ -755,6 +775,7 @@ def generate_report(
         single=single_file is not None,
         site=site_folder is not None,
         chunks=chunks_folder is not None,
+        folder_links=folder_links,
     )
     check_targets(single_file, site_folder, reports, chunks_folder)
     destinations = []

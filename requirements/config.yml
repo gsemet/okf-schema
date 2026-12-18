@@ -67,4 +67,5 @@ scopes:
         tests/test_okfreq_html_report.py, tests/test_okfreq_html_metro.py,
         tests/test_okfreq_html_cli.py, tests/test_shipped_files.py,
         tests/test_okfreq_format_names.py, tests/test_okfreq_html_stylesheet.py,
-        tests/test_okfreq_embeddable_example.py]
+        tests/test_okfreq_embeddable_example.py,
+        tests/test_okfreq_manifest_contract.py, tests/test_okfreq_page_to_copy.py]
