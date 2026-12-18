@@ -21,10 +21,12 @@ from parametrization import Parametrization
 from okf_schema.okfreq import html_diagrams
 from okf_schema.okfreq.cli import okfreq
 from okf_schema.okfreq.core import RequirementError
+from okf_schema.okfreq.css_colours import KEPT_NAMES, NAMED_COLOURS
 from okf_schema.okfreq.html_diagrams import (
     DIAGRAM_VARIABLES,
     NO_BROWSER_TEXT,
     draw_diagrams,
+    map_sentinels,
     variable_expression,
 )
 from tests.test_okfreq_acceptance_paths import STRS_1, STRS_2, _set_body, make_project
@@ -62,6 +64,8 @@ CREAM = {
     "line": "#5e5850",
     "alt": "#efe9dd",
     "note": "#f5f1e8",
+    # Mermaid's own note yellow, which Studio's drawing has because it sets no note colour.
+    "sticky": "#fff5ad",
 }
 DARK = {
     "fill": "#1b1b1b",
@@ -70,12 +74,11 @@ DARK = {
     "line": "#b0b0b0",
     "alt": "#242424",
     "note": "#2a2a2a",
+    "sticky": "#3a3a2a",
 }
-# Studio's own settings, plus the two roles that okfreq gives to a variable of its own: the note
-# background (Mermaid's yellow otherwise) and the signal colour (the text colour otherwise).
+# Studio's own eight theme variables, exactly (CR-121 02-answers.md): nothing else is set, so
+# Mermaid derives the other colours (arrows from the text, notes yellow) the way Studio's does.
 STUDIO_THEME = {
-    "noteBkgColor": "#f5f1e8",
-    "signalColor": "#5e5850",
     "background": "transparent",
     "primaryColor": "#fbf8f1",
     "primaryTextColor": "#2b2a27",
@@ -158,11 +161,40 @@ def _figures(text: str) -> list[str]:
     return re.findall(r'<figure class="ucd">(<svg.*?</svg>)</figure>', text, re.S)
 
 
+_NAME = re.compile(
+    r"(?<![\w#.-])(?:" + "|".join(sorted(set(NAMED_COLOURS) - KEPT_NAMES)) + r")(?![\w(-])", re.I
+)
+_MARKUP = re.compile(r"<style\b[^>]*>.*?</style>|<[^>]+>", re.S)
+
+
 def _literal_colours(svg: str) -> list[str]:
-    bare = re.sub(r"var\((?:[^()]|\([^()]*\))*\)", "", svg)
-    return re.findall(
-        r"#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)|(?<![\w-])(?:white|black)(?![\w-])", bare
+    """Return every literal colour of a drawing: a hex, rgb or hsl value or any CSS named colour.
+
+    Only markup is read (the style block and the tags), not the text of a label; what is inside
+    a ``var()`` is the neutral default and does not count.
+    """
+    bare = re.sub(r"var\((?:[^()]|\([^()]*\))*\)", "", "".join(_MARKUP.findall(svg)))
+    return re.findall(r"#[0-9a-fA-F]{3,8}\b|(?:rgb|hsl)a?\([^)]*\)", bare) + _NAME.findall(bare)
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-020#S2
+def test_every_named_colour_in_a_style_block_or_attribute_becomes_a_variable() -> None:
+    """The names Mermaid writes (``red``, ``black``) and any other are replaced, none is missed."""
+    svg = (
+        '<svg fill="red" stroke="none"><style>#a .x{color:red;border:1px solid NavY;'
+        "fill:transparent;stroke:currentColor;filter:drop-shadow(1px 1px 2px gold)}</style>"
+        '<g style="fill: white; color:black"/><text>red and white</text>'
+        '<marker fill="rebeccapurple"/></svg>'
     )
+    out = map_sentinels(svg)
+    assert _literal_colours(out) == []
+    assert "<text>red and white</text>" in out
+    assert "fill:transparent" in out and "stroke:currentColor" in out and 'stroke="none"' in out
+    assert 'fill="' + variable_expression("line") + '"' in out  # red: closest default is the line
+    assert "fill: " + variable_expression("fill") + ";" in out
+    assert _literal_colours(svg) != []
+    assert {"red", "navy", "gold", "white", "black", "rebeccapurple"} <= set(NAMED_COLOURS)
+    assert {"none", "transparent", "currentcolor"} == KEPT_NAMES
 
 
 # @tests_req SwRS-OKFSCHEMA-OKFREQ-020#S1
@@ -470,7 +502,7 @@ def _variables(values: dict[str, str]) -> str:
 # @tests_req SwRS-OKFSCHEMA-OKFREQ-020#S2
 @pytest.mark.chromium
 def test_studios_cream_by_variables_matches_studios_own_drawing(chromium: None) -> None:
-    """Draw each kind twice: with Studio's theme variables, and by okfreq with six variables.
+    """Draw each kind twice: with Studio's theme variables, and by okfreq with the seven variables.
 
     The figure sits in a frame with no padding or border in both drawings, so that only the
     drawing is compared.

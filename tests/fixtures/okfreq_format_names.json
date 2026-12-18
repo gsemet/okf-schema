@@ -269,7 +269,8 @@
       "--okfreq-diagram-border",
       "--okfreq-diagram-line",
       "--okfreq-diagram-alt",
-      "--okfreq-diagram-note"
+      "--okfreq-diagram-note",
+      "--okfreq-diagram-sticky"
     ],
     "ids": [
       "history",

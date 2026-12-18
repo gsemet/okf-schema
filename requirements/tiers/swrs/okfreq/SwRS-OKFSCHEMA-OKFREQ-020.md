@@ -72,9 +72,9 @@ When okfreq generate-report writes a report of a bundle whose use cases carry a 
 
 ### Scenario S2: Take every colour from a variable
 
-- GIVEN any drawn diagram, and a page that sets or leaves out the six `--okfreq-diagram-*` settings
+- GIVEN any drawn diagram, and a page that sets or leaves out the seven `--okfreq-diagram-*` settings (fill, text, border, line, alt, note, and sticky for the note of a sequence diagram, which Mermaid draws yellow whatever the other colours and which falls back to the note setting)
 - WHEN the drawing is read
-- THEN every colour is `var(--okfreq-diagram-{name}, var(--okfreq-{fallback}, {default}))` with the default of `viewer.css`, no literal colour is left, and setting the six settings alone recolours a figure, light or dark
+- THEN every colour is `var(--okfreq-diagram-{name}, var(--okfreq-{fallback}, {default}))` with the default of `viewer.css`, no literal colour is left (no hex, rgb or hsl value and no CSS named colour other than `none`, `transparent` and `currentColor`, in a style block or an attribute), and setting the seven settings alone recolours a figure, light or dark; with Studio's cream on the six main settings and `#fff5ad` on the sticky one, a drawing differs from Studio's own drawing (its eight theme variables only) by at most 1% of its pixels
 
 ### Scenario S3: Draw the same SVG from the same source
 

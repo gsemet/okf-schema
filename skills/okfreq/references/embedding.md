@@ -299,7 +299,8 @@ button. `scopes[].colour` of the manifest is the default value, not the host's.
 | `--okfreq-diagram-border` | the outline of a diagram's boxes; default `var(--okfreq-line)` |
 | `--okfreq-diagram-line` | the lines, arrows and arrowheads of a diagram; default `var(--okfreq-soft)` |
 | `--okfreq-diagram-alt` | the background of an alternative block and of a label; default `var(--okfreq-quote-bg)` |
-| `--okfreq-diagram-note` | the background of a note in a diagram; default `var(--okfreq-paper)` |
+| `--okfreq-diagram-note` | the background of a group or cluster in a diagram; default `var(--okfreq-paper)` |
+| `--okfreq-diagram-sticky` | the background of a note in a sequence diagram (Mermaid draws it yellow, `#fff5ad`, whatever the other colours); default `var(--okfreq-diagram-note)`, so a host that does not set it has a neutral note |
 
 ### Default look and values
 
@@ -460,7 +461,7 @@ path, apart and scope colours too, so they keep 4.5:1 on the dark surfaces.
 A use case diagram is drawn when the report is generated. The body holds the drawing as an
 `<svg role="img">` inside `<figure class="ucd">`, with the colours written as
 `var(--okfreq-diagram-<name>, var(--okfreq-<fallback>, <default>))`, so a host recolours it with
-CSS alone and no script runs in the browser. The six `--okfreq-diagram-*` settings are in the
+CSS alone and no script runs in the browser. The seven `--okfreq-diagram-*` settings are in the
 colour settings table; by default each follows a report colour, so a theme that sets the report
 colours sets the diagrams too. The ids inside a drawing start with `ucd-<ID>-`, so two diagrams
 on one page share no id. The manifest's `diagram` is still the Mermaid source.
@@ -600,7 +601,7 @@ The body goes in last, so a body's own text is never read as a placeholder.
 - Search: open it with its button and with `/` (or check `/` is left alone when turned off),
   type, follow a result, close with Escape. A page without the search elements has no error.
 - Play: press a Play button on a use case map; the dot walks the path.
-- Diagrams: the drawing shows, in the host's colours; set the six `--okfreq-diagram-*` settings and
+- Diagrams: the drawing shows, in the host's colours; set the seven `--okfreq-diagram-*` settings and
   check text, boxes, lines and notes on the light and the dark theme.
 - Focus ring: Tab through the report; the ring has the colour of `--okfreq-focus`.
 - Narrow screen: below 760 px the map becomes a list; no horizontal scroll of the page.

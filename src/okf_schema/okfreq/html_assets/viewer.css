@@ -157,7 +157,7 @@
 :where(.okfreq-report .ucd svg):not(x-o x-o x-o x-o x-o x-o){max-width:100%;height:auto}
 :where(.okfreq-report .ucd svg .node rect):not(x-o x-o x-o x-o x-o x-o){fill:var(--okfreq-diagram-fill, var(--okfreq-bg, #ffffff));stroke:var(--okfreq-diagram-border, var(--okfreq-line, #d9d9d9))}
 :where(.okfreq-report .ucd svg .actor):not(x-o x-o x-o x-o x-o x-o){fill:var(--okfreq-diagram-fill, var(--okfreq-bg, #ffffff));stroke:var(--okfreq-diagram-border, var(--okfreq-line, #d9d9d9))}
-:where(.okfreq-report .ucd svg .note):not(x-o x-o x-o x-o x-o x-o){fill:var(--okfreq-diagram-note, var(--okfreq-paper, #fafafa));stroke:var(--okfreq-diagram-border, var(--okfreq-line, #d9d9d9))}
+:where(.okfreq-report .ucd svg .note):not(x-o x-o x-o x-o x-o x-o){fill:var(--okfreq-diagram-sticky, var(--okfreq-diagram-note, var(--okfreq-paper, #fafafa)));stroke:var(--okfreq-diagram-border, var(--okfreq-line, #d9d9d9))}
 :where(.okfreq-report .ucd svg .cluster rect):not(x-o x-o x-o x-o x-o x-o){fill:var(--okfreq-diagram-note, var(--okfreq-paper, #fafafa));stroke:var(--okfreq-diagram-border, var(--okfreq-line, #d9d9d9))}
 :where(.okfreq-report .ucd svg .edgeLabel):not(x-o x-o x-o x-o x-o x-o){background-color:var(--okfreq-diagram-alt, var(--okfreq-quote-bg, #f5f5f5));color:var(--okfreq-diagram-text, var(--okfreq-ink, #000000))}
 :where(.okfreq-report .ucd svg .messageLine0, .okfreq-report .ucd svg .messageLine1, .okfreq-report .ucd svg .flowchart-link, .okfreq-report .ucd svg .transition):not(x-o x-o x-o x-o x-o x-o){stroke:var(--okfreq-diagram-line, var(--okfreq-soft, #595959))}

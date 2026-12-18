@@ -459,7 +459,8 @@ button. `scopes[].colour` of the manifest is the default value, not the host's.
 | `--okfreq-diagram-border` | the outline of a diagram's boxes; default `var(--okfreq-line)` |
 | `--okfreq-diagram-line` | the lines, arrows and arrowheads of a diagram; default `var(--okfreq-soft)` |
 | `--okfreq-diagram-alt` | the background of an alternative block and of a label; default `var(--okfreq-quote-bg)` |
-| `--okfreq-diagram-note` | the background of a note in a diagram; default `var(--okfreq-paper)` |
+| `--okfreq-diagram-note` | the background of a group or cluster in a diagram; default `var(--okfreq-paper)` |
+| `--okfreq-diagram-sticky` | the background of a note in a sequence diagram (Mermaid draws it yellow, `#fff5ad`, whatever the other colours); default `var(--okfreq-diagram-note)`, so a host that does not set it has a neutral note |
 
 ### Default values
 
@@ -565,7 +566,7 @@ classes, replace the diagram. For the script to work, these stay:
 A use case diagram is drawn when the report is generated. The body holds the drawing as an
 `<svg role="img">` inside `<figure class="ucd">`, with the colours written as
 `var(--okfreq-diagram-<name>, var(--okfreq-<fallback>, <default>))`, so a host recolours it with
-CSS alone and no script runs in the browser. The six `--okfreq-diagram-*` settings are in the
+CSS alone and no script runs in the browser. The seven `--okfreq-diagram-*` settings are in the
 colour settings table; by default each follows a report colour, so a theme that sets the report
 colours sets the diagrams too. The ids inside a drawing start with `ucd-<ID>-`, so two diagrams
 on one page share no id. The manifest's `diagram` is still the Mermaid source.
