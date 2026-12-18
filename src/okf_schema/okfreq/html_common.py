@@ -1,7 +1,8 @@
 """Helpers shared by the HTML report modules: escaping, plurals, scenario dots, relative links.
 
 Every link of the site is relative to the folder of the page that holds it and ends in
-``index.html``, so the site opens from disk as well as from a web server.
+``index.html``, so the site opens from disk as well as from a web server. The page bodies written
+by ``--html-chunks --folder-links`` leave ``index.html`` out, for a host served by a web server.
 """
 
 from __future__ import annotations
@@ -79,16 +80,36 @@ def _quoted(path: str) -> str:
     return "/".join(quote(part, safe="") for part in path.split("/"))
 
 
-def page_link(from_dir: str, to_dir: str) -> str:
+# @implements_req SwRS-OKFSCHEMA-OKFREQ-018
+def page_link(from_dir: str, to_dir: str, folder: bool = False) -> str:
     """Return the relative link from the page in ``from_dir`` to the page in ``to_dir``.
+
+    Args:
+        from_dir:
+            The site folder of the page that holds the link; ``""`` is the home page.
+        to_dir:
+            The site folder of the page it points to.
+        folder:
+            Leave ``index.html`` out, so that the link names the folder (``--folder-links``).
+
+    Returns:
+        The link, ending in ``index.html`` or, with ``folder``, in ``/``.
 
     Examples:
         >>> page_link("core/SwRS-A-1", "")
         '../../index.html'
         >>> page_link("core", "core/SwRS-A-1")
         'SwRS-A-1/index.html'
+        >>> page_link("core/SwRS-A-1", "", folder=True)
+        '../../'
+        >>> page_link("core", "core/SwRS-A-1", folder=True)
+        'SwRS-A-1/'
+        >>> page_link("core", "core", folder=True)
+        './'
     """
     rel = posixpath.relpath(to_dir or ".", from_dir or ".")
+    if folder:
+        return "./" if rel == "." else f"{_quoted(rel)}/"
     return "index.html" if rel == "." else f"{_quoted(rel)}/index.html"
 
 
@@ -97,10 +118,18 @@ def asset_link(from_dir: str, name: str) -> str:
     return posixpath.relpath(name, from_dir or ".")
 
 
+# @implements_req SwRS-OKFSCHEMA-OKFREQ-018
+def link_to(model: Model, from_dir: str, to_dir: str) -> str:
+    """Return :func:`page_link` as the run asked: with or without ``index.html``."""
+    return page_link(from_dir, to_dir, model.folder_links)
+
+
 def req_link(model: Model, from_dir: str, identifier: str) -> str | None:
     """Return the link to the page of an active requirement, or ``None`` when the ID has none."""
     req = model.by_id.get(identifier)
-    return page_link(from_dir, req_dir(req)) if req is not None and req.active else None
+    if req is None or not req.active:
+        return None
+    return link_to(model, from_dir, req_dir(req))
 
 
 def percent(part: int, whole: int) -> str:

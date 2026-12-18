@@ -482,3 +482,64 @@ def test_the_embedding_guide_is_listed_links_to_the_reference_and_gives_the_form
     ):
         text = (root / "docs/source" / source).read_text(encoding="utf-8")
         assert "how-to/okfreq-embed-report.md" in text, source
+
+
+def _rule_bodies(selector_part: str) -> list[str]:
+    """Return the declarations of every rule of the shipped sheet whose selector holds the text."""
+    return [body for sel, body in SELECTED if selector_part in sel]
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-019#S2
+def test_the_dash_of_an_option_pill_and_the_reset_of_a_path_are_set_by_rules() -> None:
+    assert _rule_bodies(".okfreq-report path)")  # the reset that keeps a host's element rule out
+    dashes = _rule_bodies(".okfreq-report .metro .opt .pill")
+    assert dashes and any("stroke-dasharray:4 3" in body for body in dashes)
+    selector = next(sel for sel, body in SELECTED if "stroke-dasharray:4 3" in body)
+    assert selector == f":where({WRAPPER} .metro .opt .pill){WEIGHT}"
+    for element in ("text", "tspan", "g", "circle", "rect"):
+        assert any(sel.startswith(f":where({WRAPPER} {element}") for sel, _ in SELECTED), element
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S14
+def test_no_text_of_the_map_is_underlined_and_the_links_outside_it_are() -> None:
+    link = [
+        i
+        for i, (sel, body) in enumerate(SELECTED)
+        if sel == f":where({WRAPPER} a){WEIGHT}" and "text-decoration:underline" in body
+    ]
+    assert link
+    plain = [
+        i
+        for i, (sel, body) in enumerate(SELECTED)
+        if f"{WRAPPER} .metro .tr" in sel and "text-decoration:none" in body
+    ]
+    assert plain and plain[0] > link[0]
+    selector = SELECTED[plain[0]][0]
+    assert f"{WRAPPER} .metro .tr)" in selector or f"{WRAPPER} .metro .tr," in selector
+    assert f"{WRAPPER} .metro .tr *" in selector
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-019#S1
+def test_the_count_beside_a_heading_has_a_setting_that_defaults_to_the_soft_text() -> None:
+    settings = next(body for sel, body in SELECTED if sel == f":where({WRAPPER}){WEIGHT}")
+    assert "--okfreq-count:var(--okfreq-soft)" in settings.replace(" ", "")
+    small = [body for sel, body in SELECTED if "h2 small" in sel]
+    assert small and all("color:var(--okfreq-count)" in body for body in small)
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-019#S1
+def test_the_search_field_keeps_the_focus_ring_of_the_report() -> None:
+    field = [body for sel, body in SELECTED if f"{WRAPPER}.search input" in sel]
+    assert field and all("outline" not in body for body in field)
+    ring = [body for sel, body in SELECTED if sel.startswith(f":where({WRAPPER} :focus-visible")]
+    assert ring and "--okfreq-focus" in ring[0]
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-019#S4
+def test_the_script_reads_the_two_search_texts_from_the_field_and_keeps_its_defaults() -> None:
+    script = _asset("viewer.js")
+    for attribute in ("data-okfreq-hint", "data-okfreq-nothing"):
+        assert f'getAttribute("{attribute}")' in script, attribute
+    assert "Type a word, an ID or the end of one (such as 12), or a file name." in script
+    assert "Nothing matches “{q}”." in script
+    assert '"{q}"' in script

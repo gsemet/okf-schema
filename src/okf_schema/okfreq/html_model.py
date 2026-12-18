@@ -538,6 +538,15 @@ class ScopeStats:
     paths_total: int = 0
     paths_tested: int = 0
     paths_accepted: int = 0
+    fully_traceable: int = 0
+    exemptions: int = 0
+    scenarios_total: int = 0
+    scenarios_tested: int = 0
+    strs_covered: int = 0
+    known_issues: int = 0
+    lifecycles: dict[str, int] = field(default_factory=dict)
+    # lifecycle -> tier -> count, of the retired requirements of the scope
+    retired: dict[str, dict[str, int]] = field(default_factory=dict)
 
 
 @dataclass
@@ -564,7 +573,11 @@ class Stats:
     test_files: int = 0
     derive_count: int = 0
     strs_with_tests: int = 0
+    known_issues: int = 0
     scopes: list[ScopeStats] = field(default_factory=list)
+    # every scope, in the order of the areas, with the retired-only ones; ``scopes`` is the part of
+    # it that holds an active requirement, which the home page's table lists
+    every_scope: dict[str, ScopeStats] = field(default_factory=dict)
     # tier name -> (active, targets, implemented, tested) for the tiers besides StRS and SwRS
     other_tiers: dict[str, tuple[int, int, int, int]] = field(default_factory=dict)
 
@@ -588,6 +601,7 @@ class Model:
     project: Path
     example: Req | None = None
     version: str = "unknown"
+    folder_links: bool = False
 
     def area(self, scope: str) -> Area:
         """Return the area of a scope."""
@@ -866,10 +880,15 @@ def _figures(
     """Count every figure of the reports from the active requirements."""
     stats = Stats()
     scope_stats: dict[str, ScopeStats] = {}
+    every: dict[str, ScopeStats] = {name: ScopeStats(name) for name in by_area}
     for req in retired:
         row = stats.retired.setdefault(req.lifecycle, {})
         row[req.tier] = row.get(req.tier, 0) + 1
         stats.retired_total += 1
+        scoped = every.setdefault(req.scope, ScopeStats(req.scope)).retired.setdefault(
+            req.lifecycle, {}
+        )
+        scoped[req.tier] = scoped.get(req.tier, 0) + 1
     code: set[str] = set()
     tests: set[str] = set()
     strs_ids = {r.id for r in active if r.tier == USE_CASE_TIER}
@@ -892,7 +911,10 @@ def _figures(
     other: dict[str, list[int]] = {}
     for req in active:
         stats.lifecycles[req.lifecycle] = stats.lifecycles.get(req.lifecycle, 0) + 1
-        sc = scope_stats.setdefault(req.scope, ScopeStats(req.scope))
+        sc = scope_stats.setdefault(req.scope, every.setdefault(req.scope, ScopeStats(req.scope)))
+        sc.lifecycles[req.lifecycle] = sc.lifecycles.get(req.lifecycle, 0) + 1
+        stats.known_issues += len(req.known_issues)
+        sc.known_issues += len(req.known_issues)
         area = by_area[req.scope]
         if req.tier == USE_CASE_TIER:
             stats.active_strs += 1
@@ -900,6 +922,7 @@ def _figures(
             area.use_cases += 1
             if req.tested == "yes":
                 stats.strs_covered += 1
+                sc.strs_covered += 1
             for path in req.declared:
                 stats.paths_total += 1
                 sc.paths_total += 1
@@ -922,9 +945,12 @@ def _figures(
         sc.swrs += 1
         area.behaviours += 1
         stats.exemptions += req.implemented == "exempt"
+        sc.exemptions += req.implemented == "exempt"
         for scenario in req.declared:
             stats.scenarios_total += 1
+            sc.scenarios_total += 1
             stats.scenarios_tested += bool(scenario.tested_in)
+            sc.scenarios_tested += bool(scenario.tested_in)
         if req.coverage_target:
             stats.targets += 1
             sc.targets += 1
@@ -937,6 +963,7 @@ def _figures(
                 sc.tested += 1
             if req.implemented == "yes" and req.tested == "yes":
                 stats.fully_traceable += 1
+                sc.fully_traceable += 1
                 area.traceable += 1
     stats.other_tiers = {name: (t[0], t[1], t[2], t[3]) for name, t in other.items()}
     derived = [
@@ -945,4 +972,5 @@ def _figures(
     stats.derive_count = len(derived)
     order = {name: index for index, name in enumerate(by_area)}
     stats.scopes = sorted(scope_stats.values(), key=lambda s: order.get(s.scope, 999))
+    stats.every_scope = dict(sorted(every.items(), key=lambda item: order.get(item[0], 999)))
     return stats

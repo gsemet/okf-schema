@@ -87,11 +87,16 @@ Each body is one HTML fragment, UTF-8: what `<main>` holds in the site, in one w
 - The use case bodies hold the metro map as SVG, and a narrow-screen list of the same paths.
   The Play buttons carry the `hidden` attribute; `viewer.js` removes it, so that with JavaScript
   off no Play button shows, with or without `viewer.css`.
+- The numbers of the map (coordinates, sizes, the width the map asks for) are rounded half up:
+  a value of 200.5 is written 201, and a whole value is written without a decimal point (91,
+  never 91.0). A host that draws the same map from the same figures gets the same numbers.
 - A use case with a diagram has exactly one `<pre class="mermaid">` in its body. Its text is the
   Mermaid source, also given as `diagram` in the manifest. Left alone, it reads as text. See
   [diagrams](#okfreq-formats-diagrams).
 - Links between pages are relative and end in `index.html`. They hold when the host keeps the
-  tree at any address. No link depends on the report being at the root of the host.
+  tree at any address. No link depends on the report being at the root of the host. With
+  `--folder-links` they leave out `index.html` and end in the folder (see
+  [links without `index.html`](#okfreq-formats-folder-links)).
 - Links to source and test files are absolute GitHub addresses at the built commit when the
   project's Git `origin` is on GitHub; otherwise the file name is plain text.
 - No appearance is fixed in an inline style. A value measured for one page, the map's minimum
@@ -109,14 +114,27 @@ Each body is one HTML fragment, UTF-8: what `<main>` holds in the site, in one w
   "figures": {
     "active_requirements": {"StRS": 4, "SwRS": 11},
     "coverage_targets": 10, "implemented": 9, "tested": 8,
-    "implemented_percent": 90.0, "tested_percent": 80.0
+    "implemented_percent": 90.0, "tested_percent": 80.0,
+    "fully_traceable": 7, "fully_traceable_percent": 70.0, "exemptions": 1,
+    "paths": {"total": 6, "tested": 5, "accepted": 4},
+    "scenarios": {"total": 22, "tested": 20},
+    "stakeholder_test_coverage": {
+      "mode": "linked-swrs-and-acceptance-paths", "covered": 3, "total": 4, "percent": 75.0
+    },
+    "lifecycles": {"approved": 12, "draft": 3},
+    "retired": {"total": 2, "by_lifecycle": {"deprecated": {"SwRS": 1}, "superseded": {"SwRS": 1}}},
+    "known_issues": 2
   },
+  "links": "index",
   "assets": {"stylesheet": "viewer.css", "script": "viewer.js", "search_index": "search-index.js"},
   "scopes": [
     {"id": "payments", "title": "Payments",
      "description": "Taking a payment and *refunding* it.",
      "description_html": "Taking a payment and <em>refunding</em> it.",
-     "apart": false, "colour": "#1d4ed8", "path": "payments"}
+     "apart": false, "colour": "#1d4ed8", "path": "payments",
+     "figures": {"active_requirements": {"StRS": 2, "SwRS": 5}, "coverage_targets": 5,
+                 "implemented": 5, "tested": 4, "implemented_percent": 100.0,
+                 "tested_percent": 80.0, "...": "the keys of the top-level figures"}}
   ],
   "pages": [
     {"path": "payments/StRS-PAY-001", "level": "use-case", "id": "StRS-PAY-001",
@@ -129,8 +147,17 @@ Each body is one HTML fragment, UTF-8: what `<main>` holds in the site, in one w
      "diagram": "flowchart LR\n  customer --> pay"}
   ],
   "requirements": {
-    "StRS-PAY-001": {"scope": "payments", "path": "payments/StRS-PAY-001", "active": true},
-    "SwRS-PAY-009": {"scope": "payments", "path": null, "active": false}
+    "StRS-PAY-001": {"scope": "payments", "path": "payments/StRS-PAY-001", "active": true,
+                     "file": "requirements/tiers/strs/payments/StRS-PAY-001.md",
+                     "implemented_in_files": [], "tested_in_files": [], "known_issues": []},
+    "SwRS-PAY-002": {"scope": "payments", "path": "payments/SwRS-PAY-002", "active": true,
+                     "file": "requirements/tiers/swrs/payments/SwRS-PAY-002.md",
+                     "implemented_in_files": ["src/pay/refund.py"],
+                     "tested_in_files": ["tests/test_refund.py"],
+                     "known_issues": ["A refund over 30 days old needs a manual step."]},
+    "SwRS-PAY-009": {"scope": "payments", "path": null, "active": false,
+                     "file": "requirements/tiers/swrs/payments/SwRS-PAY-009.md",
+                     "implemented_in_files": [], "tested_in_files": [], "known_issues": []}
   }
 }
 ```
@@ -142,8 +169,17 @@ Each body is one HTML fragment, UTF-8: what `<main>` holds in the site, in one w
 | `generated_at` | the date of the run, the same value the report's pages show |
 | `generated_by` | `tool` and `version` of okfreq |
 | `title` | the name of the report |
-| `figures` | counted as on the report's home page, from active requirements only; `active_requirements` has one entry per tier |
-| `figures.implemented_percent`, `figures.tested_percent` | the share of the coverage targets linked to code and to tests, rounded to one decimal; `null` when there is no target |
+| `figures` | counted as on the report's home page, from active requirements only; `active_requirements` has one entry per tier. The keys are listed below |
+| `figures.implemented_percent`, `figures.tested_percent` | the share of the coverage targets linked to code and to tests, rounded to **two decimals**; `null` when there is no target |
+| `figures.fully_traceable`, `figures.fully_traceable_percent` | the coverage targets with code and tests, and their share of `coverage_targets` (two decimals; `null` when there is no target): the home page's "fully traceable" card |
+| `figures.exemptions` | the behaviours exempt from code and test by a marker exemption |
+| `figures.paths` | `total`, `tested` and `accepted`: the paths declared by the use cases, those a test walks and those a test closest to the real product accepts |
+| `figures.scenarios` | `total` and `tested`: the scenarios the behaviours declare, and those a test covers |
+| `figures.stakeholder_test_coverage` | `mode` (the project's coverage mode), `covered` (use cases covered under that mode), `total` (active use cases) and `percent` (two decimals; `null` when there is no use case) |
+| `figures.lifecycles` | the number of active requirements by lifecycle value |
+| `figures.retired` | `total`, and `by_lifecycle`: for each retired lifecycle, the count by tier |
+| `figures.known_issues` | the number of known limits of active requirements: the sum of the `known_issues` lists below |
+| `links` | `index` (the default) when the links of the bodies and of `search-index.js` end in `index.html`, `folder` when `--folder-links` left it out; see [links without `index.html`](#okfreq-formats-folder-links) |
 | `assets` | `stylesheet`, `script` and `search_index`, the file names, relative to the manifest |
 | `scopes` | every scope that has a page, in the order of the reports |
 | `scopes[].id` | the scope's identifier |
@@ -153,6 +189,7 @@ Each body is one HTML fragment, UTF-8: what `<main>` holds in the site, in one w
 | `scopes[].apart` | `true` for a scope set apart under "Other areas" |
 | `scopes[].colour` | the scope's default colour; a host's setting replaces it (see [colour settings](#okfreq-formats-settings)) |
 | `scopes[].path` | the folder of the scope's page |
+| `scopes[].figures` | the same keys as `figures`, counted on that scope's active requirements (`retired`: its retired ones); percentages are `null` for a scope with no coverage target. It holds what the home page's table of scopes shows, and more |
 | `pages` | every page, home page first |
 | `pages[].path` | the page's folder, with `/`, relative to the manifest; `""` for the home page |
 | `pages[].level` | `home`, `scope`, `use-case`, `behaviour`, or `other` for a requirement of another tier |
@@ -164,13 +201,47 @@ Each body is one HTML fragment, UTF-8: what `<main>` holds in the site, in one w
 | `pages[].body` | the body file, relative to the manifest |
 | `pages[].diagram` | the Mermaid source of a use case diagram, unescaped; absent when the page has none |
 | `requirements` | every requirement of the bundle, active or not, by identifier; a retired one has its scope, `active: false` and `path: null`, because it has no page |
+| `requirements[].file` | the project-relative path of the requirement's Markdown file, with `/`; a host can link a retired requirement with it, without reading a body |
+| `requirements[].implemented_in_files`, `requirements[].tested_in_files` | the project-relative files, with `/`, sorted, that the requirement's own page lists under "Implemented in" and "Tested by"; empty for a use case, whose evidence is per path on its page |
+| `requirements[].known_issues` | the lines of the requirement's known limits, as its page's "Known limits (n)" list writes them, in file order, without the `Known issue:` prefix; empty when there are none |
 
 - Two values are not plain text: `scopes[].description` is Markdown source and
   `scopes[].description_html` is HTML. Every other value is plain text, and the host escapes it.
-- The manifest holds no body, no owner e-mail and no absolute path.
+- The manifest holds no body, no snippet of code, no owner e-mail and no absolute path. A host
+  that shows the lines of a marker opens the files and cuts them itself.
+- The percentages of the manifest have two decimals (`33.33`); the pages of the report keep one
+  (`33.3%`). A host that wants a page's one decimal rounds the manifest's value itself.
 - The figures can differ from the totals of the JSON report, which count differently:
   the JSON report counts retired requirements as coverage targets, and reads 100 % when there
-  is no target, where the manifest reads `null`.
+  is no target, where the manifest reads `null`. `figures.fully_traceable_percent` is the home
+  page's "fully traceable" share, which the JSON report gives as
+  `totals.combined_coverage_percent`.
+
+(okfreq-formats-folder-links)=
+## Links without `index.html`
+
+By default every link between bodies, every link of `search-index.js` and every breadcrumb
+target ends in `index.html`, so that the pages open from a disk. A host served by a web server
+asks for links to the folder instead:
+
+```console
+okfreq generate-report requirements --html-chunks chunks --folder-links
+```
+
+| Link from `core/SwRS-A-1` to | Default | With `--folder-links` |
+|---|---|---|
+| `core/SwRS-A-2` | `../SwRS-A-2/index.html` | `../SwRS-A-2/` |
+| the home page | `../../index.html` | `../../` |
+| the same page | `index.html` | `./` |
+
+- `--folder-links` is valid only with `--html-chunks`. Given alone it is refused, with a message
+  that names both options, exit status 1, and nothing is written.
+- It changes the links of the bodies and of the chunks' `search-index.js` only. The body files
+  stay `index.html` (`pages[].body` does not change), and the manifest records the choice in
+  `links`: `"folder"`, where the default is `"index"`.
+- `--html-site` and `--html-single` do not change, in a run that also writes chunks with the
+  option: the site's links still end in `index.html`.
+- The server must give the folder's `index.html` for an address that ends in `/`, as most do.
 
 (okfreq-formats-hooks)=
 ## Hooks: History and Search
@@ -188,6 +259,8 @@ classic scripts, from the delivered folder. These names are covered by the forma
 | `/` | opens the search, except while the reader types in a field |
 | `Escape` | closes the search |
 | `data-okfreq-slash="off"` | on `#search`: the script ignores `/`, so the host's own use of `/` works; the button and Escape work as before |
+| `data-okfreq-hint` | on `#search`: the text shown while the query has fewer than two characters; default `Type a word, an ID or the end of one (such as 12), or a file name.` |
+| `data-okfreq-nothing` | on `#search`: the text shown when nothing matches, where `{q}` stands for the query (escaped); default `Nothing matches “{q}”.` |
 | `search-index.js` | the search data; sets `window.SEARCH`, with links relative to the folder of `viewer.js` |
 | `okfreq-history` | the `localStorage` key that keeps the state of History |
 | `okfreq-report` | the class of the wrapper; on `#search` too |
@@ -199,6 +272,16 @@ classic scripts, from the delivered folder. These names are covered by the forma
 - `/` opens the search unless `data-okfreq-slash="off"` is on `#search`. Sphinx and many sites
   use `/` for their own search: turn it off there.
 - Escape closes the search. Both keys are covered by the format number.
+- `data-okfreq-hint` and `data-okfreq-nothing` change the two texts of the script, for a site in
+  another language. A missing or empty attribute gives the default. The script writes the
+  attribute as text, never as HTML.
+- The search field `#q` shows the focus ring (`--okfreq-focus`) when a keyboard user reaches it.
+  The browser's clear button of a search field stays. A host that does not want it hides it with a
+  rule of its own:
+
+  ```css
+  .okfreq-report.search input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+  ```
 
 ## Class names
 
@@ -222,6 +305,7 @@ not in the bodies and not in the contract. Select by class, and nest your select
 |---|---|
 | `lead` | the introduction paragraph of the home page and the description of a scope |
 | `hint` | an explanatory note |
+| `paths-hint` | the note under the heading "Paths" of a use case page, with `hint` |
 | `layers` | the list of the three layers |
 | `areas` | the table of scopes |
 | `arow` | one row of it, a link or a div with a link; with `head`, its header row |
@@ -240,6 +324,7 @@ not in the bodies and not in the contract. Select by class, and nest your select
 | Class | What it marks |
 |---|---|
 | `eyebrow` | the small line above the `<h1>`: swatch and the kind of page |
+| `scope-id` | the scope's identifier, in a `<code>` of a scope page's eyebrow |
 | `facts` | the line of figures under a title |
 | `line` | the list of use cases of a scope, drawn as a line of stops |
 | `stop` | one use case in that list (a link, or a div when retired) |
@@ -267,7 +352,7 @@ not in the bodies and not in the contract. Select by class, and nest your select
 | `pager`, `next` | the links to the next behaviour, and the one at the right |
 | `retired` | a retired requirement; hidden until History is on |
 | `tag`, `waived`, `missing` | a small label, and its variants for a waived acceptance and a missing item |
-| `src` | the link to a requirement's Markdown file |
+| `src` | the file path of a retired requirement's Markdown file, in the form of the code and test lists (`dir` for the folder, then the name): a link (`<a>`) to the file at the built commit when the project's `origin` is on GitHub, plain text (`<span>`) otherwise |
 | `by` | the note that names the replacement of a retired requirement |
 | `soft` | a muted inline text |
 | `code` | a monospace part of a text of the map |
@@ -305,7 +390,7 @@ not in the bodies and not in the contract. Select by class, and nest your select
 | `back` | a step that goes back to an earlier state |
 | `opt` | another outcome of a step |
 | `end` | the end of an other outcome |
-| `pill` | the box that holds a behaviour's identifier |
+| `pill` | the box that holds a behaviour's identifier; with `opt` on its group, its outline is dashed by a rule of `viewer.css` (`.metro .opt .pill`), not by an attribute |
 | `pt` | the text in the pill |
 | `verb` | the caption of a step |
 | `oid` | the identifier of another outcome |
@@ -351,6 +436,7 @@ button. `scopes[].colour` of the manifest is the default value, not the host's.
 | `--okfreq-paper` | the background of cards, rows, tables and code blocks |
 | `--okfreq-ink` | the text colour |
 | `--okfreq-soft` | the muted text colour |
+| `--okfreq-count` | the colour of the count beside a heading (`h2 small`); by default the value of `--okfreq-soft` |
 | `--okfreq-line` | borders and rules |
 | `--okfreq-faint` | very light lines and the grey of an unused item |
 | `--okfreq-link` | links |
@@ -382,14 +468,15 @@ brand colour, or a theme button): see the guide
 | `--okfreq-bg` | `#ffffff` | the page, the top bar and the panels it carries |
 | `--okfreq-paper` | `#fafafa` | cards, the map and the search box |
 | `--okfreq-ink` | `#000000` | text |
-| `--okfreq-soft` | `#595959` | secondary text, including the counts beside headings; 4.5:1 or more on the three surfaces |
+| `--okfreq-soft` | `#595959` | secondary text; 4.5:1 or more on the three surfaces |
+| `--okfreq-count` | `var(--okfreq-soft)` | the counts beside headings: the look is the secondary text colour until a host sets another |
 | `--okfreq-line` | `#d9d9d9` | borders |
 | `--okfreq-faint` | `#cccccc` | pale lines and separators only, never text |
 | `--okfreq-code-bg` | `#f2f2f2` | inline code |
 | `--okfreq-quote-bg` | `#f5f5f5` | block quotes |
 | `--okfreq-alt` | `#8c8c8c` | optional steps of the map |
 | `--okfreq-link` | `#333333` | links |
-| `--okfreq-focus` | `#333333` | the focus ring of every control of the report, whatever the scope |
+| `--okfreq-focus` | `#333333` | the focus ring of every control of the report, whatever the scope, the search field included |
 | `--okfreq-p1` | `#555555` | path 1 of the map; a dark grey, distinct from the optional steps |
 | `--okfreq-area-apart` | `#737373` | the scopes set apart |
 
@@ -422,9 +509,12 @@ layout, hidden parts.
   the value the report should have, as in `.content .okfreq-report h2 { … }` or
   `.okfreq-report a:visited { … }`.
 - **Shapes of the map.** On the SVG shape elements `path`, `circle` and `rect`, a host rule on the
-  bare element can still change the paint of a few parts of the map: the dash of other outcomes
-  and pills, and the width and caps of the hit lines and back arcs. Select those by class
-  (`.ln`, `.hit`, `.pill`).
+  bare element can still change the paint of a few parts of the map: the dash of the lines of
+  other outcomes, and the width and caps of the hit lines and back arcs. Select those by class
+  (`.ln`, `.hit`). The dash of the pill of another outcome is set by a rule of the report
+  (`.metro .opt .pill`), so a bare `rect` rule of the host does not remove it.
+- **Underline.** No text of the map is underlined, although a step that cites a behaviour is a
+  link; the links outside the map keep their underline.
 - **`!important` is in two rules only.** One hides the retired requirements while History is
   off; the other hides the closed search box. So `.brow { display: grid }` in a host does not
   show retired entries by accident. A host that wants neither rule leaves `viewer.css` out.

@@ -2,8 +2,9 @@
 
 Each page is built whole in memory as a string by :func:`build_site_pages`;
 :mod:`okf_schema.okfreq.html_report` writes them. Every link is relative and ends in
-``index.html``, so the site opens from disk. All text that comes from a requirement or from the
-project is escaped; the search data is a script with its ``<`` escaped.
+``index.html``, so the site opens from disk; chunks written with ``--folder-links`` leave it out.
+All text that comes from a requirement or from the project is escaped; the search data is a
+script with its ``<`` escaped.
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ from .html_common import (
     description_text,
     esc,
     kind_class,
-    page_link,
+    link_to,
     percent,
     plural,
     ratio,
@@ -67,6 +68,25 @@ HISTORY_SCRIPT = (
 _LEAD = re.compile(r"^As an? [^,]+, ")
 _RULE_WORDS = re.compile(r"\bSHALL(?: NOT)?\b")
 _KNOWN = re.compile(r"^Known issue:\s*")
+
+
+def known_limit(issue: str) -> str:
+    """Return a known-issue line as the page's "Known limits" list shows it.
+
+    .. versionadded:: 0.20.0
+
+    Args:
+        issue:
+            An item of ``Req.known_issues``: the line without its dash.
+
+    Returns:
+        The line without its ``Known issue:`` prefix.
+
+    Examples:
+        >>> known_limit("Known issue: slow on very large bundles")
+        'slow on very large bundles'
+    """
+    return _KNOWN.sub("", issue)
 
 
 @dataclass
@@ -161,7 +181,7 @@ def document(model: Model, page: Page) -> str:
         + (
             f'<span aria-current="page">{esc(text)}</span>'
             if target is None
-            else f'<a href="{esc(page_link(page.dir, target))}">{esc(text)}</a>'
+            else f'<a href="{esc(link_to(model, page.dir, target))}">{esc(text)}</a>'
         )
         for index, (text, target) in enumerate(page.crumbs)
     )
@@ -222,9 +242,14 @@ def _strip_lead(need: str) -> str:
     return _LEAD.sub("", need)
 
 
-def _file_item(model: Model, file: str) -> str:
+def _file_name(file: str) -> str:
+    """Return a project file as the lists of code and tests write it: its folder, then its name."""
     cut = file.rfind("/") + 1
-    inner = f'<span class="dir">{esc(file[:cut])}</span>{esc(file[cut:])}'
+    return f'<span class="dir">{esc(file[:cut])}</span>{esc(file[cut:])}'
+
+
+def _file_item(model: Model, file: str) -> str:
+    inner = _file_name(file)
     link = model.links.blob(file)
     return f'<li><a href="{esc(link)}">{inner}</a></li>' if link else f"<li>{inner}</li>"
 
@@ -235,6 +260,7 @@ def _file_list(model: Model, files: list[str]) -> str:
     return f'<ul class="files">{"".join(_file_item(model, f) for f in files)}</ul>'
 
 
+# @implements_req SwRS-OKFSCHEMA-OKFREQ-016
 def _retired_note(model: Model, from_dir: str, req: Req) -> str:
     links = []
     for other in model.replacements_of(req):
@@ -246,8 +272,13 @@ def _retired_note(model: Model, from_dir: str, req: Req) -> str:
         )
     by = f"superseded by {', '.join(links)}" if links else esc(req.lifecycle)
     source = model.links.blob(req.file)
-    md = f' <a class="src" href="{esc(source)}">Markdown file</a>' if source else ""
-    return f'<span class="tag">{esc(req.lifecycle)}</span> <span class="by">{by}</span>{md}'
+    inner = _file_name(req.file)
+    file = (
+        f'<a class="src" href="{esc(source)}">{inner}</a>'
+        if source
+        else f'<span class="src">{inner}</span>'
+    )
+    return f'<span class="tag">{esc(req.lifecycle)}</span> <span class="by">{by}</span> {file}'
 
 
 def _brow(model: Model, from_dir: str, req: Req, on_map: set[str] | None = None) -> str:
@@ -488,7 +519,7 @@ def _figures(model: Model) -> str:
         ", ".join(f"{count} {esc(name)}" for name, count in sorted(s.lifecycles.items())) or "none"
     )
     rows = "".join(
-        f'<tr><td><a href="{esc(page_link("", area_dir(sc.scope)))}">'
+        f'<tr><td><a href="{esc(link_to(model, "", area_dir(sc.scope)))}">'
         f"{esc(model.area(sc.scope).title)}</a></td><td>"
         f"{sc.strs}</td>"
         f"<td>{sc.swrs}</td><td>{_cell(sc.implemented, sc.targets)}</td><td>"
@@ -571,7 +602,7 @@ def _state(targets: int, value: int) -> str:
     return "n/a" if targets == 0 else f"{value} / {targets}"
 
 
-def _area_rows(areas: list[Area]) -> str:
+def _area_rows(model: Model, areas: list[Area]) -> str:
     """Return the rows of a list of areas on the home page.
 
     A row with a description cannot be one link, because a description may hold a link: its title
@@ -579,7 +610,7 @@ def _area_rows(areas: list[Area]) -> str:
     """
     rows = []
     for a in areas:
-        href = esc(page_link("", area_dir(a.id)))
+        href = esc(link_to(model, "", area_dir(a.id)))
         numbers = f'<span class="num">{a.use_cases}</span><span class="num">{a.behaviours}</span>'
         if a.description:
             rows.append(
@@ -607,8 +638,8 @@ def _area_list(rows: str) -> str:
 def home_page(model: Model) -> Page:
     """Return the home page: layers, areas, what requirements are, an example and the figures."""
     s = model.stats
-    rows = _area_rows([a for a in model.areas if not a.apart])
-    apart_rows = _area_rows([a for a in model.areas if a.apart])
+    rows = _area_rows(model, [a for a in model.areas if not a.apart])
+    apart_rows = _area_rows(model, [a for a in model.areas if a.apart])
     others = "".join(
         f"<li><b>{esc(name)}</b><span>{plural(active, 'requirement')} of another tier.</span>"
         f"<code>{esc(_state(targets, imp))} implemented, {esc(_state(targets, tst))} tested</code>"
@@ -693,7 +724,7 @@ def area_page(model: Model, scope: str) -> Page:
     for uc in (r for r in model.active if r.tier == USE_CASE_TIER and r.scope == scope):
         count = len(model.behaviours_of(uc.id))
         items.append(
-            f'<li><a class="stop" href="{esc(page_link(here, req_dir(uc)))}"><span class="id">'
+            f'<li><a class="stop" href="{esc(link_to(model, here, req_dir(uc)))}"><span class="id">'
             f"{esc(uc.id)}</span>"
             f'<span class="t">{esc(uc.title)}</span><span class="need">'
             f"{esc(_strip_lead(uc.user_need))}</span>"
@@ -726,7 +757,7 @@ def area_page(model: Model, scope: str) -> Page:
                 + "".join(_brow(model, here, r) for r in members)
                 + "</div>\n"
             )
-    identifier = f" <code>{esc(scope)}</code>" if area.title != scope else ""
+    identifier = f' <code class="scope-id">{esc(scope)}</code>' if area.title != scope else ""
     sentence = (
         f'<p class="lead">{description_html(area.description)}</p>\n' if area.description else ""
     )
@@ -776,7 +807,8 @@ def _declared_section(model: Model, uc: Req) -> str:
     )
     return (
         f"<h2>Paths <small>{len(uc.declared)}</small></h2>\n"
-        '<p class="hint">A path is tested by a test that walks it and accepted by a test closest '
+        '<p class="hint paths-hint">'
+        "A path is tested by a test that walks it and accepted by a test closest "
         "to the real product. "
         "Each marker names the path by its <code>S&lt;n&gt;</code> id.</p>\n"
         f"{rows}\n"
@@ -899,7 +931,7 @@ def _where(model: Model, here: str, req: Req) -> str:
         parent = model.by_id.get(parent_id)
         if parent is None or not parent.active:
             continue
-        link = f'<a href="{esc(page_link(here, req_dir(parent)))}">{esc(parent.id)}</a>'
+        link = f'<a href="{esc(link_to(model, here, req_dir(parent)))}">{esc(parent.id)}</a>'
         if parent.tier != USE_CASE_TIER:
             blocks.append(
                 f'<div class="where"><p>Derives from {esc(parent.tier)} {link}.</p></div>'
@@ -1009,7 +1041,7 @@ def behaviour_page(model: Model, req: Req) -> Page:
     )
     known = (
         f'<details class="known"><summary>Known limits ({len(req.known_issues)})</summary><ul>'
-        + "".join(f"<li>{esc(_KNOWN.sub('', i))}</li>" for i in req.known_issues)
+        + "".join(f"<li>{esc(known_limit(i))}</li>" for i in req.known_issues)
         + "</ul></details>"
         if req.known_issues
         else ""
@@ -1023,13 +1055,14 @@ def behaviour_page(model: Model, req: Req) -> Page:
         pager = (
             f'<nav class="pager" aria-label="Behaviours of {esc(parent.id) if parent else ""}">'
             + (
-                f'<a href="{esc(page_link(here, req_dir(before)))}">← {esc(before.id)}: '
+                f'<a href="{esc(link_to(model, here, req_dir(before)))}">← {esc(before.id)}: '
                 f"{esc(before.title)}</a>"
                 if before
                 else "<span></span>"
             )
             + (
-                f'<a class="next" href="{esc(page_link(here, req_dir(after)))}">{esc(after.id)}: '
+                f'<a class="next" href="{esc(link_to(model, here, req_dir(after)))}">'
+                f"{esc(after.id)}: "
                 f"{esc(after.title)} →</a>"
                 if after
                 else ""
@@ -1096,7 +1129,7 @@ def search_items(model: Model) -> list[dict[str, object]]:
             "k": "Area",
             "t": a.title,
             "s": a.id,
-            "h": page_link("", area_dir(a.id)),
+            "h": link_to(model, "", area_dir(a.id)),
             **_match_only(description_text(a.description)),
         }
         for a in model.areas
@@ -1104,7 +1137,7 @@ def search_items(model: Model) -> list[dict[str, object]]:
 
     def folder(req_or_scope: Req | str) -> str:
         target = area_dir(req_or_scope) if isinstance(req_or_scope, str) else req_dir(req_or_scope)
-        return page_link("", target)
+        return link_to(model, "", target)
 
     tiers = [USE_CASE_TIER, BEHAVIOUR_TIER, *_other_tier_names(model)]
     for tier in tiers:

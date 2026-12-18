@@ -903,6 +903,13 @@ def _kept_figures(model: html_model.Model) -> dict[str, Any]:
     figures = dataclasses.asdict(model.stats)
     for name in ("retired", "retired_total"):
         figures.pop(name)
+    # the part of a scope that counts its retired requirements is the one thing that may change
+    for scope in figures.pop("scopes"):
+        scope.pop("retired")
+        figures.setdefault("scope_rows", []).append(scope)
+    for scope in figures.pop("every_scope").values():
+        scope.pop("retired")
+        figures.setdefault("every_scope_rows", []).append(scope)
     figures["states"] = {r.id: (r.implemented, r.tested) for r in model.active}
     return figures
 
@@ -1156,7 +1163,7 @@ def test_source_links_stay_plain_text_through_the_real_resolve_flow(
     for name, text in pages.items():
         assert "github.com" not in text and "gitlab" not in text, name
         assert "cccccccc" not in text, name
-        assert 'class="src"' not in text, name
+        assert '<a class="src"' not in text, name
     assert not re.search(r'<a [^>]*href="https?:', behaviour)
 
 
@@ -1255,7 +1262,10 @@ def test_site_shows_the_title_and_description_of_a_scope_where_the_area_is_named
     # A scope without title keeps its identifier and an empty description cell.
     assert '<a class="arow" href="gamma/index.html">' in home and ">gamma</span>" in home
     # The area page: title as the heading, identifier beside, description under it.
-    assert '<p class="eyebrow"><span class="sw area-1"></span>Area <code>beta</code></p>' in beta
+    assert (
+        '<p class="eyebrow"><span class="sw area-1"></span>'
+        'Area <code class="scope-id">beta</code></p>'
+    ) in beta
     assert "<h1>Beta *area*</h1>" in beta
     assert '<p class="lead">The <strong>second</strong> area' in beta
     assert "<title>Beta *area*: use cases and behaviours | demo requirements</title>" in beta
@@ -1846,7 +1856,7 @@ def test_the_manifest_lists_every_requirement_with_its_scope_path_and_state(tmp_
         active = record["frontmatter"].get("req_lifecycle") not in html_model.RETIRED_LIFECYCLES
         assert entry["scope"] == record["scope"] and entry["active"] is active, record["id"]
         assert entry["path"] == (f"{record['scope']}/{record['id']}" if active else None)
-    assert listed[SWRS_2] == {"scope": "default", "path": None, "active": False}
+    assert listed[SWRS_2]["path"] is None and listed[SWRS_2]["active"] is False
     assert listed[SWRS_1]["path"] == f"default/{SWRS_1}"
     pages = {page["path"] for page in manifest["pages"]}
     assert all(entry["path"] in pages for entry in listed.values() if entry["path"])
@@ -2090,8 +2100,10 @@ def test_every_text_colour_reaches_4_5_to_1_on_the_three_surfaces() -> None:
 # @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S13
 def test_counts_beside_headings_use_secondary_text_and_pale_grey_colours_no_text() -> None:
     viewer, frame = _shipped("viewer.css"), _shipped("site.css")
-    small = [s for s in _rules_declaring(viewer, r"color:var\(--okfreq-soft\)") if "h2 small" in s]
+    small = [s for s in _rules_declaring(viewer, r"color:var\(--okfreq-count\)") if "h2 small" in s]
     assert small
+    # the count has its own setting, which by default is the secondary text colour
+    assert _default_settings()["count"] == "var(--okfreq-soft)"
     assert not list(_rules_declaring(viewer, r"(?<![\w-])color:var\(--okfreq-faint\)"))
     assert not list(_rules_declaring(viewer, r"(?<![\w-])fill:var\(--okfreq-faint\)"))
     assert _rules_declaring(frame, r"(?<![\w-])color:var\(--faint\)") == {".crumbs .sep"}

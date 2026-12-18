@@ -40,7 +40,9 @@ derived_by: []
 implemented_in_files:
 - src/okf_schema/okfreq/html_pages.py
 tested_in_files:
+- tests/test_okfreq_html_metro.py
 - tests/test_okfreq_html_stylesheet.py
+- tests/test_okfreq_page_to_copy.py
 default_owner_email: gaetan@xeberon.net
 ---
 
@@ -55,15 +57,18 @@ When a host site embeds the bodies written by okfreq generate-report --html-chun
 - GIVEN a host that sets `--okfreq-ink` and `--okfreq-area-1` on `.okfreq-report`
 - WHEN a body is shown with `viewer.css`, in either load order
 - THEN the text and the first scope take the host's values, no colour or font is written
-  outside the settings, variables alone are enough for a full look with no class rule, and
-  `--okfreq-focus` sets the focus ring
+  outside the settings, variables alone are enough for a full look with no class rule,
+  `--okfreq-focus` sets the focus ring of every control, the search field included, and
+  `--okfreq-count` sets the colour of the counts beside the headings
 
 ### Scenario S2: Keep the stylesheet inside the report and below a class
 
 - GIVEN `viewer.css`
 - WHEN its rules are read
 - THEN each applies inside `.okfreq-report` or to it, weighs less than one class and more than
-  a host selector of bare elements, and `!important` is in two rules only
+  a host selector of bare elements, `!important` is in two rules only, and the dash of an option
+  pill and the reset of a path stroke are set by rules that a host rule of bare elements
+  does not undo
 
 ### Scenario S3: Keep the bodies free of appearance
 
@@ -76,7 +81,9 @@ When a host site embeds the bodies written by okfreq generate-report --html-chun
 - GIVEN a host that omits the History or Search controls
 - WHEN `viewer.js` runs
 - THEN no error occurs, it sets classes and no inline style, and `/` is left to the host when
-  the search carries `data-okfreq-slash="off"`
+  the search carries `data-okfreq-slash="off"`; the two texts of the search come from
+  `data-okfreq-hint` and `data-okfreq-nothing` when the field carries them, and are English
+  otherwise
 
 ### Scenario S5: Document every name
 

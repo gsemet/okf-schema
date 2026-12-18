@@ -57,6 +57,8 @@ scenarios:
   title: Build the site pages from the same bodies as the embeddable report
 - id: S13
   title: Write the HTML reports on a white page, light only
+- id: S14
+  title: Draw the map with rounded numbers and no underline
 derived_by: []
 implemented_in_files:
 - src/okf_schema/okfreq/cli.py
@@ -72,6 +74,7 @@ tested_in_files:
 - tests/test_okfreq_html_metro.py
 - tests/test_okfreq_html_report.py
 - tests/test_okfreq_html_stylesheet.py
+- tests/test_okfreq_manifest_contract.py
 default_owner_email: gaetan@xeberon.net
 ---
 
@@ -115,7 +118,8 @@ When okfreq generate-report receives --html-single or --html-site, okfreq SHALL 
 - WHEN either HTML report is written
 - THEN they are counted by lifecycle in a retired table, shown only behind the
   History button, listed in the search with their replacement, and never counted in
-  the implemented, tested or covered figures
+  the implemented, tested or covered figures; where one is shown, it names its requirement
+  file, as a link when the project has a GitHub origin and as plain text otherwise
 
 ### Scenario S5: Show other tiers and steps with no behaviour
 
@@ -196,6 +200,14 @@ When okfreq generate-report receives --html-single or --html-site, okfreq SHALL 
   with `--okfreq-focus`, and the rings of the `--html-site` frame's header, footer and History
   control are `#333333` too; `--html-chunks` carries the same default values, which a host's
   own setting replaces
+
+### Scenario S14: Draw the map with rounded numbers and no underline
+
+- GIVEN a use case map whose coordinates fall on a half, and an option step
+- WHEN `okfreq generate-report --html-site DIR` runs
+- THEN every number of the map is a whole number rounded half up (a half goes to the larger
+  one) and none ends with `.0`, the pill of an option is dashed by the stylesheet and not by an
+  attribute, and no text of the map is underlined
 
 ### Verification notes
 

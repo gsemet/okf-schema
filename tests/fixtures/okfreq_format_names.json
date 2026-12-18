@@ -14,7 +14,8 @@
         "assets",
         "scopes",
         "pages",
-        "requirements"
+        "requirements",
+        "links"
       ],
       "generated_by": [
         "tool",
@@ -26,7 +27,16 @@
         "implemented",
         "tested",
         "implemented_percent",
-        "tested_percent"
+        "tested_percent",
+        "fully_traceable",
+        "fully_traceable_percent",
+        "exemptions",
+        "paths",
+        "scenarios",
+        "stakeholder_test_coverage",
+        "lifecycles",
+        "retired",
+        "known_issues"
       ],
       "assets": [
         "stylesheet",
@@ -40,7 +50,8 @@
         "description_html",
         "apart",
         "colour",
-        "path"
+        "path",
+        "figures"
       ],
       "page": [
         "path",
@@ -61,7 +72,11 @@
       "requirement": [
         "scope",
         "path",
-        "active"
+        "active",
+        "file",
+        "implemented_in_files",
+        "tested_in_files",
+        "known_issues"
       ]
     },
     "page_levels": [
@@ -150,6 +165,7 @@
       "pager",
       "path-name",
       "path-row",
+      "paths-hint",
       "pill",
       "plain",
       "play",
@@ -172,6 +188,7 @@
       "scn-note",
       "scn-table",
       "scn-tests",
+      "scope-id",
       "search",
       "short-labels",
       "sid",
@@ -211,6 +228,7 @@
       "--okfreq-line",
       "--okfreq-faint",
       "--okfreq-link",
+      "--okfreq-count",
       "--okfreq-focus",
       "--okfreq-code-bg",
       "--okfreq-quote-bg",
@@ -258,7 +276,9 @@
     "script_attributes": [
       "data-play",
       "data-paths",
-      "data-okfreq-slash"
+      "data-okfreq-slash",
+      "data-okfreq-hint",
+      "data-okfreq-nothing"
     ],
     "script_attribute_patterns": [
       "data-step-"

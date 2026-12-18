@@ -16,8 +16,39 @@
     "implemented": 2,
     "tested": 2,
     "implemented_percent": 100.0,
-    "tested_percent": 100.0
+    "tested_percent": 100.0,
+    "fully_traceable": 2,
+    "fully_traceable_percent": 100.0,
+    "exemptions": 0,
+    "paths": {
+      "total": 1,
+      "tested": 1,
+      "accepted": 1
+    },
+    "scenarios": {
+      "total": 4,
+      "tested": 4
+    },
+    "stakeholder_test_coverage": {
+      "mode": "linked-swrs-and-acceptance-paths",
+      "covered": 1,
+      "total": 1,
+      "percent": 100.0
+    },
+    "lifecycles": {
+      "proposed": 3
+    },
+    "retired": {
+      "total": 1,
+      "by_lifecycle": {
+        "superseded": {
+          "SwRS": 1
+        }
+      }
+    },
+    "known_issues": 0
   },
+  "links": "index",
   "assets": {
     "stylesheet": "viewer.css",
     "script": "viewer.js",
@@ -31,7 +62,48 @@
       "description_html": "Selecting rows and writing them as a <em>CSV</em> report for offline review.",
       "apart": false,
       "colour": "#c2410c",
-      "path": "Core"
+      "path": "Core",
+      "figures": {
+        "active_requirements": {
+          "StRS": 1,
+          "SwRS": 2
+        },
+        "coverage_targets": 2,
+        "implemented": 2,
+        "tested": 2,
+        "implemented_percent": 100.0,
+        "tested_percent": 100.0,
+        "fully_traceable": 2,
+        "fully_traceable_percent": 100.0,
+        "exemptions": 0,
+        "paths": {
+          "total": 1,
+          "tested": 1,
+          "accepted": 1
+        },
+        "scenarios": {
+          "total": 4,
+          "tested": 4
+        },
+        "stakeholder_test_coverage": {
+          "mode": "linked-swrs-and-acceptance-paths",
+          "covered": 1,
+          "total": 1,
+          "percent": 100.0
+        },
+        "lifecycles": {
+          "proposed": 3
+        },
+        "retired": {
+          "total": 1,
+          "by_lifecycle": {
+            "superseded": {
+              "SwRS": 1
+            }
+          }
+        },
+        "known_issues": 0
+      }
     }
   ],
   "pages": [
@@ -157,22 +229,46 @@
     "StRS-CORE-001": {
       "scope": "Core",
       "path": "Core/StRS-CORE-001",
-      "active": true
+      "active": true,
+      "file": "requirements/tiers/strs/StRS-CORE-001.md",
+      "implemented_in_files": [],
+      "tested_in_files": [],
+      "known_issues": []
     },
     "SwRS-CORE-001": {
       "scope": "Core",
       "path": "Core/SwRS-CORE-001",
-      "active": true
+      "active": true,
+      "file": "requirements/tiers/swrs/SwRS-CORE-001.md",
+      "implemented_in_files": [
+        "src/export.py"
+      ],
+      "tested_in_files": [
+        "tests/test_export.py"
+      ],
+      "known_issues": []
     },
     "SwRS-CORE-002": {
       "scope": "Core",
       "path": "Core/SwRS-CORE-002",
-      "active": true
+      "active": true,
+      "file": "requirements/tiers/swrs/SwRS-CORE-002.md",
+      "implemented_in_files": [
+        "src/rust_export.rs"
+      ],
+      "tested_in_files": [
+        "tests/rust_export_test.rs"
+      ],
+      "known_issues": []
     },
     "SwRS-CORE-003": {
       "scope": "Core",
       "path": null,
-      "active": false
+      "active": false,
+      "file": "requirements/tiers/swrs/SwRS-CORE-003.md",
+      "implemented_in_files": [],
+      "tested_in_files": [],
+      "known_issues": []
     }
   }
 }
