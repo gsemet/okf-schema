@@ -47,7 +47,8 @@ padding:8px 6px 4px;overflow-x:auto}
 .ucd pre{margin:0;font:12.5px ui-monospace,Menlo,Consolas,monospace}
 .ucd svg .node rect,.ucd svg .actor{fill:var(--okfreq-diagram-fill,var(--okfreq-bg,#ffffff));
 stroke:var(--okfreq-diagram-border,var(--okfreq-line,#d9d9d9))}
-.ucd svg .note{fill:var(--okfreq-diagram-note,var(--okfreq-paper,#fafafa));
+.ucd svg .note{fill:var(--okfreq-diagram-sticky,
+var(--okfreq-diagram-note,var(--okfreq-paper,#fafafa)));
 stroke:var(--okfreq-diagram-border,var(--okfreq-line,#d9d9d9))}
 .ucd svg .cluster rect{fill:var(--okfreq-diagram-note,var(--okfreq-paper,#fafafa));
 stroke:var(--okfreq-diagram-border,var(--okfreq-line,#d9d9d9))}

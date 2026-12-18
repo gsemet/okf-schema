@@ -6,8 +6,10 @@
 
 - Why: the report loaded Mermaid in the reader's browser, so a diagram could not take the host
   site's colours and needed a script. `okfreq generate-report` now draws each use case diagram
-  as an SVG with headless Chromium (extra `okf-schema[diagrams]`), with its colours as six
-  `--okfreq-diagram-*` settings (CR-121).
+  as an SVG with headless Chromium (extra `okf-schema[diagrams]`), with its colours as seven
+  `--okfreq-diagram-*` settings (CR-121). Round 2: the sticky setting (the note of a sequence
+  diagram, yellow in Mermaid whatever the theme) is the seventh, the arrows follow the text
+  setting as in Mermaid, and no named colour is left in a drawing.
 - New: [SwRS-OKFSCHEMA-OKFREQ-020](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-020.md), proposed, from
   StRS-OKFSCHEMA-OKFREQ-001. [StRS-OKFSCHEMA-OKFREQ-001](strs/okfreq/StRS-OKFSCHEMA-OKFREQ-001.md)
   gains a use case diagram of its own paths.
@@ -15,7 +17,7 @@
   (`mermaid.min.js` only for an undrawn diagram, the diagram defaults),
   [SwRS-OKFSCHEMA-OKFREQ-018](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-018.md) S1 (bodies hold the SVG;
   the manifest `diagram` stays the source) and
-  [SwRS-OKFSCHEMA-OKFREQ-019](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-019.md) S1 and S5 (six settings).
+  [SwRS-OKFSCHEMA-OKFREQ-019](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-019.md) S1 and S5 (seven settings).
   Their IDs, UUIDs and lifecycles are unchanged, and this entry approves nothing.
 
 ### Close the gaps found in a trial of the embeddable chunks

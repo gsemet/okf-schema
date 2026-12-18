@@ -190,7 +190,7 @@ When okfreq generate-report receives --html-single or --html-site, okfreq SHALL 
 - THEN the page and its top bar are white (`#ffffff`) and the cards very light grey, the
   site declares `color-scheme: light` so it stays white in a dark system, no colour of the
   earlier cream palette is left in the stylesheet, the frame, the diagram theme (the defaults of
-  the six `--okfreq-diagram-*` settings are these neutral values) or the one-page report, every colour used for text reaches 4.5:1 on the page, the cards and
+  the seven `--okfreq-diagram-*` settings are these neutral values) or the one-page report, every colour used for text reaches 4.5:1 on the page, the cards and
   the code background, the counts beside headings use the secondary text colour and the pale
   grey colours only lines and separators; the default look is neutral, with no warm tint:
   the text is black (`#000000`), links and the focus setting are `#333333`, path 1 of the map is

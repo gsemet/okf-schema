@@ -192,7 +192,7 @@ an `<svg role="img">` and no script runs in the browser. Drawing needs Chromium 
 time: install `okf-schema[diagrams]`, run `playwright install chromium`, and add
 `--require-diagrams` in a build that must fail rather than ship the Mermaid source. The colours of
 a drawing are CSS variables, so the host recolours it with the same rule as the rest of the
-report. Six settings, each following a report colour until set:
+report. Seven settings, each following a report colour (or another setting) until set:
 
 | Setting | Follows | Colours |
 |---|---|---|
@@ -201,7 +201,8 @@ report. Six settings, each following a report colour until set:
 | `--okfreq-diagram-border` | `--okfreq-line` | outlines of boxes |
 | `--okfreq-diagram-line` | `--okfreq-soft` | lines, arrows, arrowheads |
 | `--okfreq-diagram-alt` | `--okfreq-quote-bg` | alternative blocks and labels |
-| `--okfreq-diagram-note` | `--okfreq-paper` | notes |
+| `--okfreq-diagram-note` | `--okfreq-paper` | groups and clusters |
+| `--okfreq-diagram-sticky` | `--okfreq-diagram-note` | the note of a sequence diagram |
 
 A theme that sets the report colours of step 6 already recolours the diagrams. To tune them,
 for instance on the cream palette of Studio:
@@ -214,12 +215,14 @@ for instance on the cream palette of Studio:
   --okfreq-diagram-line: #5d574b;
   --okfreq-diagram-alt: #f0e9d8;
   --okfreq-diagram-note: #f6f1e7;
+  --okfreq-diagram-sticky: #fff5ad;
 }
 ```
 
-and in the dark block of step 8, the same six names with dark values, for example
+and in the dark block of step 8, the same seven names with dark values, for example
 `--okfreq-diagram-fill: #1b1b1b; --okfreq-diagram-text: #eee; --okfreq-diagram-border: #333;
---okfreq-diagram-line: #aaa; --okfreq-diagram-alt: #1f1f1f; --okfreq-diagram-note: #222;`.
+--okfreq-diagram-line: #aaa; --okfreq-diagram-alt: #1f1f1f; --okfreq-diagram-note: #222;
+--okfreq-diagram-sticky: #3a3a2a;`.
 Check that text, boxes, lines and notes keep 4.5:1 on both themes. Without a browser at
 generation the body holds the source in `<pre class="mermaid">`, which a host may draw with a
 Mermaid script of its own.

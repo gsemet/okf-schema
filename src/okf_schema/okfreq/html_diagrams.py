@@ -26,6 +26,7 @@ from typing import Any
 import click
 
 from .core import RequirementError
+from .css_colours import KEPT_NAMES, NAMED_COLOURS, closest
 from .html_common import esc
 from .html_model import Model
 
@@ -37,7 +38,7 @@ NO_BROWSER_TEXT = (
 
 FONT_FAMILY = 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif'
 
-#: The six variables of a drawing: name, the existing ``--okfreq-*`` setting it falls back to,
+#: The six main variables of a drawing: name, the existing ``--okfreq-*`` setting it falls back to,
 #: and the neutral default of that setting (its value in ``viewer.css``).
 DIAGRAM_VARIABLES: dict[str, tuple[str, str]] = {
     "fill": ("bg", "#ffffff"),
@@ -71,6 +72,7 @@ ROLES: dict[str, tuple[str, ...]] = {
         "nodeTextColor",
         "actorTextColor",
         "signalTextColor",
+        "signalColor",
         "labelTextColor",
         "loopTextColor",
         "noteTextColor",
@@ -101,7 +103,6 @@ ROLES: dict[str, tuple[str, ...]] = {
         "lineColor",
         "arrowheadColor",
         "defaultLinkColor",
-        "signalColor",
         "transitionColor",
         "specialStateColor",
     ),
@@ -112,7 +113,6 @@ ROLES: dict[str, tuple[str, ...]] = {
     ),
     "note": (
         "tertiaryColor",
-        "noteBkgColor",
         "clusterBkg",
         "compositeBackground",
         "altBackground",
@@ -120,6 +120,7 @@ ROLES: dict[str, tuple[str, ...]] = {
         "errorBkgColor",
         "sectionBkgColor",
     ),
+    "sticky": ("noteBkgColor",),
 }
 
 
@@ -144,12 +145,20 @@ assert SHADOW_SENTINEL not in SENTINELS.values()
 
 
 def variable_expression(group: str) -> str:
-    """Return the CSS value that stands for one of the six variables, with its fallbacks.
+    """Return the CSS value that stands for a variable of the drawing, with its fallbacks.
+
+    The six main variables fall back to an existing ``--okfreq-*`` setting; the seventh,
+    ``sticky`` (the background of a note in a sequence diagram, which Mermaid draws yellow
+    whatever the other colours), falls back to the ``note`` variable.
 
     Examples:
         >>> variable_expression("fill")
         'var(--okfreq-diagram-fill, var(--okfreq-bg, #ffffff))'
+        >>> variable_expression("sticky")
+        'var(--okfreq-diagram-sticky, var(--okfreq-diagram-note, var(--okfreq-paper, #fafafa)))'
     """
+    if group == "sticky":
+        return f"var(--okfreq-diagram-sticky, {variable_expression('note')})"
     fallback, default = DIAGRAM_VARIABLES[group]
     return f"var(--okfreq-diagram-{group}, var(--okfreq-{fallback}, {default}))"
 
@@ -206,12 +215,36 @@ def _swap(match: re.Match[str]) -> str:
     return f"color-mix(in srgb, {found} {round(opacity * 100)}%, transparent)"
 
 
-_NAMED = re.compile(r"(?P<head>\b(?:fill|stroke|color)(?:=\"|:\s*))(?P<name>black|white)(?![\w-])")
+#: The properties whose value holds a colour, in a style block, a ``style`` attribute or as an
+#: attribute (``fill="red"``): what follows the name is the value, up to ``;``, ``}`` or the quote.
+_DECLARATION = re.compile(
+    r"(?<![\w-])(?P<head>(?:fill|stroke|color|stop-color|flood-color|lighting-color"
+    r"|background(?:-color)?|border(?:-(?:top|right|bottom|left))?(?:-color)?"
+    r"|outline(?:-color)?|text-decoration(?:-color)?|caret-color|box-shadow|text-shadow|filter)"
+    r"(?:=\"|\s*:\s*))(?P<value>[^;}\"{]*)"
+)
+_WORD = re.compile(r"(?<![\w#.-])[A-Za-z]+(?![\w(-])")
+_MARKUP = re.compile(r"<style\b[^>]*>.*?</style>|<[^>]+>", re.S)
+_DEFAULTS = {
+    group: (int(default[1:3], 16), int(default[3:5], 16), int(default[5:7], 16))
+    for group, (_, default) in DIAGRAM_VARIABLES.items()
+}
+_NAMED_GROUP = {name: closest(name, _DEFAULTS) for name in NAMED_COLOURS}
+
+
+def _word(match: re.Match[str]) -> str:
+    word = match.group(0).lower()
+    if word in KEPT_NAMES or word not in _NAMED_GROUP:
+        return match.group(0)
+    return variable_expression(_NAMED_GROUP[word])
 
 
 def _named(match: re.Match[str]) -> str:
-    group = "text" if match.group("name") == "black" else "fill"
-    return match.group("head") + variable_expression(group)
+    return match.group("head") + _WORD.sub(_word, match.group("value"))
+
+
+def _named_in_markup(match: re.Match[str]) -> str:
+    return _DECLARATION.sub(_named, match.group(0))
 
 
 # @implements_req SwRS-OKFSCHEMA-OKFREQ-020
@@ -219,10 +252,12 @@ def map_sentinels(svg: str) -> str:
     """Replace every sentinel colour of a drawn SVG by the variable of its role.
 
     The sentinel is found in the ``<style>`` block and in attributes, spelled ``#rrggbb``,
-    ``#rgb`` or ``rgb(...)``, in any case; the names ``black`` and ``white`` that Mermaid writes
-    in a few marker attributes become the text and fill variables. Other colours are left as is.
+    ``#rgb`` or ``rgb(...)``, in any case. A CSS named colour (``black``, ``white`` in a few
+    marker attributes, ``red`` in the style of a state diagram) in a colour property becomes the
+    variable whose neutral default is the closest to it; ``none``, ``transparent`` and
+    ``currentColor`` stay. No other colour is left in the result.
     """
-    return _NAMED.sub(_named, _COLOUR.sub(_swap, svg))
+    return _MARKUP.sub(_named_in_markup, _COLOUR.sub(_swap, svg))
 
 
 def _theme_variables() -> dict[str, str]:
