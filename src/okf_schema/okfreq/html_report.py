@@ -20,6 +20,7 @@ from importlib import resources
 from pathlib import Path
 
 from .core import RequirementError
+from .html_diagrams import draw_diagrams
 from .html_manifest import MANIFEST_NAME, body_path, build_manifest
 from .html_model import Model, build_model
 from .html_pages import Site, body, build_site_pages, search_script
@@ -79,7 +80,13 @@ def _chunks_from_model(model: Model) -> dict[str, bytes]:
 # @implements_req SwRS-OKFSCHEMA-OKFREQ-016
 # @implements_req SwRS-OKFSCHEMA-OKFREQ-018
 def build_html_reports(
-    root: Path, *, single: bool, site: bool, chunks: bool = False, folder_links: bool = False
+    root: Path,
+    *,
+    single: bool,
+    site: bool,
+    chunks: bool = False,
+    folder_links: bool = False,
+    require_diagrams: bool = False,
 ) -> HtmlReports:
     """Build the requested HTML reports in memory, from one model.
 
@@ -97,6 +104,9 @@ def build_html_reports(
         folder_links:
             Leave ``index.html`` out of the links of the chunks' bodies and ``search-index.js``;
             the site and the single page keep theirs.
+        require_diagrams:
+            Fail instead of warning when the use case diagrams cannot be drawn: the extra
+            ``okf-schema[diagrams]`` or Chromium is missing.
 
     Returns:
         The reports; each is ``None`` when it was not asked for.
@@ -104,7 +114,8 @@ def build_html_reports(
     Raises:
         RequirementError:
             If the bundle cannot be read or a scope or an ID is not a plain folder name, or
-            ``folder_links`` is set without ``chunks``.
+            ``folder_links`` is set without ``chunks``, Mermaid refuses a diagram, or
+            ``require_diagrams`` is set and the diagrams cannot be drawn.
     """
     if folder_links and not chunks:
         raise RequirementError(
@@ -113,6 +124,7 @@ def build_html_reports(
     if not (single or site or chunks):
         return HtmlReports()
     model = build_model(root)
+    model = replace(model, drawn=draw_diagrams(model, require=require_diagrams))
     pages = build_site_pages(model) if site else None
     return HtmlReports(
         single=render_single(model).encode("utf-8") if single else None,

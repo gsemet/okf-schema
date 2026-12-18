@@ -13,6 +13,7 @@ checked-in example's real acceptance test, run as a separate process, is
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -158,6 +159,9 @@ def run_showcase(project: Path) -> dict[str, str]:
             "#### Path S2: Review a replacement manifest\n\n"
             "1. The dispatcher exports the replacement manifest.\n"
             "2. The dispatcher compares it with the first one.\n\n"
+            "### Use case diagram\n\n"
+            "```mermaid\nflowchart LR\n"
+            "  dispatcher([Dispatcher]) --> export[Export a manifest]\n```\n\n"
             "### Preserved stakeholder intent",
             1,
         ),
@@ -359,6 +363,18 @@ def run_showcase(project: Path) -> dict[str, str]:
             '<div class="okfreq-report'
         ), page["body"]
     assert not (chunks / "mermaid.min.js").exists()
+    drawn = [
+        body
+        for body in (chunks / page["body"] for page in manifest["pages"])
+        if '<figure class="ucd">' in body.read_text(encoding="utf-8")
+    ]
+    assert drawn, "the use case diagram is not drawn: install okf-schema[diagrams] and Chromium"
+    for body in drawn:
+        text = body.read_text(encoding="utf-8")
+        svg = text[text.index("<svg") : text.index("</svg>")]
+        assert ' role="img"' in svg and '<pre class="mermaid">' not in text
+        bare = re.sub(r"var\((?:[^()]|\([^()]*\))*\)", "", svg)
+        assert not re.search(r"#[0-9a-fA-F]{3,8}\b|rgba?\(", bare), "a colour is not a variable"
     assert not any(chunks.glob("*.schema.json"))
     payload = json.loads(destination.read_text())
     schema = json.loads(destination.with_suffix(".schema.json").read_text())

@@ -5,4 +5,4 @@ File sha256: 9b5293fd4b93ee841010d1089147c585d2a29a7f9605070d2a0d8d3c32f90820 (5
 Mermaid is MIT licensed: see mermaid.LICENSE.
 The bundle inlines third-party code (d3, DOMPurify, dagre, katex, khroma, lodash-es, dayjs and others),
 each under its own licence; their notices are in the bundle's own header comments and in the npm package.
-Mermaid is written beside a generated site only when a use case has a diagram.
+Mermaid draws the use case diagrams at generation, in headless Chromium. It is written beside a generated site only when a use case has a diagram that could not be drawn.

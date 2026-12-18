@@ -34,6 +34,9 @@ Documentation = "https://okf-schema.readthedocs.io/en/stable/"
 Repository = "https://github.com/gsemet/okf-schema"
 Issues = "https://github.com/gsemet/okf-schema/issues"
 
+[project.optional-dependencies]
+diagrams = ["playwright>=1.66.0"]
+
 [dependency-groups]
 dev = [
     "pytest",

@@ -6,6 +6,7 @@ import runpy
 import shutil
 from pathlib import Path
 
+import pytest
 from click.testing import CliRunner
 
 from okf_schema._internal.yaml import extract_frontmatter, make_yaml
@@ -28,6 +29,7 @@ HEADING = re.compile(r"(?m)^#{3,4} (?:Path|Scenario) (S[0-9]+): (.+)$")
 # @tests_req StRS-OKFSCHEMA-OKFREQ-001#S1
 # @tests_req StRS-OKFSCHEMA-OKFREQ-001#S2
 # @tests_req StRS-OKFSCHEMA-OKFREQ-001#S3
+@pytest.mark.chromium
 def test_okfreq_showcase_runs_in_an_empty_project(tmp_path: Path) -> None:
     """A reader can exercise the complete workflow without mutating live requirements."""
     script = Path(__file__).parents[1] / "examples/okfreq-examples/showcase.py"

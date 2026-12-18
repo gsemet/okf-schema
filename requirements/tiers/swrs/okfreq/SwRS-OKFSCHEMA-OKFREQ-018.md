@@ -52,6 +52,7 @@ implemented_in_files:
 tested_in_files:
 - tests/test_okfreq_embeddable_example.py
 - tests/test_okfreq_format_names.py
+- tests/test_okfreq_html_diagrams.py
 - tests/test_okfreq_html_report.py
 - tests/test_okfreq_manifest_contract.py
 default_owner_email: gaetan@xeberon.net
@@ -68,8 +69,9 @@ When okfreq generate-report receives --html-chunks, okfreq SHALL write the body 
 - GIVEN a bundle with use cases, behaviours, a diagram and a retired requirement
 - WHEN `okfreq generate-report --html-chunks DIR` runs
 - THEN DIR holds the body of each page of the site (one wrapper, no head, header, footer,
-  script or style), `viewer.css`, `viewer.js`, `search-index.js` and, written last,
-  `manifest.json`; `mermaid.min.js` and any JSON Schema are not written, and every link
+  script or style; a use case body holds its diagram already drawn as an SVG), `viewer.css`,
+  `viewer.js`, `search-index.js` and, written last, `manifest.json`; `mermaid.min.js` and any
+  JSON Schema are not written, and every link
   between bodies is relative and resolves in DIR
 
 ### Scenario S2: Describe the pages and the requirements in the manifest
@@ -80,7 +82,7 @@ When okfreq generate-report receives --html-chunks, okfreq SHALL write the body 
   the fully traceable count and percentage, exemptions, paths, scenarios, StRS test coverage,
   lifecycles, retired and known limits, with percentages to two decimals, or `null` when
   nothing is to be counted), the same figures for each scope, each page with its level, title,
-  description, scope, breadcrumb, body and diagram, each scope with its description as
+  description, scope, breadcrumb, body and diagram (still the Mermaid source, not the drawing), each scope with its description as
   Markdown and as HTML, and every requirement with its scope, its path, its Markdown file,
   its source and test files, its known limits and whether it is active; it holds no body, no
   owner e-mail and no absolute path, and it is valid against `manifest_schema()`

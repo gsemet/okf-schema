@@ -89,7 +89,9 @@ writes one self-contained HTML page and `--html-site DIR` a multi-page site
 (`index.html` is its home page); `--html-chunks DIR` writes the page bodies, `viewer.css`, `viewer.js`,
 `search-index.js` and a `manifest.json` for a site that adds its own head, header and footer (embedding
 and restyling are in the `embedding.md` reference of this skill); naming any of the three writes only
-the files you name. The
+the files you name. Use case diagrams are drawn at generation with Chromium
+(`okf-schema[diagrams]`, `playwright install chromium`); `--require-diagrams` fails instead of writing the
+source as text. The
 HTML reports are white, light only, with no option for another look; a host of `--html-chunks`
 replaces the `--okfreq-*` settings it needs (default values in `embedding.md`). The
 site writer overwrites its own files, keeps any other file and deletes nothing, so

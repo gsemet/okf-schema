@@ -40,6 +40,23 @@ tr.uc td{font-weight:600;background:#f5f5f5}tr.sub td:first-child{padding-left:2
 margin-top:30px}
 .read ul{margin:6px 0;padding-left:20px}
 .table-scroll{overflow-x:auto}
+h3{font-size:16px;margin:22px 0 6px}
+.ucd{margin:0;background:var(--paper);border:1px solid var(--line);border-radius:12px;
+padding:8px 6px 4px;overflow-x:auto}
+.ucd svg{max-width:100%;height:auto}
+.ucd pre{margin:0;font:12.5px ui-monospace,Menlo,Consolas,monospace}
+.ucd svg .node rect,.ucd svg .actor{fill:var(--okfreq-diagram-fill,var(--okfreq-bg,#ffffff));
+stroke:var(--okfreq-diagram-border,var(--okfreq-line,#d9d9d9))}
+.ucd svg .note{fill:var(--okfreq-diagram-note,var(--okfreq-paper,#fafafa));
+stroke:var(--okfreq-diagram-border,var(--okfreq-line,#d9d9d9))}
+.ucd svg .cluster rect{fill:var(--okfreq-diagram-note,var(--okfreq-paper,#fafafa));
+stroke:var(--okfreq-diagram-border,var(--okfreq-line,#d9d9d9))}
+.ucd svg .edgeLabel{background-color:var(--okfreq-diagram-alt,var(--okfreq-quote-bg,#f5f5f5));
+color:var(--okfreq-diagram-text,var(--okfreq-ink,#000000))}
+.ucd svg .messageLine0,.ucd svg .messageLine1,.ucd svg .flowchart-link,.ucd svg .transition{
+stroke:var(--okfreq-diagram-line,var(--okfreq-soft,#595959))}
+.ucd svg .messageText,.ucd svg .noteText,.ucd svg .label text{
+fill:var(--okfreq-diagram-text,var(--okfreq-ink,#000000))}
 @media print{body{background:#fff}main{padding:0}tr{break-inside:avoid}h2{break-after:avoid}}
 """
 
@@ -200,6 +217,26 @@ def _group(model: Model, scope: str) -> str:
     return "".join(rows)
 
 
+def _diagrams_section(model: Model) -> str:
+    """Return the "Use case diagrams" section, or nothing when no use case has a diagram.
+
+    One figure per active use case, in the order of the table above, each under a heading with the
+    use case's ID and title. A diagram that could not be drawn shows its Mermaid source as text.
+    """
+    figures = []
+    for area in model.areas:
+        for uc in (r for r in model.active if r.tier == USE_CASE_TIER and r.scope == area.id):
+            if uc.diagram is None:
+                continue
+            drawn = model.drawn.get(uc.id)
+            content = drawn if drawn is not None else f"<pre>{esc(uc.diagram)}</pre>"
+            figures.append(
+                f"<h3><code>{esc(uc.id)}</code> {esc(uc.title)}</h3>\n"
+                f'<figure class="ucd">{content}</figure>\n'
+            )
+    return "<h2>Use case diagrams</h2>\n" + "".join(figures) if figures else ""
+
+
 def _tested_rule(mode: str) -> str:
     """Say in plain words when a use case counts as tested in a coverage mode."""
     if mode == ACCEPTANCE_MODE:
@@ -303,6 +340,7 @@ def render_single(model: Model) -> str:
         "<th>Tested</th></tr></thead>"
         f"<tbody>{''.join(lines)}</tbody></table></div>\n"
         f'<p class="soft">{retired}</p>\n'
+        f"{_diagrams_section(model)}"
         '<section class="read"><h2>How to read this page</h2><ul>'
         "<li>Each line is one requirement; a use case is followed, indented, by the behaviours "
         "that derive from it.</li>"

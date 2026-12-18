@@ -34,7 +34,10 @@ _MANIFESTS: weakref.WeakKeyDictionary[Sphinx, dict[str, Any]] = weakref.WeakKeyD
 
 
 def run_okfreq(bundle: Path, folder: Path) -> None:
-    """Run ``okfreq generate-report <bundle> --html-chunks <folder>``.
+    """Run ``okfreq generate-report <bundle> --html-chunks <folder> --require-diagrams``.
+
+    The option makes a build without ``okf-schema[diagrams]`` and Chromium fail with okfreq's
+    own error, instead of publishing the Mermaid source where a drawing is expected.
 
     Args:
         bundle: The requirements folder to report on.
@@ -51,7 +54,14 @@ def run_okfreq(bundle: Path, folder: Path) -> None:
             "okfreq report: the command okfreq is not installed in this environment."
         )
     result = subprocess.run(
-        [command, "generate-report", str(bundle), "--html-chunks", str(folder)],
+        [
+            command,
+            "generate-report",
+            str(bundle),
+            "--html-chunks",
+            str(folder),
+            "--require-diagrams",
+        ],
         capture_output=True,
         text=True,
         encoding="utf-8",

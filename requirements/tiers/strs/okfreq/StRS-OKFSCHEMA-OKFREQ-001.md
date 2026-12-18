@@ -42,6 +42,7 @@ derived_by:
 - SwRS-OKFSCHEMA-OKFREQ-017
 - SwRS-OKFSCHEMA-OKFREQ-018
 - SwRS-OKFSCHEMA-OKFREQ-019
+- SwRS-OKFSCHEMA-OKFREQ-020
 default_owner_email: gaetan@xeberon.net
 tested_in_files:
 - tests/test_examples.py
@@ -78,6 +79,18 @@ intent.
 2. The team generates the requirements report.
 3. Gaps and drift are visible in the findings and in the report before delivery
    decisions are made.
+
+### Use case diagram
+
+```mermaid
+flowchart LR
+  team([Team]) --> setup[Set up a bundle and author linked requirements]
+  team --> trace[Trace markers and refresh generated coverage]
+  team --> audit[Audit with validate and a report]
+  setup -->|stable identity| trace
+  trace -->|generated coverage| audit
+  audit -->|gaps and drift visible| decide[Delivery decisions]
+```
 
 ### Preserved stakeholder intent
 
@@ -122,4 +135,5 @@ visible before delivery decisions are made.
   - [SwRS-OKFSCHEMA-OKFREQ-017](../../swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-017.md): Describe the scopes of a requirement bundle
   - [SwRS-OKFSCHEMA-OKFREQ-018](../../swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-018.md): Write report page bodies and a manifest for another site
   - [SwRS-OKFSCHEMA-OKFREQ-019](../../swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-019.md): Let a host site restyle the embedded report
+  - [SwRS-OKFSCHEMA-OKFREQ-020](../../swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-020.md): Draw use case diagrams at generation
 <!-- okf:links:end -->

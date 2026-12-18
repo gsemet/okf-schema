@@ -25,7 +25,7 @@ The documentation is a Sphinx project, so the host is a small Sphinx extension, 
 else is needed:
 
 1. [`_ext/okfreq_report.py`](https://github.com/gsemet/okf-schema/blob/main/docs/source/_ext/okfreq_report.py)
-   runs `okfreq generate-report requirements --html-chunks <folder>` when an HTML build starts,
+   runs `okfreq generate-report requirements --html-chunks <folder> --require-diagrams` when an HTML build starts,
    reads `manifest.json` and stops the build on a format number it does not know. It gives
    Sphinx one page per entry of the manifest and copies the three assets next to them.
 2. [`_templates/okfreq-report.html`](https://github.com/gsemet/okf-schema/blob/main/docs/source/_templates/okfreq-report.html)
@@ -45,8 +45,8 @@ to copy for a site that is not built with Sphinx.
 - The report's pages are not in the sidebar tree or the search of this documentation. The report
   has its own breadcrumb and its own search; the `/` key still opens the documentation's search,
   and the Search button opens the report's.
-- With the light/dark button on "auto", a diagram that is already drawn changes only at the next
-  load of the page when the computer changes theme.
-- The diagram script comes from the CDN the documentation's Mermaid extension already uses. It
-  is loaded on every page of the report, with a diagram or not.
+- The diagrams are drawn when the documentation is built, in Chromium, with colours that are
+  `--okfreq-diagram-*` variables, so they follow the light/dark button with no script. The
+  extension passes `--require-diagrams`: a build without `okf-schema[diagrams]` and Chromium
+  fails instead of publishing source text.
 - The plain site stays white when the reader's system is dark.

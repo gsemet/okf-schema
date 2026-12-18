@@ -112,7 +112,7 @@ unavailable. A missing stem in a known bundle is `E10`. Warnings do not make `ok
 | Command | Purpose |
 |---|---|
 | `okfreq update-coverage [PATH] [--check|--diff]` | Recompute only configured generated fields (`derived_by`, `supersedes`, `implemented_in_files`, `tested_in_files`, `accepted_in_files`, `default_owner_email`, `status`, `verified`) and the generated Links section of every `link-projection` field; see {ref}`okfreq-okf-projection`. `--check` reports drift and exits non-zero when stale; `--diff` prints previews; both are read-only. In mode `linked-swrs-and-acceptance-paths` it also writes a StRS's `tested_in_files` and `accepted_in_files` (each only when listed in `generated_fields`); in the other modes it removes both from a StRS. |
-| `okfreq generate-report [PATH] [--output-json FILE] [--output-summary-md FILE] [--html-single FILE] [--html-site DIR] [--html-chunks DIR [--folder-links]]` | Generate a detailed JSON report and concise Markdown summary with SwRS source/test-link coverage, configured StRS test coverage, and combined leaf traceability coverage. StRS source coverage is not applicable. Each requirement record also lists `derives_from`, `superseded_by` (one ID or `null`), `replaced_by` (a list of IDs), the computed `supersedes` and `relates_to`. The report has `format_version` 3, in every coverage mode, and its schema accepts 3 only. In mode `linked-swrs-and-acceptance-paths` each StRS record gains `paths`, `tested`, `accepted`, `acceptance_tests` and an optional `acceptance_exemption`, and the Markdown tables gain `Tested` and `Accepted` columns (StRS) and a `Missing transitions` column (SwRS); see [acceptance paths](okfreq-acceptance-paths.md). A scope that `config.yml` describes carries its `title`, `description` and `apart` in its entry of `scopes`, as written, and in the Markdown report the "By scope" table gains `Title` and `Description` columns, in the order of the file; `format_version` stays 3, and a project that describes no scope gets the report it had. See {ref}`describe the scopes <okfreq-scope-descriptions>`. `--html-chunks DIR` writes the page bodies and a manifest for another site to embed (see {ref}`report formats <okfreq-report-formats>`); `--folder-links`, valid only with `--html-chunks`, ends the links of the bodies and of the search index with a folder instead of `index.html` (see {ref}`links without index.html <okfreq-formats-folder-links>`). |
+| `okfreq generate-report [PATH] [--output-json FILE] [--output-summary-md FILE] [--html-single FILE] [--html-site DIR] [--html-chunks DIR [--folder-links]] [--require-diagrams]` | Generate a detailed JSON report and concise Markdown summary with SwRS source/test-link coverage, configured StRS test coverage, and combined leaf traceability coverage. StRS source coverage is not applicable. Each requirement record also lists `derives_from`, `superseded_by` (one ID or `null`), `replaced_by` (a list of IDs), the computed `supersedes` and `relates_to`. The report has `format_version` 3, in every coverage mode, and its schema accepts 3 only. In mode `linked-swrs-and-acceptance-paths` each StRS record gains `paths`, `tested`, `accepted`, `acceptance_tests` and an optional `acceptance_exemption`, and the Markdown tables gain `Tested` and `Accepted` columns (StRS) and a `Missing transitions` column (SwRS); see [acceptance paths](okfreq-acceptance-paths.md). A scope that `config.yml` describes carries its `title`, `description` and `apart` in its entry of `scopes`, as written, and in the Markdown report the "By scope" table gains `Title` and `Description` columns, in the order of the file; `format_version` stays 3, and a project that describes no scope gets the report it had. See {ref}`describe the scopes <okfreq-scope-descriptions>`. `--html-chunks DIR` writes the page bodies and a manifest for another site to embed (see {ref}`report formats <okfreq-report-formats>`); `--folder-links`, valid only with `--html-chunks`, ends the links of the bodies and of the search index with a folder instead of `index.html` (see {ref}`links without index.html <okfreq-formats-folder-links>`). |
 
 Without output options, the command writes JSON, JSON Schema and Markdown
 under the resolved bundle's parent directory in `dist/` and prints their paths.
@@ -132,7 +132,7 @@ network and no other file: styles are inline and its figure is drawn in SVG.
   use case and behaviour (a requirement of another tier gets a page named after its
   tier);
 - `viewer.css`, `viewer.js`, `search-index.js` and `site.css`; and
-- `mermaid.min.js`, only when a use case has a Mermaid diagram.
+- `mermaid.min.js`, only when a use case has a Mermaid diagram that could not be drawn.
 
 Both reports are white, in a light and in a dark system: a white page, very light grey cards,
 the same text and scope colours, and no dark mode and no option to change it. This
@@ -152,11 +152,14 @@ The site reads two forms in the text of a StRS, and shows what it finds:
   or a label may run over several lines. A state with no citing bullet is still
   drawn, joined to the next one by a plain line; the map shows a pill, dots and a
   caption only where a behaviour is cited.
-- `### Use case diagram`: the first fenced block marked `mermaid` in that section
-  is drawn in the reader's browser by the shipped Mermaid script. Python cannot
-  tell whether Mermaid accepts a block, so the build never fails on one. When
-  Mermaid refuses it, the page shows the text of the block under the line "The
-  diagram could not be drawn"; with JavaScript off, the page shows the text alone.
+- `### Use case diagram`: the first fenced block marked `mermaid` in that section is drawn
+  when the report is generated, by the shipped Mermaid script in headless Chromium, as an
+  inline SVG whose colours are `--okfreq-diagram-*` variables. This needs
+  `okf-schema[diagrams]` and `playwright install chromium`. Without them the command prints
+  one warning and writes the block as text, drawn in the reader's browser by `mermaid.min.js`
+  as before. `--require-diagrams` turns that case into the error `okfreq: --require-diagrams:
+  ...` with exit code 1 and writes nothing. A block that Mermaid refuses stops the command
+  with `Cannot draw the use case diagram of ID (file): message`.
 
 `--html-chunks DIR` writes the same pages for a site that has its own head, header and
 footer, and restyles the report:
@@ -165,7 +168,7 @@ footer, and restyles the report:
   each active requirement), in one `<div class="okfreq-report">` wrapper with no `html`,
   `head`, `header`, `footer` or script element;
 - `viewer.css`, `viewer.js` and `search-index.js`, the stylesheet and the script of the
-  bodies (History, Search, Play), without `mermaid.min.js`; and
+  bodies (History, Search, Play), without `mermaid.min.js` (the diagrams are drawn in the bodies); and
 - `manifest.json`, written last, which lists every page with its title, description,
   breadcrumb, scope and colour, the Mermaid source of a use case diagram, the figures and
   the requirements, active or not.

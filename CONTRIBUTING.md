@@ -14,7 +14,9 @@ Thank you for your interest in contributing to `okf-schema`!
    ```bash
    just dev
    ```
-   This installs all runtime and development dependencies using `uv`.
+   This installs all runtime and development dependencies using `uv`, with the `diagrams` extra,
+   and downloads Chromium (`playwright install chromium`): `okfreq` draws the use case diagrams
+   of its reports in it, and the tests marked `chromium` need it.
 
 3. **Verify your setup**:
    ```bash

@@ -2,6 +2,22 @@
 
 ## 2026-12-18
 
+### Draw the use case diagrams as SVG at generation
+
+- Why: the report loaded Mermaid in the reader's browser, so a diagram could not take the host
+  site's colours and needed a script. `okfreq generate-report` now draws each use case diagram
+  as an SVG with headless Chromium (extra `okf-schema[diagrams]`), with its colours as six
+  `--okfreq-diagram-*` settings (CR-121).
+- New: [SwRS-OKFSCHEMA-OKFREQ-020](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-020.md), proposed, from
+  StRS-OKFSCHEMA-OKFREQ-001. [StRS-OKFSCHEMA-OKFREQ-001](strs/okfreq/StRS-OKFSCHEMA-OKFREQ-001.md)
+  gains a use case diagram of its own paths.
+- Amended: [SwRS-OKFSCHEMA-OKFREQ-016](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-016.md) S2 and S13
+  (`mermaid.min.js` only for an undrawn diagram, the diagram defaults),
+  [SwRS-OKFSCHEMA-OKFREQ-018](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-018.md) S1 (bodies hold the SVG;
+  the manifest `diagram` stays the source) and
+  [SwRS-OKFSCHEMA-OKFREQ-019](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-019.md) S1 and S5 (six settings).
+  Their IDs, UUIDs and lifecycles are unchanged, and this entry approves nothing.
+
 ### Close the gaps found in a trial of the embeddable chunks
 
 - Why: a host (Markdown OKF Studio) that embedded the chunks needed more from the manifest and
