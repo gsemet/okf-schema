@@ -209,7 +209,8 @@ def test_an_entry_that_cannot_be_shown_warns_once_and_the_automatic_choice_stand
     if reason == "no_scenario":
         _set_fields(next(root.rglob(f"{STRS_1}.md")), scenarios=[])
     if value == STRS_1:
-        _set_body(next(root.rglob(f"{STRS_1}.md")), BODY)
+        # A real use case has main paths and no "### Scenario" section.
+        assert "### Scenario" not in next(root.rglob(f"{STRS_1}.md")).read_text(encoding="utf-8")
     _name_example(root, value)
     for option in ("--html-site", "--html-chunks"):
         folder = tmp_path / option.strip("-")
@@ -258,6 +259,48 @@ def test_the_first_reason_of_the_list_is_given(
     _name_example(root, identifier)
     result = _report(root, "--html-site", tmp_path / "site")
     assert result.stderr == _warning(identifier, reason)
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S16
+@Parametrization.autodetect_parameters()
+@Parametrization.case(
+    name="retired",
+    fields={"req_lifecycle": "deprecated", "annotation_exemption": True},
+    reason="it is retired",
+)
+@Parametrization.case(
+    name="exempt", fields={"annotation_exemption": True}, reason="it is exempt from markers"
+)
+@Parametrization.case(name="active", fields={}, reason="it has no code marker")
+def test_a_use_case_without_a_scenario_is_never_said_to_lack_one(
+    tmp_path: Path, fields: dict[str, object], reason: str
+) -> None:
+    root = example_project(tmp_path / "p")
+    document = _new(root, "StRS", "Bare")
+    identifier = document.stem
+    _set_body(document, FLAT_BODY)
+    _set_fields(document, scenarios=[], **fields)
+    _name_example(root, identifier)
+    result = _report(root, "--html-site", tmp_path / "site")
+    assert result.stderr == _warning(identifier, reason)
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S16
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="map_with_date_keys", value="{2026-01-01: a}", shown="{...}")
+@Parametrization.case(name="list_holding_itself", value="&a [*a]", shown="[null]")
+@Parametrization.case(name="map_holding_itself", value="&a {k: *a}", shown='{"k": null}')
+@Parametrization.case(name="huge_number", value="0x" + "f" * 5000, shown="...")
+@Parametrization.case(name="map", value="{a: 1}", shown='{"a": 1}')
+@Parametrization.case(name="boolean", value="true", shown="true")
+def test_a_value_that_is_not_text_warns_and_the_report_is_written(
+    tmp_path: Path, value: str, shown: str
+) -> None:
+    root = example_project(tmp_path / "p")
+    _name_example(root, value)
+    result = _report(root, "--html-site", tmp_path / "site")
+    assert result.stderr == _warning(shown, "the value is not a requirement ID")
+    assert _card(_home(tmp_path / "site")) == SWRS_1
 
 
 # @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S15

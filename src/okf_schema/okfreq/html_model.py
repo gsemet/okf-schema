@@ -719,18 +719,34 @@ def _example_problem(req: Req) -> str | None:
     The automatic choice and the requirement named by ``report_example`` pass the same test.
     When several reasons hold, the first one below is returned.
     """
+    behaviour = req.tier == BEHAVIOUR_TIER
     if not req.active:
         return "it is retired"
-    if not req.scenarios:
+    # A use case declares main paths, not scenarios: what it lacks is a code marker.
+    if behaviour and not req.scenarios:
         return "it has no scenario"
     if req.exempt:
         return "it is exempt from markers"
     # Code markers are read for behaviours only, so no other tier is implemented.
-    if req.tier != BEHAVIOUR_TIER or req.implemented != "yes":
+    if not behaviour or req.implemented != "yes":
         return "it has no code marker"
     if req.tested != "yes":
         return "it has no test marker"
     return None
+
+
+def _written(value: object) -> str:
+    """Return how the warning writes a value that is not a requirement ID, on one line."""
+    try:
+        written = json.dumps("" if value is None else value, ensure_ascii=False, default=str)
+    except (TypeError, ValueError):
+        # No JSON form: a map with date keys, or a number too long to write.
+        if isinstance(value, dict):
+            written = "{...}"
+        else:
+            written = "[...]" if isinstance(value, list) else "..."
+    # JSON leaves the Unicode line separators as they are, and the warning is one line.
+    return " ".join(written.splitlines())
 
 
 # @implements_req SwRS-OKFSCHEMA-OKFREQ-016#S15
@@ -762,9 +778,7 @@ def _choose_example(model: Model, config: dict[str, Any]) -> tuple[Req | None, s
         problem = "no requirement has this ID" if named is None else _example_problem(named)
     else:
         named = None
-        written = json.dumps("" if value is None else value, ensure_ascii=False, default=str)
-        # JSON leaves the Unicode line separators as they are, and the warning is one line.
-        shown = " ".join(written.splitlines())
+        shown = _written(value)
         problem = "the value is not a requirement ID"
     if problem is None:
         return named, ""

@@ -192,12 +192,12 @@ page has no example card. The line gives the first reason of this table that hol
 
 | Reason | When |
 |---|---|
-| `the value is not a requirement ID` | the value is empty, a list, a number or text on several lines |
+| `the value is not a requirement ID` | the value is empty, text on several lines, or not text at all (a number, `true`, a list, a map). The line writes a value that has no JSON form as `{...}`, `[...]` or `...` |
 | `no requirement has this ID` | no document has this ID |
 | `it is retired` | the requirement is no longer active |
-| `it has no scenario` | it has no `### Scenario` section |
+| `it has no scenario` | a software requirement (SwRS) has no `### Scenario` section |
 | `it is exempt from markers` | it has `annotation_exemption: true`, with or without markers |
-| `it has no code marker` | no `@implements_req` (or your keyword) names it. A use case (StRS), or a requirement of another tier than SwRS, gets this reason even with such a marker, unless a reason above holds first |
+| `it has no code marker` | no `@implements_req` (or your keyword) names it. A use case (StRS), or a requirement of another tier than SwRS, gets this reason even with such a marker and never `it has no scenario`, unless it is retired or exempt from markers |
 | `it has no test marker` | no `@tests_req` (or your keyword) names it, or a declared scenario lacks one in the mode above |
 
 The line is printed once for a command, however many HTML reports it writes. The one-page
