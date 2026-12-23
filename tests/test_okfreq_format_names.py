@@ -23,6 +23,7 @@ from okf_schema.okfreq import html_model
 from okf_schema.okfreq.core import report_schema
 from okf_schema.okfreq.html_manifest import MANIFEST_FORMAT, MANIFEST_VERSION, manifest_schema
 from okf_schema.okfreq.html_pages import scope_class
+from tests.test_okfreq_html_example import example_with_code
 from tests.test_okfreq_html_report import (
     REPO_ROOT,
     SWRS_1,
@@ -48,12 +49,17 @@ def _live_classes(tmp_path: Path) -> set[str]:
     """Return the classes of the bodies of bundles that show every part, and of the sources.
 
     The bundles show the map, the badges, the diagram, a retired entry, a scope set apart and the
-    empty states. The page builders' literals add the parts a small bundle cannot show.
+    empty states, and an example whose code has every coloured kind. The page builders' literals add
+    the parts a small bundle cannot show.
     """
     from tests.scope_support import DESCRIBED, scoped_bundle
 
     classes: set[str] = set()
-    roots = [rich_project(tmp_path / "rich"), scoped_bundle(tmp_path / "scoped", DESCRIBED)]
+    roots = [
+        rich_project(tmp_path / "rich"),
+        scoped_bundle(tmp_path / "scoped", DESCRIBED),
+        example_with_code(tmp_path / "example"),
+    ]
     for root in roots:
         for name, data in chunks_of(root).items():
             if name.endswith(".html"):

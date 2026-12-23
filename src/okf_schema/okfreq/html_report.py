@@ -19,6 +19,8 @@ from dataclasses import dataclass, replace
 from importlib import resources
 from pathlib import Path
 
+import click
+
 from .core import RequirementError
 from .html_diagrams import draw_diagrams
 from .html_manifest import MANIFEST_NAME, body_path, build_manifest
@@ -91,6 +93,9 @@ def build_html_reports(
     """Build the requested HTML reports in memory, from one model.
 
     .. versionadded:: 0.20.0
+    .. versionchanged:: 0.21.0
+        Prints one warning on standard error when ``report_example`` of ``config.yml`` cannot
+        be shown.
 
     Args:
         root:
@@ -124,6 +129,9 @@ def build_html_reports(
     if not (single or site or chunks):
         return HtmlReports()
     model = build_model(root)
+    # @implements_req SwRS-OKFSCHEMA-OKFREQ-016#S16
+    if model.example_warning:
+        click.echo(model.example_warning, err=True)
     model = replace(model, drawn=draw_diagrams(model, require=require_diagrams))
     pages = build_site_pages(model) if site else None
     return HtmlReports(

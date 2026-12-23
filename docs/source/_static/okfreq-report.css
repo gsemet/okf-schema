@@ -20,8 +20,9 @@
   --okfreq-mono: var(--font-stack--monospace);
 }
 
-/* Dark: the scope, path and scenario colours are lightened (4.5:1 on Furo's dark surfaces, and the
-   text on them, --okfreq-kt, stays readable). Furo has two dark cases: the button on "dark", and the
+/* Dark: the scope, path, scenario and code excerpt colours are lightened, and the marker line's
+   background is darkened (4.5:1 on Furo's dark surfaces, and the text on them, --okfreq-kt, stays
+   readable). Furo has two dark cases: the button on "dark", and the
    button on "auto" with a dark system. */
 body[data-theme="dark"] .okfreq-report {
   --okfreq-area-1:#d37650;
@@ -50,6 +51,11 @@ body[data-theme="dark"] .okfreq-report {
   --okfreq-alt:#8e8e8e;
   --okfreq-missing:#d47272;
   --okfreq-kt:#131416;
+  --okfreq-code-comment:#9ea7b3;
+  --okfreq-code-keyword:#f28cb8;
+  --okfreq-code-string:#83cc8e;
+  --okfreq-code-name:#8ab4f8;
+  --okfreq-code-mark:#2c3035;
 }
 @media (prefers-color-scheme: dark) {
   body[data-theme="auto"] .okfreq-report {
@@ -79,6 +85,11 @@ body[data-theme="dark"] .okfreq-report {
     --okfreq-alt:#8e8e8e;
     --okfreq-missing:#d47272;
     --okfreq-kt:#131416;
+    --okfreq-code-comment:#9ea7b3;
+    --okfreq-code-keyword:#f28cb8;
+    --okfreq-code-string:#83cc8e;
+    --okfreq-code-name:#8ab4f8;
+    --okfreq-code-mark:#2c3035;
   }
 }
 

@@ -19,7 +19,9 @@ derives_from:
 annotation_exemption: false
 exemption_reason:
 documentation_files:
+- docs/source/how-to/okfreq-embed-report.md
 - docs/source/reference/okfreq-cli.md
+- docs/source/reference/okfreq-configuration.md
 - docs/source/reference/okfreq-report-formats.md
 - docs/source/reference/requirements-report.md
 - docs/source/tutorials/okfreq-traceability.md
@@ -59,6 +61,12 @@ scenarios:
   title: Write the HTML reports on a white page, light only
 - id: S14
   title: Draw the map with rounded numbers and no underline
+- id: S15
+  title: Show the example requirement the project chooses
+- id: S16
+  title: Warn when the chosen example cannot be shown
+- id: S17
+  title: Show the excerpts of the example as numbered and coloured code
 derived_by: []
 implemented_in_files:
 - src/okf_schema/okfreq/cli.py
@@ -71,6 +79,8 @@ implemented_in_files:
 tested_in_files:
 - tests/test_acceptance_okfreq.py
 - tests/test_okfreq_html_cli.py
+- tests/test_okfreq_html_example.py
+- tests/test_okfreq_html_example_colours.py
 - tests/test_okfreq_html_metro.py
 - tests/test_okfreq_html_report.py
 - tests/test_okfreq_html_stylesheet.py
@@ -193,6 +203,7 @@ When okfreq generate-report receives --html-single or --html-site, okfreq SHALL 
   the seven `--okfreq-diagram-*` settings are these neutral values) or the one-page report, every colour used for text reaches 4.5:1 on the page, the cards and
   the code background, the counts beside headings use the secondary text colour and the pale
   grey colours only lines and separators; the default look is neutral, with no warm tint:
+  apart from the muted hues of the code excerpts (S17), and
   the text is black (`#000000`), links and the focus setting are `#333333`, path 1 of the map is
   a dark neutral grey distinct from the optional-step grey, the apart colour is a neutral grey,
   and none of the earlier warm defaults (`#2b2a27`, `#a14e32`, `#b05a3c`, `#78716c`) is left in
@@ -209,13 +220,52 @@ When okfreq generate-report receives --html-single or --html-site, okfreq SHALL 
   one) and none ends with `.0`, the pill of an option is dashed by the stylesheet and not by an
   attribute, and no text of the map is underlined
 
+### Scenario S15: Show the example requirement the project chooses
+
+- GIVEN a bundle with two or more active SwRS that have a scenario, a code marker and a test
+  marker, and a `config.yml` with or without the optional `report_example`
+- WHEN `okfreq generate-report --html-site DIR` or `--html-chunks DIR` runs
+- THEN the example card of the home page shows the requirement `report_example` names when
+  it is one of those, and the first of them when the entry is not set, with no warning in
+  either case; when none exists and the entry is not set, the home page has no card;
+  `--html-single` has no card and is the same with and without the entry; `okfreq init`
+  writes no such entry and keeps the one a project wrote
+
+### Scenario S16: Warn when the chosen example cannot be shown
+
+- GIVEN a `report_example` that is not a requirement ID, or names a requirement that does
+  not exist, is retired, has no scenario, is exempt from markers, has no code marker (which
+  includes any tier but SwRS) or has no test marker
+- WHEN `okfreq generate-report` runs with one or more HTML options
+- THEN the command writes exactly one line to standard error, `okfreq: report_example VALUE
+  cannot be shown: REASON. The report shows ID instead.`, where REASON is the first that
+  holds in the order above, ends it with `The report shows no example.` when no requirement
+  can be shown, shows that automatic choice on the multi-page outputs and keeps its exit
+  code; a run with no HTML option does not read the entry, and `lint` and `validate` do not
+  check it
+
+### Scenario S17: Show the excerpts of the example as numbered and coloured code
+
+- GIVEN an example requirement with a code marker and a test marker in source files
+- WHEN the home page is written
+- THEN each excerpt holds the line before the marker, the marker line and up to six lines
+  after it, each with its line number in the file; only the marker line is highlighted, by a
+  background and a bar at its left that also show in print; the code is coloured for the
+  language of the file name, read over the whole file, and shown plain when the language is
+  not known; the source is escaped and carries no style or script of its own, copying it
+  copies no line number, its colours are `--okfreq-code-*` settings that a host replaces,
+  and their defaults reach 4.5:1 on the card and on the marker line
+
 ### Verification notes
 
 - Method: test
 - Criteria: `tests/test_okfreq_html_report.py`, `tests/test_okfreq_html_metro.py`,
   `tests/test_okfreq_html_cli.py` and `tests/test_acceptance_okfreq.py` cover every
   scenario against the library and the command, and the showcase writes both
-  reports in a disposable project.
+  reports in a disposable project. `tests/test_okfreq_html_example.py` covers S15 to S17
+  with `tests/test_okfreq_html_stylesheet.py` for the colour settings of S17 and
+  `tests/test_okfreq_html_example_colours.py` for the colours a headless Chromium renders on the
+  site, on a page embedding the chunks and in this project's documentation, light and dark.
 
 <!-- okf:links:start -->
 ### Links

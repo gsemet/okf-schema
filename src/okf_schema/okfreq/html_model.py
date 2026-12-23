@@ -16,6 +16,7 @@ Key APIs: :func:`build_model`, :func:`parse_scenarios`, :func:`parse_main_paths`
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 from dataclasses import dataclass, field
@@ -584,7 +585,11 @@ class Stats:
 
 @dataclass
 class Model:
-    """Everything the pages show."""
+    """Everything the pages show.
+
+    .. versionchanged:: 0.21.0
+        ``example_warning`` holds the line to print when ``report_example`` cannot be shown.
+    """
 
     title: str
     generated_at: str
@@ -600,6 +605,7 @@ class Model:
     tiers: list[str]
     project: Path
     example: Req | None = None
+    example_warning: str = ""
     version: str = "unknown"
     folder_links: bool = False
     drawn: dict[str, str] = field(default_factory=dict)
@@ -707,11 +713,74 @@ def _check_names(records: list[dict[str, Any]], retired_ids: set[str]) -> None:
         seen[key] = identifier
 
 
+def _example_problem(req: Req) -> str | None:
+    """Return why ``req`` cannot be the example of the home page, or ``None`` when it can.
+
+    The automatic choice and the requirement named by ``report_example`` pass the same test.
+    When several reasons hold, the first one below is returned.
+    """
+    if not req.active:
+        return "it is retired"
+    if not req.scenarios:
+        return "it has no scenario"
+    if req.exempt:
+        return "it is exempt from markers"
+    # Code markers are read for behaviours only, so no other tier is implemented.
+    if req.tier != BEHAVIOUR_TIER or req.implemented != "yes":
+        return "it has no code marker"
+    if req.tested != "yes":
+        return "it has no test marker"
+    return None
+
+
+# @implements_req SwRS-OKFSCHEMA-OKFREQ-016#S15
+# @implements_req SwRS-OKFSCHEMA-OKFREQ-016#S16
+def _choose_example(model: Model, config: dict[str, Any]) -> tuple[Req | None, str]:
+    """Return the requirement of the home page's example and the warning to print, if any.
+
+    ``report_example`` of ``config.yml`` names it. Without the entry, or when the requirement it
+    names cannot be shown, the first active requirement that can be shown is taken.
+
+    Args:
+        model:
+            The model, with its requirements.
+        config:
+            The configuration of the bundle.
+
+    Returns:
+        The requirement, or ``None`` for no example, and the warning, empty when there is none.
+    """
+    automatic = next((r for r in model.active if _example_problem(r) is None), None)
+    if "report_example" not in config:
+        return automatic, ""
+    value = config["report_example"]
+    # A YAML block scalar keeps its final newline, which is not part of the ID.
+    text = value.strip() if isinstance(value, str) else ""
+    if text and text.isprintable():
+        named = model.by_id.get(text)
+        shown = text
+        problem = "no requirement has this ID" if named is None else _example_problem(named)
+    else:
+        named = None
+        written = json.dumps("" if value is None else value, ensure_ascii=False, default=str)
+        # JSON leaves the Unicode line separators as they are, and the warning is one line.
+        shown = " ".join(written.splitlines())
+        problem = "the value is not a requirement ID"
+    if problem is None:
+        return named, ""
+    instead = f"{automatic.id} instead" if automatic else "no example"
+    return automatic, (
+        f"okfreq: report_example {shown} cannot be shown: {problem}. The report shows {instead}."
+    )
+
+
 # @implements_req SwRS-OKFSCHEMA-OKFREQ-016
 def build_model(root: Path) -> Model:
     """Build the model of the two HTML reports from ``report(root)`` and ``marker_scan(root)``.
 
     .. versionadded:: 0.20.0
+    .. versionchanged:: 0.21.0
+        ``report_example`` of ``config.yml`` names the requirement of the home page's example.
 
     Args:
         root:
@@ -856,17 +925,7 @@ def build_model(root: Path) -> Model:
         )
         or "unknown",
     )
-    model.example = next(
-        (
-            r
-            for r in active_list
-            if r.tier == BEHAVIOUR_TIER
-            and r.scenarios
-            and r.implemented == "yes"
-            and r.tested == "yes"
-        ),
-        None,
-    )
+    model.example, model.example_warning = _choose_example(model, config)
     return model
 
 

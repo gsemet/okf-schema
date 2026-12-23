@@ -342,14 +342,28 @@ def run_showcase(project: Path) -> dict[str, str]:
     )
     html_single = project / "dist/requirements-report.html"
     html_site = project / "dist/requirements-site"
-    command(
-        "generate-report",
-        str(root),
-        "--html-single",
-        str(html_single),
-        "--html-site",
-        str(html_site),
-    )
+
+    def html_reports() -> str:
+        return command(
+            "generate-report",
+            str(root),
+            "--html-single",
+            str(html_single),
+            "--html-site",
+            str(html_site),
+        )
+
+    # The home page of the multi-page report shows one requirement as its example, which
+    # config.yml can name. An entry that cannot be shown is a warning, not a failure.
+    merged["report_example"] = "SwRS-DELIVERY-999"
+    config_path.write_text(dump_yaml(merged), encoding="utf-8")
+    assert "cannot be shown: no requirement has this ID" in html_reports()
+    merged["report_example"] = replacement
+    config_path.write_text(dump_yaml(merged), encoding="utf-8")
+    assert "report_example" not in html_reports()
+    home = (html_site / "index.html").read_text(encoding="utf-8")
+    card = home[home.index('<article class="req-example">') :]
+    assert replacement in card[: card.index("</p>")] and '<pre class="req-code"' in card
     assert "<script" not in html_single.read_text(encoding="utf-8")
     assert (html_site / "index.html").is_file()
     chunks = project / "dist/requirements-chunks"
@@ -382,7 +396,8 @@ def run_showcase(project: Path) -> dict[str, str]:
     assert payload["execution_evidence"]["status"] == "not_collected"
     outcomes["reports"] = (
         "JSON validates against emitted schema; Markdown, both HTML reports and the embeddable "
-        "page bodies with a valid manifest emitted; execution unclaimed"
+        "page bodies with a valid manifest emitted; the named example requirement shown and an "
+        "unusable name warned; execution unclaimed"
     )
 
     def link(mode: str, syntax: str = "plain") -> dict:

@@ -126,6 +126,20 @@ in [the colour settings](../reference/okfreq-report-formats.md). A brand usually
 focus ring of every control of the report, whatever the scope. `--okfreq-count` (default: the
 value of `--okfreq-soft`) sets the colour of the counts beside the headings.
 
+The code excerpts of the example card are the coloured part of this neutral look: muted hues for
+comments (in italics), keywords, strings and names, and a grey marker line with a bar at its left.
+To recolour them, set `--okfreq-code-comment`, `--okfreq-code-keyword`, `--okfreq-code-string`,
+`--okfreq-code-number`, `--okfreq-code-name`, `--okfreq-code-line` (the line numbers) or
+`--okfreq-code-mark` (the background of the marker line). No class rule is needed:
+
+```css
+.okfreq-report {
+  --okfreq-code-keyword: #7a1f66;
+  --okfreq-code-string: #1e5a2e;
+  --okfreq-code-name: var(--okfreq-link);
+}
+```
+
 A full look needs variables only, set on `.okfreq-report` (and on `#search`, which carries that
 class). For example, a warm cream palette:
 
@@ -176,14 +190,16 @@ stylesheet: on equal weight, the later rule wins.
     --okfreq-bg: #111; --okfreq-paper: #1b1b1b; --okfreq-ink: #eee;
     --okfreq-soft: #aaa; --okfreq-line: #333; --okfreq-link: #8ab4f8;
     --okfreq-focus: #8ab4f8; --okfreq-code-bg: #222; --okfreq-quote-bg: #1f1f1f;
+    --okfreq-code-comment: #9ea7b3; --okfreq-code-keyword: #f28cb8;
+    --okfreq-code-string: #83cc8e; --okfreq-code-name: #8ab4f8; --okfreq-code-mark: #2c3035;
   }
 }
 ```
 
 A theme button sets the same settings under its own state, such as `[data-theme="dark"]`. This
 documentation does so: `docs/source/_static/okfreq-report.css` maps the settings to Furo's
-variables, so the report follows the light/dark button, and lightens the path, apart and scope
-colours in its two dark blocks. Read it as a worked example.
+variables, so the report follows the light/dark button, and lightens the path, apart, scope and
+code excerpt colours in its two dark blocks. Read it as a worked example.
 
 ## 9. Diagrams
 

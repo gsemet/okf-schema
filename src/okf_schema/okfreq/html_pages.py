@@ -12,6 +12,11 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
+from pathlib import Path
+
+from pygments.lexers import get_lexer_for_filename
+from pygments.token import Comment, Keyword, Name, Number, Operator, String
+from pygments.util import ClassNotFound
 
 from .html_common import (
     area_dir,
@@ -44,6 +49,20 @@ from .html_model import (
 
 HOME_DESCRIPTION = (
     "Requirements written down as use cases, behaviours, code and tests, each linked to the next."
+)
+# The groups of tokens coloured in an excerpt, each with the report's own class. The first group
+# that holds a token wins, so the two parts of a preprocessor line come before the comments.
+TOKEN_CLASSES = (
+    (Comment.PreprocFile, "req-string"),
+    (Comment.Preproc, "req-keyword"),
+    (Comment, "req-comment"),
+    (Keyword, "req-keyword"),
+    (Operator.Word, "req-keyword"),
+    (String, "req-string"),
+    (Number, "req-number"),
+    (Name.Function, "req-name"),
+    (Name.Class, "req-name"),
+    (Name.Decorator, "req-name"),
 )
 MERMAID_THEME = (
     '{"background":"transparent","primaryColor":"#ffffff","primaryTextColor":"#000000","primaryBord'
@@ -415,31 +434,77 @@ def _how_it_works(model: Model) -> str:
 def _marker_snippet(
     model: Model, files: list[str], keyword: str, identifier: str
 ) -> tuple[str, int, str] | None:
-    """Return the first marker line of ``identifier`` among ``files``, with its surroundings.
+    """Return the first file of ``files`` with a marker line of ``identifier``.
 
-    One line before it and six after.
+    The result is the file, the number of the marker line and the whole source.
     """
     wanted = re.compile(rf"^\s*(?://|#|/\*|\*|<!--)\s*{re.escape(keyword)}\s+(\S+)")
     for file in files:
         try:
-            lines = (model.project / file).read_text(encoding="utf-8").splitlines()
+            source = (model.project / file).read_text(encoding="utf-8-sig")
         except (OSError, UnicodeDecodeError):
             continue
-        for index, line in enumerate(lines):
+        for number, line in enumerate(source.split("\n"), start=1):
             found = wanted.match(line)
             if found and found.group(1).split("#")[0] == identifier:
-                return file, index + 1, "\n".join(lines[max(0, index - 1) : index + 7])
+                return file, number, source
     return None
+
+
+def _coloured_lines(name: str, source: str) -> list[list[tuple[str, str]]]:
+    """Split ``source`` into its lines, each a list of ``(class, text)`` runs.
+
+    The language comes from the file ``name`` and the whole source is read, so that a line inside
+    a long string or comment keeps its colour. An unknown language gives runs without a class.
+    """
+    lines = source.removesuffix("\n").split("\n")
+    plain = [[("", line)] for line in lines]
+    try:
+        # Without ``stripnl=False`` the leading blank lines go and the numbers shift.
+        tokens = list(get_lexer_for_filename(name, stripnl=False).get_tokens(source))
+    except ClassNotFound:
+        return plain
+    rows: list[list[tuple[str, str]]] = [[]]
+    for kind, value in tokens:
+        css = next((css for group, css in TOKEN_CLASSES if kind in group), "")
+        for index, piece in enumerate(value.split("\n")):
+            if index:
+                rows.append([])
+            if piece:
+                rows[-1].append((css, piece))
+    # A lexer that drops or adds text would put code under the wrong numbers.
+    read = ["".join(text for _, text in row) for row in rows]
+    return rows[: len(lines)] if read[: len(lines)] == lines else plain
+
+
+# @implements_req SwRS-OKFSCHEMA-OKFREQ-016#S17
+def _excerpt(file: str, marker: int, source: str) -> str:
+    """Return the lines around line ``marker`` of ``source``, numbered and coloured.
+
+    One line before the marker line and six after it. The numbers are in ``data-line`` and the
+    stylesheet shows them, so that copying the code does not copy them.
+    """
+    rows = _coloured_lines(Path(file).name, source)
+    lines = []
+    for number in range(max(1, marker - 1), min(len(rows), marker + 6) + 1):
+        code = "".join(
+            f'<span class="{css}">{esc(text)}</span>' if css else esc(text)
+            for css, text in rows[number - 1]
+        )
+        mark = " req-mark" if number == marker else ""
+        lines.append(f'<span class="req-line{mark}" data-line="{number}">{code}\n</span>')
+    return (
+        f'<pre class="req-code" tabindex="0" role="region" aria-label="Marker in {esc(file)}">'
+        f"<code>{''.join(lines)}</code></pre>"
+    )
 
 
 def _snippet(model: Model, kind: str, files: list[str], keyword: str, identifier: str) -> str:
     found = _marker_snippet(model, files, keyword, identifier)
     if found:
-        file, line, code = found
-        return (
-            f'<p class="req-kind">{kind} <code>{esc(file)}:{line}</code></p>'
-            f'<pre tabindex="0" role="region" aria-label="Marker in {esc(file)}"><code>'
-            f"{esc(code)}</code></pre>"
+        file, line, source = found
+        return f'<p class="req-kind">{kind} <code>{esc(file)}:{line}</code></p>' + _excerpt(
+            file, line, source
         )
     if files:
         return (
