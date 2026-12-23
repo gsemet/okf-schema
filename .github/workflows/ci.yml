@@ -59,9 +59,9 @@ jobs:
   cross-platform:
     strategy:
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [windows-latest]
     runs-on: ${{ matrix.os }}
-    steps:
+    steps: &platform-steps
       - uses: actions/checkout@v4
 
       - name: Set up Python
@@ -85,6 +85,13 @@ jobs:
 
       - name: Run preflight
         run: uv run --no-sync -- just preflight
+
+  macos:
+    # macOS never blocks a release: a hosted macOS runner is not always acquired. This run
+    # may fail, and tag-release does not wait for it. Linux and Windows stay blocking.
+    runs-on: macos-latest
+    continue-on-error: true
+    steps: *platform-steps
 
   tag-release:
     needs: [preflight, cross-platform]
