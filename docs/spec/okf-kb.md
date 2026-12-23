@@ -5,7 +5,7 @@
 | **Specification** | OKF-KB: a knowledge base for coding agents, kept as an OKF bundle |
 | **Command** | `okfkb` (the same commands are `okf-schema kb`) |
 | **Base** | [OKF 0.3](https://github.com/open-knowledge-format/open-knowledge-format/blob/527e81aff55992be21507e97004286789126f88c/SPEC.md) (a copy is in [okf-v0.3.md](../../skills/okf-schema/references/okf-v0.3.md)) and [OKF-schema](okf-schema.md) |
-| **Tool version** | 0.20.0 |
+| **Tool version** | 0.21.0 |
 | **Companions** | [OKF-schema](okf-schema.md) (the generic rules) and [OKF-REC](okf-rec.md) (the requirements) |
 
 This document says how a knowledge base is organized, which types of document it has, which
