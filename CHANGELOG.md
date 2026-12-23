@@ -1,5 +1,15 @@
 ## Unreleased
 
+### Feat
+
+- **okfreq**: choose the example requirement and colour its excerpts
+
+### Fix
+
+- **okfreq**: explain any unusable example entry instead of failing
+
+## v0.20.0 (2026-12-18)
+
 ### BREAKING CHANGE
 
 - `okf-schema index` and `okfkb update` now overwrite text written
