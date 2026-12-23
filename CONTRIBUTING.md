@@ -148,10 +148,12 @@ entry of `uv.lock` must match it.
 	can show requirements that are not in a released version yet. The job needs GitHub Pages
 	set to the source "GitHub Actions" in the repository settings.
 
-6. After successful main-branch CI, the tagging job checks whether the pushed version
-	changed and whether `vX.Y.Z` exists remotely. It verifies matching lockfile versions
-	and an increasing version, then tags the exact tested commit. Ordinary pushes and
-	existing tags are left unchanged. It never commits files back to `main`.
+6. After the Linux and Windows CI jobs pass on `main`, the tagging job checks whether the
+	pushed version changed and whether `vX.Y.Z` exists remotely. It verifies matching
+	lockfile versions and an increasing version, then tags the exact tested commit. Ordinary
+	pushes and existing tags are left unchanged. It never commits files back to `main`. The
+	macOS job may fail and the tagging job does not wait for it, so it never holds a
+	release.
 
 7. CI starts **Release** (`publish.yml`) explicitly with that tag. A tag pushed by
 	`GITHUB_TOKEN` does not trigger another push workflow, so this step is required. The
