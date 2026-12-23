@@ -89,6 +89,7 @@ scopes:
 | `lifecycle.field` | Frontmatter field that holds the lifecycle state, `req_lifecycle` by default, so it never collides with the OKF `status` that okfreq generates from it. The accepted values are the `enum` of that field in `tiers/_schema/base.schema.yaml`; their meanings are in {ref}`okfreq-lifecycle-states`. A schema you write by hand must use the same name for the property and its `required` entry; `okfreq init` always generates `req_lifecycle`, with its `x-okf-status-projection` mapping, because it runs before you can edit `config.yml`. A legacy `lifecycle.values` list is still read and takes precedence over the schema. |
 | `markers` | Implementation, test and acceptance marker keywords (`implements`, `tests`, `accepts`; defaults `@implements_req`, `@tests_req`, `@accepts_req`) and the regular expression used to recognise IDs. The entire match is the requirement ID, so `id_pattern` must not admit `#`: a `#S<n>` fragment glued to the ID is read separately (see {ref}`okfreq-declared-scenarios`). A configuration written before `accepts` existed keeps working: the default keyword applies. |
 | `generated_fields` | Fields `update-coverage` may regenerate. Supported values are `derived_by`, `supersedes`, `implemented_in_files`, `tested_in_files`, `accepted_in_files`, `default_owner_email`, `status` and `verified` (see {ref}`okfreq-okf-projection`); unsupported values fail explicitly. A configuration that lists the fields explicitly keeps that list: add `supersedes` to maintain the backlink of `superseded_by`, and `default_owner_email` to write each requirement's configured owner. |
+| `report_example` | Optional ID of the requirement the home page of the HTML site and of the chunks shows as its example; see {ref}`okfreq-report-example`. `okfreq init` does not write it. |
 | `retired_ids` | IDs that were deleted with `okfreq retire` and must never be allocated again. Optional list of ID strings, written by `okfreq retire`; `okfreq new` numbers after the highest of the existing and retired IDs, `okfreq validate` rejects a document with a listed ID, and `okfreq import`/`config-merge` take the union of both lists. |
 | `scopes` | Per-scope title, description and `apart` flag (see {ref}`okfreq-scope-descriptions`), ID token, requirement subfolder, source/test ownership, and optional ownership overrides (`owner_email`, `tiers.<tier>.approval_lock`, `tiers.<tier>.owner_email`). Keep `source_dirs` and `test_dirs` separate. |
 
@@ -155,6 +156,53 @@ created requirements below their configured tier, producing paths such as
 `tiers/swrs/core/SwRS-PROJECT-CORE-001.md`. Both settings are optional; without
 them, `okfreq new` preserves the supplied scope token and writes directly into
 the tier folder for backward compatibility.
+
+(okfreq-report-example)=
+
+## Choose the example of the HTML report
+
+The home page of `--html-site` and of `--html-chunks` shows one requirement as a real example:
+its statement, its first scenario, and the lines of code around its code marker and its test
+marker. `report_example` names that requirement. It is an optional top-level key of
+`config.yml`. `okfreq init` does not write it, and running `init` again on a bundle keeps the
+entry you added.
+
+```yaml
+report_example: SwRS-MYPROJECT-CORE-012
+```
+
+Without the key, the report shows the first requirement, in ID order, that can be shown. A
+requirement can be shown when all of these hold:
+
+- it is an active software requirement (SwRS);
+- it has at least one scenario;
+- it is not exempt from markers;
+- it has a code marker and a test marker. In the mode `linked-swrs-and-acceptance-paths`, a
+  requirement that declares `scenarios:` needs a test marker for each of them.
+
+When the named requirement cannot be shown, the command prints one line to standard error and
+shows the first requirement that can be shown instead. The exit code does not change.
+
+```text
+okfreq: report_example SwRS-MYPROJECT-CORE-012 cannot be shown: it has no test marker. The report shows SwRS-MYPROJECT-CORE-003 instead.
+```
+
+When no requirement can be shown, the line ends with `The report shows no example.` and the home
+page has no example card. The line gives the first reason of this table that holds:
+
+| Reason | When |
+|---|---|
+| `the value is not a requirement ID` | the value is empty, a list, a number or text on several lines |
+| `no requirement has this ID` | no document has this ID |
+| `it is retired` | the requirement is no longer active |
+| `it has no scenario` | it has no `### Scenario` section |
+| `it is exempt from markers` | it has `annotation_exemption: true`, with or without markers |
+| `it has no code marker` | no `@implements_req` (or your keyword) names it. A use case (StRS), or a requirement of another tier than SwRS, gets this reason even with such a marker, unless a reason above holds first |
+| `it has no test marker` | no `@tests_req` (or your keyword) names it, or a declared scenario lacks one in the mode above |
+
+The line is printed once for a command, however many HTML reports it writes. The one-page
+`--html-single` has no example card, but it reads the entry too. A command that writes no HTML
+report does not read it, and neither do `okfreq lint` and `okfreq validate`.
 
 (okfreq-scope-descriptions)=
 

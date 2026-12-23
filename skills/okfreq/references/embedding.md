@@ -160,6 +160,9 @@ not in the bodies and not in the contract. Select by class, and nest your select
 | `req-diagram` | the container of the "how it works" diagram |
 | `box`, `box-marker`, `box-cross`, `mono`, `note`, `arrow`, `arrow-cross`, `arrow-head`, `cross` | the shapes and texts of that diagram: a box, a box with a marker name, the dashed box of cross-cutting rules, a marker name, a note, an arrow, a dashed arrow, an arrowhead, the modifier of the cross-cutting arrowhead |
 | `req-example`, `req-kind`, `req-missing` | the example card, its small caption, and the message shown when a marker could not be read |
+| `req-code` | the `<pre>` of one code excerpt of the example card: a region that scrolls sideways and can take the focus |
+| `req-line`, `req-mark` | one line of an excerpt, which shows the number of `data-line`; with `req-mark`, the line that holds the marker |
+| `req-comment`, `req-keyword`, `req-string`, `req-number`, `req-name` | in an excerpt: a comment, a keyword, a string, a number, and the name of a function, a class or a decorator |
 
 ### Scope page and use case page
 
@@ -284,6 +287,9 @@ button. `scopes[].colour` of the manifest is the default value, not the host's.
 | `--okfreq-focus` | the focus ring |
 | `--okfreq-code-bg` | the background of inline code |
 | `--okfreq-quote-bg` | the background of a block quote |
+| `--okfreq-code-comment`, `--okfreq-code-keyword`, `--okfreq-code-string`, `--okfreq-code-number`, `--okfreq-code-name` | in a code excerpt: a comment (in italics), a keyword, a string, a number, and the name of a function, a class or a decorator; other code takes `--okfreq-ink` |
+| `--okfreq-code-line` | the line numbers of a code excerpt |
+| `--okfreq-code-mark` | the background of the marker line of a code excerpt; the bar at its left takes `--okfreq-link` |
 | `--okfreq-p1`, `--okfreq-p2`, `--okfreq-p3` | the colours of paths 1, 2 and 3 of the map |
 | `--okfreq-nom`, `--okfreq-bnd`, `--okfreq-ref` | the colours of the nominal, boundary and refusal kinds |
 | `--okfreq-alt` | the colour of another outcome on the map |
@@ -313,7 +319,11 @@ With no host rule, the report is neutral (no warm tint), white and light only: `
 `--okfreq-quote-bg` `#f5f5f5`, `--okfreq-alt` `#8c8c8c`, `--okfreq-link` `#333333`, `--okfreq-focus` `#333333` (it draws the
 focus ring of every control, whatever the scope, the search field included), `--okfreq-p1` `#555555` (path 1, a dark grey
 distinct from the optional steps) and `--okfreq-area-apart` `#737373`. The text
-colours reach 4.5:1 on the three light surfaces. `--html-site` and `--html-single` use the same
+colours reach 4.5:1 on the three light surfaces. The code excerpts of the example card are
+coloured, as part of that look: `--okfreq-code-comment` `#57606a`, `--okfreq-code-keyword`
+`#a0245a`, `--okfreq-code-string` `#14661f`, `--okfreq-code-number` `var(--okfreq-ink)`,
+`--okfreq-code-name` `#1a4fa0`, `--okfreq-code-line` `var(--okfreq-soft)` and
+`--okfreq-code-mark` `#ececec`; they reach 4.5:1 on a card and on the marker line. `--html-site` and `--html-single` use the same
 look and have no dark mode and no option for another. A host that wants another look, a dark
 theme or its own brand sets the settings it needs (see the recipes), and keeps 4.5:1 for text.
 The default values are outside the format number.
@@ -449,12 +459,16 @@ settings. Set the same on `#search`, which carries the class `okfreq-report` too
     --okfreq-bg: #111; --okfreq-paper: #1b1b1b; --okfreq-ink: #eee;
     --okfreq-soft: #aaa; --okfreq-line: #333; --okfreq-link: #8ab4f8;
     --okfreq-focus: #8ab4f8; --okfreq-code-bg: #222; --okfreq-quote-bg: #1f1f1f;
+    --okfreq-code-comment: #9ea7b3; --okfreq-code-keyword: #f28cb8;
+    --okfreq-code-string: #83cc8e; --okfreq-code-name: #8ab4f8; --okfreq-code-mark: #2c3035;
   }
 }
 ```
 
 A theme button sets the same under its own state, such as `[data-theme="dark"]`. Lighten the
-path, apart and scope colours too, so they keep 4.5:1 on the dark surfaces.
+path, apart and scope colours too, so they keep 4.5:1 on the dark surfaces. The excerpts of the
+example card follow these settings: recolour them with the `--okfreq-code-*` settings alone, with
+no rule on their classes.
 
 ### Diagrams
 

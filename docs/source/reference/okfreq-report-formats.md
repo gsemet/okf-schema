@@ -319,6 +319,9 @@ not in the bodies and not in the contract. Select by class, and nest your select
 | `req-diagram` | the container of the "how it works" diagram |
 | `box`, `box-marker`, `box-cross`, `mono`, `note`, `arrow`, `arrow-cross`, `arrow-head`, `cross` | the shapes and texts of that diagram: a box, a box with a marker name, the dashed box of cross-cutting rules, a marker name, a note, an arrow, a dashed arrow, an arrowhead, the modifier of the cross-cutting arrowhead |
 | `req-example`, `req-kind`, `req-missing` | the example card, its small caption, and the message shown when a marker could not be read |
+| `req-code` | the `<pre>` of one code excerpt of the example card |
+| `req-line`, `req-mark` | one line of an excerpt, with its number in the file in `data-line`; `req-mark` is the line of the marker |
+| `req-comment`, `req-keyword`, `req-string`, `req-number`, `req-name` | the coloured runs of an excerpt: a comment, a keyword, a string, a number, and the name of a function, a class or a decorator; other code has no class |
 
 ### Scope page and use case page
 
@@ -444,6 +447,9 @@ button. `scopes[].colour` of the manifest is the default value, not the host's.
 | `--okfreq-focus` | the focus ring |
 | `--okfreq-code-bg` | the background of inline code |
 | `--okfreq-quote-bg` | the background of a block quote |
+| `--okfreq-code-comment`, `--okfreq-code-keyword`, `--okfreq-code-string`, `--okfreq-code-number`, `--okfreq-code-name` | in a code excerpt: a comment (in italics), a keyword, a string, a number, and the name of a function, a class or a decorator; other code takes `--okfreq-ink` |
+| `--okfreq-code-line` | the line numbers of a code excerpt |
+| `--okfreq-code-mark` | the background of the marker line of a code excerpt; the bar at its left takes `--okfreq-link` |
 | `--okfreq-p1`, `--okfreq-p2`, `--okfreq-p3` | the colours of paths 1, 2 and 3 of the map |
 | `--okfreq-nom`, `--okfreq-bnd`, `--okfreq-ref` | the colours of the nominal, boundary and refusal kinds |
 | `--okfreq-alt` | the colour of another outcome on the map |
@@ -465,7 +471,9 @@ button. `scopes[].colour` of the manifest is the default value, not the host's.
 ### Default values
 
 Without a host's rule, `viewer.css` gives these values: a neutral look with no warm tint, a white
-page, very light grey cards, black text, no dark mode. A host that wants another look sets the
+page, very light grey cards, black text, no dark mode. The code excerpts of the example card are
+the coloured part of that look: muted hues, each 4.5:1 or more on the excerpt and on its marker
+line. A host that wants another look sets the
 variables it needs on `.okfreq-report` and nothing else, with no class rule (a cream palette, a
 brand colour, or a theme button): see the guide
 [Embed the okfreq report in another site](../how-to/okfreq-embed-report.md). The report's own site, `--html-site`, and the one-page
@@ -487,6 +495,13 @@ brand colour, or a theme button): see the guide
 | `--okfreq-focus` | `#333333` | the focus ring of every control of the report, whatever the scope, the search field included |
 | `--okfreq-p1` | `#555555` | path 1 of the map; a dark grey, distinct from the optional steps |
 | `--okfreq-area-apart` | `#737373` | the scopes set apart |
+| `--okfreq-code-comment` | `#57606a` | comments of a code excerpt |
+| `--okfreq-code-keyword` | `#a0245a` | keywords |
+| `--okfreq-code-string` | `#14661f` | strings |
+| `--okfreq-code-number` | `var(--okfreq-ink)` | numbers |
+| `--okfreq-code-name` | `#1a4fa0` | names of functions, classes and decorators |
+| `--okfreq-code-line` | `var(--okfreq-soft)` | line numbers |
+| `--okfreq-code-mark` | `#ececec` | the background of the marker line |
 
 The scenario and scope colours, paths 2 and 3, the fonts and the spacing did not change with the
 neutral defaults; the text colours reach 4.5:1 on the three light surfaces. The default values are outside the format

@@ -744,6 +744,11 @@ def generate_report(
         ``--require-diagrams`` turns that warning into an error and writes nothing. Mermaid
         refusing a diagram stops the run. A bundle without a diagram needs neither.
 
+    .. versionchanged:: 0.21.0
+        ``report_example`` of ``config.yml`` names the requirement of the home page's example;
+        an HTML run warns on standard error when it cannot be shown. The code excerpts of the
+        example show the file's line numbers, mark the marker line and are coloured by language.
+
     Args:
         path:
             Project or requirements-bundle path.

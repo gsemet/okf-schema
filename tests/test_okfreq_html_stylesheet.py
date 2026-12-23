@@ -372,6 +372,68 @@ def test_the_site_frame_is_in_site_css_and_the_chunks_do_not_carry_it(tmp_path: 
     assert page.index('href="viewer.css"') < page.index('href="site.css"')
 
 
+CODE_COLOURS = ("comment", "keyword", "string", "number", "name")
+CODE_DEFAULTS = {
+    "comment": "#57606a",
+    "keyword": "#a0245a",
+    "string": "#14661f",
+    "number": "var(--okfreq-ink)",
+    "name": "#1a4fa0",
+    "line": "var(--okfreq-soft)",
+    "mark": "#ececec",
+}
+
+
+def _settings() -> dict[str, str]:
+    body = next(body for sel, body in SELECTED if sel == f":where({WRAPPER}){WEIGHT}")
+    return dict(re.findall(r"--okfreq-([a-z0-9-]+):([^;]+)", body))
+
+
+def _resolve(value: str, settings: dict[str, str]) -> str:
+    named = re.fullmatch(r"var\(--okfreq-([a-z0-9-]+)\)", value.strip())
+    return _resolve(settings[named.group(1)], settings) if named else value.strip()
+
+
+def _luminance(colour: str) -> float:
+    channels = [int(colour.lstrip("#")[i : i + 2], 16) / 255 for i in (0, 2, 4)]
+    linear = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+
+def _code_contrasts(settings: dict[str, str]) -> None:
+    """Check every text of an excerpt on the excerpt's background and on the marker line's."""
+    texts = {name: settings[f"code-{name}"] for name in (*CODE_COLOURS, "line")}
+    for name, value in {**texts, "other": settings["ink"]}.items():
+        for surface in ("paper", "code-mark"):
+            text = _luminance(_resolve(value, settings))
+            behind = _luminance(_resolve(settings[surface], settings))
+            high, low = max(text, behind), min(text, behind)
+            assert (high + 0.05) / (low + 0.05) >= 4.5, (name, surface)
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S17
+def test_the_excerpt_settings_have_the_stated_defaults_and_stay_readable() -> None:
+    settings = _settings()
+    assert {name: settings[f"code-{name}"] for name in CODE_DEFAULTS} == CODE_DEFAULTS
+    _code_contrasts(settings)
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-016#S17
+def test_every_colour_of_an_excerpt_comes_from_a_setting_a_host_can_replace() -> None:
+    for name in CODE_COLOURS:
+        (body,) = _rule_bodies(f".req-{name}")
+        assert f"color:var(--okfreq-code-{name})" in body, name
+        assert ("font-style:italic" in body) == (name == "comment")
+    (numbers,) = [b for s, b in SELECTED if ".req-line" in s and s.endswith("::before")]
+    assert "content:attr(data-line)" in numbers and "var(--okfreq-code-line)" in numbers
+    (mark,) = _rule_bodies(".req-mark")
+    assert "background:var(--okfreq-code-mark)" in mark
+    assert "border-left:3px solid var(--okfreq-link)" in mark
+    assert "print-color-adjust:exact" in mark
+    assert _settings()["link"] == "#333333"
+    assert "code excerpts" in SHEET.split("*/")[0]
+
+
 def _section(text: str, heading: str) -> str:
     """Return the text from ``heading`` to the next heading of the same level or a higher one."""
     level = heading.split(" ", 1)[0]

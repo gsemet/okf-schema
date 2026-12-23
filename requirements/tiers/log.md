@@ -1,5 +1,19 @@
 # Update Log
 
+## 2026-12-23
+
+### Chosen example and coloured excerpts in the HTML report
+
+- Why: the example of the home page was the first requirement that fitted, which a project
+  could not change, and its code excerpts were plain text with no line numbers. A project now
+  names the example with `report_example`, is told when that entry cannot be shown, and the
+  excerpts are numbered, mark the marker line and are coloured by language.
+- Amended: [SwRS-OKFSCHEMA-OKFREQ-016](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-016.md) adds S15 to
+  S17; its S13 now allows the muted hues of the excerpts in the neutral look.
+- Decision: the entry only chooses the requirement. The choice of excerpt stays the first
+  marker of each kind, and an unusable entry warns rather than fails, so that a renamed or
+  retired requirement does not break a documentation build.
+
 ## 2026-12-18
 
 ### Draw the use case diagrams as SVG at generation

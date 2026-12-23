@@ -101,6 +101,17 @@ when they decide whether a use case is tested, and count active requirements onl
 a use case can read as tested in the HTML where the JSON and Markdown reports say
 `missing`. That is expected, not a fault: do not "fix" it by editing requirements.
 
+The home page of `--html-site` and of `--html-chunks` shows one example requirement with
+coloured excerpts of its code and test markers; the one-page report has no example. The
+optional `report_example` of `config.yml` chooses it. A named requirement must be an
+active SwRS with a scenario, a code marker and a test marker. When it cannot be shown, the
+command writes one warning to stderr, for example
+`okfreq: report_example SwRS-MYPROJECT-CORE-012 cannot be shown: it has no test marker. The report shows SwRS-MYPROJECT-CORE-003 instead.`,
+keeps its exit code and shows the automatic choice, or no example when none can be shown.
+Report that line to the user. To fix it, name another requirement, add the missing scenario
+or marker when the work really exists, or remove the entry; never add a marker only to make
+the warning go away. `lint` and `validate` do not check this entry.
+
 ## Configuration and ownership
 
 The bundle root owns `config.yml` and `guidelines/`; its `tiers/` owns `_schema/`
@@ -125,6 +136,7 @@ markers:
 generated_fields: [derived_by, supersedes, implemented_in_files, tested_in_files,
   accepted_in_files, default_owner_email, status, verified]
 retired_ids: []
+report_example: SwRS-CORE-003   # optional: the example of the HTML report
 scopes:
   core: {id_token: CORE, folder: core, source_dirs: [src], test_dirs: [tests]}
   payments:
@@ -145,6 +157,10 @@ scopes:
   hand-written schema must use the same name for the property and its `required`
   entry (`okfreq init` always generates `req_lifecycle`).
 
+- `report_example` is optional and top-level: the ID of the requirement shown as the
+  example of the multi-page HTML report. Without it, the first requirement that can be
+  shown is taken, without a warning. `okfreq init` does not write it and keeps an
+  existing one.
 - `id_token` controls new ID spelling; `folder` groups new documents by scope.
 - `title`, `description` and `apart` are optional and describe a scope for the
   reports. `title` is plain text and replaces the identifier in the reports.

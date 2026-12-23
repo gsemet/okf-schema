@@ -134,6 +134,14 @@ network and no other file: styles are inline and its figure is drawn in SVG.
 - `viewer.css`, `viewer.js`, `search-index.js` and `site.css`; and
 - `mermaid.min.js`, only when a use case has a Mermaid diagram that could not be drawn.
 
+The home page of the site and of the chunks shows one requirement with the lines of code around
+its markers: numbered as in the file, the marker line highlighted, and coloured by the language
+of the file name. `report_example` in `config.yml` chooses the requirement. When the one it names
+cannot be shown, a run that writes an HTML report prints one line to standard error, once,
+for example `okfreq: report_example SwRS-MYPROJECT-CORE-012 cannot be shown: it has no test
+marker. The report shows SwRS-MYPROJECT-CORE-003 instead.`, and goes on with the same exit code.
+See {ref}`okfreq-report-example`.
+
 Both reports are white, in a light and in a dark system: a white page, very light grey cards,
 the same text and scope colours, and no dark mode and no option to change it. This
 repository publishes its own report that way at <https://gsemet.github.io/okf-schema/> and,

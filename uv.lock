@@ -726,6 +726,7 @@ source = { editable = "." }
 dependencies = [
     { name = "click" },
     { name = "jsonschema" },
+    { name = "pygments" },
     { name = "pyjson5" },
     { name = "ruamel-yaml" },
 ]
@@ -764,6 +765,7 @@ requires-dist = [
     { name = "click", specifier = ">=8.0" },
     { name = "jsonschema", specifier = ">=4.23.0" },
     { name = "playwright", marker = "extra == 'diagrams'", specifier = ">=1.66.0" },
+    { name = "pygments", specifier = ">=2.20.0" },
     { name = "pyjson5", specifier = ">=1.6.0" },
     { name = "ruamel-yaml", specifier = ">=0.18.0" },
 ]

@@ -21,6 +21,7 @@ dependencies = [
     "jsonschema>=4.23.0",
     "click>=8.0",
     "pyjson5>=1.6.0",
+    "pygments>=2.20.0",
 ]
 
 [project.scripts]

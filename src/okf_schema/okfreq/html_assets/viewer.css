@@ -3,10 +3,10 @@
    than five bare elements, so a host rule that names a class wins in either load order and a host rule made of bare
    elements does not reach the report. Colours and fonts are the settings --okfreq-*, set on .okfreq-report.
    Neutral white palette, light only. Serif for what is read, sans for labels, mono for identifiers. Colour means the scope;
-   the three path colours and the scenario kinds are the only other colours. The frame of the report's own site is
-   site.css. Two rules keep !important: retired requirements while History is off, and the closed search box. */
+   the three path colours, the scenario kinds and the muted hues of the code excerpts are the only other colours.
+   The frame of the report's own site is site.css. Two rules keep !important: retired requirements while History is off, and the closed search box. */
 /* settings: a host replaces one by setting it on .okfreq-report */
-:where(.okfreq-report):not(x-o x-o x-o x-o x-o x-o){--okfreq-bg:#ffffff;--okfreq-paper:#fafafa;--okfreq-ink:#000000;--okfreq-soft:#595959;--okfreq-line:#d9d9d9;--okfreq-faint:#cccccc;--okfreq-link:#333333;--okfreq-focus:#333333;--okfreq-count:var(--okfreq-soft);--okfreq-code-bg:#f2f2f2;--okfreq-quote-bg:#f5f5f5;--okfreq-p1:#555555;--okfreq-p2:#6b4a8a;--okfreq-p3:#7d5500;--okfreq-nom:#34703f;--okfreq-bnd:#2f6690;--okfreq-ref:#b3261e;--okfreq-alt:#8c8c8c;--okfreq-kt:#ffffff;--okfreq-missing:#b91c1c;--okfreq-shadow:rgba(0,0,0,.12);--okfreq-shade:rgba(0,0,0,.18);--okfreq-serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;--okfreq-sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--okfreq-mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;--okfreq-area-1:#c2410c;--okfreq-area-2:#be185d;--okfreq-area-3:#7c3aed;--okfreq-area-4:#4338ca;--okfreq-area-5:#1d4ed8;--okfreq-area-6:#0369a1;--okfreq-area-7:#0f766e;--okfreq-area-8:#047857;--okfreq-area-9:#4d7c0f;--okfreq-area-10:#a16207;--okfreq-area-11:#b45309;--okfreq-area-12:#b91c1c;--okfreq-area-13:#9333ea;--okfreq-area-14:#0e7490;--okfreq-area-15:#475569;--okfreq-area-16:#9d174d;--okfreq-area-apart:#737373}
+:where(.okfreq-report):not(x-o x-o x-o x-o x-o x-o){--okfreq-bg:#ffffff;--okfreq-paper:#fafafa;--okfreq-ink:#000000;--okfreq-soft:#595959;--okfreq-line:#d9d9d9;--okfreq-faint:#cccccc;--okfreq-link:#333333;--okfreq-focus:#333333;--okfreq-count:var(--okfreq-soft);--okfreq-code-bg:#f2f2f2;--okfreq-code-comment:#57606a;--okfreq-code-keyword:#a0245a;--okfreq-code-string:#14661f;--okfreq-code-number:var(--okfreq-ink);--okfreq-code-name:#1a4fa0;--okfreq-code-line:var(--okfreq-soft);--okfreq-code-mark:#ececec;--okfreq-quote-bg:#f5f5f5;--okfreq-p1:#555555;--okfreq-p2:#6b4a8a;--okfreq-p3:#7d5500;--okfreq-nom:#34703f;--okfreq-bnd:#2f6690;--okfreq-ref:#b3261e;--okfreq-alt:#8c8c8c;--okfreq-kt:#ffffff;--okfreq-missing:#b91c1c;--okfreq-shadow:rgba(0,0,0,.12);--okfreq-shade:rgba(0,0,0,.18);--okfreq-serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;--okfreq-sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--okfreq-mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;--okfreq-area-1:#c2410c;--okfreq-area-2:#be185d;--okfreq-area-3:#7c3aed;--okfreq-area-4:#4338ca;--okfreq-area-5:#1d4ed8;--okfreq-area-6:#0369a1;--okfreq-area-7:#0f766e;--okfreq-area-8:#047857;--okfreq-area-9:#4d7c0f;--okfreq-area-10:#a16207;--okfreq-area-11:#b45309;--okfreq-area-12:#b91c1c;--okfreq-area-13:#9333ea;--okfreq-area-14:#0e7490;--okfreq-area-15:#475569;--okfreq-area-16:#9d174d;--okfreq-area-apart:#737373}
 :where(.okfreq-report):not(x-o x-o x-o x-o x-o x-o){--okfreq-c:var(--okfreq-area-5)}
 :where(.okfreq-report, .okfreq-report *):not(x-o x-o x-o x-o x-o x-o){box-sizing:border-box}
 /* text properties a host body could pass down are set here */
@@ -301,6 +301,17 @@
 :where(.okfreq-report .req-example h4):not(x-o x-o x-o x-o x-o x-o){font:19px var(--okfreq-serif);margin:4px 0 6px}
 :where(.okfreq-report .req-kind):not(x-o x-o x-o x-o x-o x-o){font:600 12.5px var(--okfreq-sans);color:var(--okfreq-soft);margin:12px 0 4px}
 :where(.okfreq-report .req-missing):not(x-o x-o x-o x-o x-o x-o){color:var(--okfreq-soft);font-style:italic;font-size:14.5px}
+/* code excerpts: the numbers come from data-line, so that copying the code leaves them out */
+:where(.okfreq-report .req-code):not(x-o x-o x-o x-o x-o x-o){padding:10px 0}
+:where(.okfreq-report .req-code code):not(x-o x-o x-o x-o x-o x-o){display:block;width:max-content;min-width:100%}
+:where(.okfreq-report .req-line):not(x-o x-o x-o x-o x-o x-o){display:block;position:relative;margin-left:3px;padding:0 12px 0 6.5ch}
+:where(.okfreq-report .req-line):not(x-o x-o x-o x-o x-o x-o)::before{content:attr(data-line);position:absolute;left:0;width:4.5ch;text-align:right;color:var(--okfreq-code-line)}
+:where(.okfreq-report .req-mark):not(x-o x-o x-o x-o x-o x-o){margin-left:0;border-left:3px solid var(--okfreq-link);background:var(--okfreq-code-mark);print-color-adjust:exact;-webkit-print-color-adjust:exact}
+:where(.okfreq-report .req-comment):not(x-o x-o x-o x-o x-o x-o){color:var(--okfreq-code-comment);font-style:italic}
+:where(.okfreq-report .req-keyword):not(x-o x-o x-o x-o x-o x-o){color:var(--okfreq-code-keyword)}
+:where(.okfreq-report .req-string):not(x-o x-o x-o x-o x-o x-o){color:var(--okfreq-code-string)}
+:where(.okfreq-report .req-number):not(x-o x-o x-o x-o x-o x-o){color:var(--okfreq-code-number)}
+:where(.okfreq-report .req-name):not(x-o x-o x-o x-o x-o x-o){color:var(--okfreq-code-name)}
 :where(.okfreq-report .req-stats):not(x-o x-o x-o x-o x-o x-o){display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;margin:14px 0}
 :where(.okfreq-report .req-stat):not(x-o x-o x-o x-o x-o x-o){background:var(--okfreq-paper);border:1px solid var(--okfreq-line);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
 :where(.okfreq-report .req-stat strong):not(x-o x-o x-o x-o x-o x-o){font:400 28px var(--okfreq-serif)}

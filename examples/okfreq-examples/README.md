@@ -118,6 +118,8 @@ The showcase creates a temporary shipping-manifest project and verifies:
 - conflict-preserving config merge and preservation of unknown authored fields;
 - all five file-resolution modes, wikilink labels/fragments, E10 failures and W15 skips;
 - index/search/in-file/scope/graph/trace/status and schema-validated JSON reports;
+- the example requirement of the multi-page report, named by `report_example` in the
+  temporary project's `config.yml`, and the warning of a name that cannot be shown;
 - explicit exemptions, confirmed archive/supersede and preserved UUIDs/bodies;
 - a requirement superseded by several others: `superseded_by` holds one path (the first
   replacement named, the main one) and `replaced_by` the IDs of the others, then the
