@@ -233,9 +233,10 @@ When okfreq generate-report receives --html-single or --html-site, okfreq SHALL 
 
 ### Scenario S16: Warn when the chosen example cannot be shown
 
-- GIVEN a `report_example` that is not a requirement ID, or names a requirement that does
-  not exist, is retired, has no scenario, is exempt from markers, has no code marker (which
-  includes any tier but SwRS) or has no test marker
+- GIVEN a `report_example` that is not a requirement ID (which includes any value that is
+  not text), or names a requirement that does not exist, is retired, is a SwRS with no
+  scenario, is exempt from markers, has no code marker (which includes any tier but SwRS,
+  with or without scenarios) or has no test marker
 - WHEN `okfreq generate-report` runs with one or more HTML options
 - THEN the command writes exactly one line to standard error, `okfreq: report_example VALUE
   cannot be shown: REASON. The report shows ID instead.`, where REASON is the first that

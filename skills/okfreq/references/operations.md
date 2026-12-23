@@ -104,7 +104,11 @@ a use case can read as tested in the HTML where the JSON and Markdown reports sa
 The home page of `--html-site` and of `--html-chunks` shows one example requirement with
 coloured excerpts of its code and test markers; the one-page report has no example. The
 optional `report_example` of `config.yml` chooses it. A named requirement must be an
-active SwRS with a scenario, a code marker and a test marker. When it cannot be shown, the
+active SwRS with a scenario, a code marker and a test marker. A use case (StRS), or a
+requirement of another tier than SwRS, is never shown: unless it is retired or exempt from
+markers, the reason given is `it has no code marker`, so name a SwRS instead. A value that is
+not text, such as a list or a map, gives `the value is not a requirement ID`. When the entry
+cannot be shown, the
 command writes one warning to stderr, for example
 `okfreq: report_example SwRS-MYPROJECT-CORE-012 cannot be shown: it has no test marker. The report shows SwRS-MYPROJECT-CORE-003 instead.`,
 keeps its exit code and shows the automatic choice, or no example when none can be shown.

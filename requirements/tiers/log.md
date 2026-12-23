@@ -13,6 +13,9 @@
 - Decision: the entry only chooses the requirement. The choice of excerpt stays the first
   marker of each kind, and an unusable entry warns rather than fails, so that a renamed or
   retired requirement does not break a documentation build.
+- Decision: a use case named there is told that it has no code marker, not that it has no
+  scenario: it declares main paths. A value that is not text, whatever it holds, gives the
+  same warning as any other value that is not an ID.
 
 ## 2026-12-18
 
