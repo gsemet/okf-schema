@@ -547,6 +547,13 @@ in `tiers/log.md`, whose history is never rewritten; and the mapping file. An ID
 after an escape such as `\n`, in a double-quoted value or in code, is whole. A
 `[Note]: some words` line that is no Markdown link is text.
 
+Check by hand, after the move, any `[label]: path` reference definition written
+with its destination on the next line, in a quote, on the line of a list marker,
+indented four spaces or more in a list item, or right after a multi-line HTML
+comment, indented code or another such definition. Its old IDs are replaced, but
+its path is not computed again and may point nowhere; `okfreq validate
+--check-links` does not report it.
+
 What is only listed, with file and line: every other old ID in the project folder,
 such as documents, scripts, a docstring or the second ID of a marker comment,
 authored text of an `index.md`, `report_example` in `config.yml`, and a web

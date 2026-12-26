@@ -44,6 +44,7 @@ OLD_FILE = f"requirements/tiers/swrs/core/{MOVED}.md"
 NEW_FILE = f"requirements/tiers/swrs/export/{NEW}.md"
 CITER_FILE = f"requirements/tiers/swrs/core/{CITER}.md"
 STRS_FILE = f"requirements/tiers/strs/core/{STRS}.md"
+EXEMPTION = "Checked by review, no code carries it."
 IMPLEMENTS = "# @implements_req"
 TESTS = "# @tests_req"
 
@@ -127,15 +128,21 @@ def _requirement(
     lifecycle: str = "proposed",
     fields: str = "",
     body: str = "",
+    exempt: bool = False,
 ) -> Path:
-    """Write one requirement by hand, so that every byte of it is known."""
+    """Write one requirement by hand, so that every byte of it is known.
+
+    *exempt* is for a SwRS that has no marker in the project.
+    """
     tier = identifier.split("-", 1)[0]
     if lifecycle == "approved":
         fields += "approved_by: alice@example.org\napproved_at: '2026-01-02T09:00:00+01:00'\n"
     if tier == "SwRS":
         if "derives_from" not in fields:
             fields += f"derives_from:\n- {STRS}\n"
-        fields += "annotation_exemption: false\n"
+        fields += f"annotation_exemption: {'true' if exempt else 'false'}\n"
+        if exempt:
+            fields += f"exemption_reason: {EXEMPTION}\n"
     else:
         fields += "user_need: Rows leave the tool.\n"
     text = (
@@ -192,6 +199,7 @@ def _project(
         lifecycle="approved",
         fields=f"derives_from:\n- {STRS}\n",
         body=f"It counts the rows of {MOVED}.\n",
+        exempt=True,
     )
     _write(project / "src" / "export.py", f"{IMPLEMENTS} {MOVED}\ndef export():\n    pass\n")
     _write(
@@ -505,6 +513,7 @@ def _bulk_project(tmp_path: Path) -> Path:
         scope="export",
         fields=f"derives_from:\n- {STRS}\ndepends_on:\n- {MOVED}\n",
         body=f"It sends what {CITER} counts.\n",
+        exempt=True,
     )
     _generate(project)
     return project
@@ -550,6 +559,9 @@ def test_bulk_moves_requirements_that_cite_each_other(tmp_path: Path) -> None:
     )
     assert "moves.yml" not in "".join(_listed(result))
     assert "Also edited" not in _entry(project)
+    for moved_exempt in ("SwRS-DEMO-EXPORT-003", "SwRS-DEMO-CORE-007"):
+        data = requirements[moved_exempt][1]
+        assert (data["annotation_exemption"], data["exemption_reason"]) == (True, EXEMPTION)
     _generate(project)
     assert _validate(project) == []
 

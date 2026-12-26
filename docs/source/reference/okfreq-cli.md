@@ -544,9 +544,18 @@ that holds an old ID is not changed; it is listed. In a double-quoted
 frontmatter value and in code, an ID right after an escape such as `\n` is a whole
 one.
 
-A link is an inline link or a reference definition as Markdown reads them. A line
-such as `[Note]: values are rounded`, or a `[TODO]: <old ID>` that names no path,
-is text: its old IDs are replaced and nothing else changes.
+A link is an inline link or a reference definition. A line such as
+`[Note]: values are rounded`, or a `[TODO]: <old ID>` that names no path, is
+text: its old IDs are replaced and nothing else changes.
+
+**Limit.** A reference definition is not read as a link when its destination is on
+the next line, when it is in a quote or on the line of a list marker, when it is
+indented four spaces or more in a list item, or when it follows a multi-line HTML
+comment or indented code with no blank line between. A definition right after one
+of these is not read either. There the old ID is still replaced, but the path is
+not computed again: a link to a moved file, or a relative link of a moved file,
+can then point nowhere. `okfreq validate --check-links` does not report a broken
+reference definition, so check these after a move.
 
 The log entry names both IDs and scopes:
 
