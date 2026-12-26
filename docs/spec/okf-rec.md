@@ -565,4 +565,4 @@ A requirements project follows OKF-REC when all of this is true:
 
 ## Known gaps
 
-None known at version 0.19.0.
+None known at the tool version of the header.

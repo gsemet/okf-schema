@@ -809,8 +809,9 @@ A knowledge base conforms when all of these hold.
 
 ## Known gaps
 
-Each entry is a rule that nothing checks, or a difference with the guideline, at version 0.19.0. The
-test suite checks that each gap is still real. The gaps of [OKF-schema](okf-schema.md#known-gaps)
+Each entry is a rule that nothing checks, or a difference with the guideline, at the tool version of
+the header. The test suite checks that each gap is still real. The gaps of
+[OKF-schema](okf-schema.md#known-gaps)
 (`W7` on block lists, `W13` on a scope descriptor, the `init` schema, the index body,
 Attested Computation) apply to a KB bundle too.
 
