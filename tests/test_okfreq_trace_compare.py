@@ -162,7 +162,8 @@ def test_marker_counts_is_the_only_new_key_and_comes_last(tmp_path: Path) -> Non
 
     assert list(scan) == [*OLD_KEYS, "marker_counts"]
     assert scan["missing_ids"] == ["NOPE-1"]
-    assert scan["tested"][SWRS_1] == ["tests/test_m.py", "tests/test_n.py"]
+    # The files are listed in the order the file system gives them, which differs by platform.
+    assert sorted(scan["tested"][SWRS_1]) == ["tests/test_m.py", "tests/test_n.py"]
 
 
 # --- preserved evidence ---------------------------------------------------------------------------
