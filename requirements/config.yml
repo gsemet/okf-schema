@@ -6,6 +6,7 @@ tiers:
     owner_email: gaetan@xeberon.net}
 id_policy: scope-prefix-sequence
 strs_test_coverage_mode: linked-swrs-and-acceptance-paths
+missing_markers: error
 lifecycle:
   field: req_lifecycle
 markers:

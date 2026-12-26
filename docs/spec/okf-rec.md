@@ -37,8 +37,8 @@ The words MUST, MUST NOT, SHOULD and MAY are used as in
 Every example is written in a new project that `okfreq init` creates, and given to `okfreq validate`.
 A file shown as `fixture` is written beside every example of this page. The examples that are marked
 `valid` give exit code 0. The examples marked `invalid` give exactly the number of errors they name:
-the test counts one `error` for each line that starts with `Error:`. Warnings of the coverage modes
-are named by their code (`W003`, `W004`).
+the test counts one `error` for each line that starts with `Error:`. Warnings are named by their code
+(`W003`, `W004`, `W006`).
 
 The fixture is a StRS that the software requirements derive from:
 
@@ -212,7 +212,7 @@ never infers it.
 A value outside the five is refused, and `status` no longer agrees with it. This is the SwRS of the
 first example with `req_lifecycle: finished`:
 
-<!-- invalid: lifecycle-unknown file=tiers/swrs/SwRS-demo-002.md expect=error,error,error message="'finished' is not one of ['draft', 'proposed', 'approved', 'deprecated', 'superseded']" -->
+<!-- invalid: lifecycle-unknown file=tiers/swrs/SwRS-demo-002.md expect=W006,error,error,error message="'finished' is not one of ['draft', 'proposed', 'approved', 'deprecated', 'superseded']" -->
 
 ```markdown
 ---
@@ -235,7 +235,9 @@ annotation_exemption: false
 ```
 
 `okfreq validate` prints three errors and exits with 1: the value is not one of the five, `status` does
-not match it (`run okfreq update-coverage`), and the lifecycle is invalid.
+not match it (`run okfreq update-coverage`), and the lifecycle is invalid. It also prints the warning
+`W006`: an unknown value counts as in force, and no file names the requirement (see
+[Missing markers](#missing-markers)).
 
 ## Replacement
 
@@ -423,6 +425,102 @@ Two markers MUST NOT share one keyword.
 3. A marker is a link. `okfreq` does not run the test and does not read its result. The report keeps
    `execution_evidence.status: not_collected`.
 4. `okfreq update-coverage` scans the files and writes the generated `..._in_files` fields.
+
+### Missing markers
+
+In every coverage mode, `okfreq validate` and `okfreq lint` report a requirement when all of this is
+true:
+
+- its tier is a leaf tier, one that no other tier derives from (the SwRS, in a new project);
+- its lifecycle is not `draft`, `deprecated` or `superseded`;
+- its `annotation_exemption` is not `true`;
+- no `@implements_req` marker names it in the `source_dirs`, or no `@tests_req` marker names it in the
+  `test_dirs`. `@accepts_req` is not a test marker.
+
+There is one finding for each such requirement, and it says which marker is missing. One marker of
+each kind is enough, whatever the number of scenarios. The optional `missing_markers` of `config.yml`
+sets the level:
+
+| `missing_markers` | Finding | Exit code |
+|---|---|---|
+| absent, or `warning` | `W006` | Not changed by it. |
+| `error` | An error without a code, ending in `(missing_markers: error)`. | 1 |
+| any other value | The configuration is refused when it is read. | 1 |
+
+This SwRS is in force, and the project has no source or test file that names it:
+
+<!-- invalid: missing-markers file=tiers/swrs/SwRS-demo-002.md expect=W006 message="has no implementation marker (@implements_req) in the source_dirs and no test marker (@tests_req) in the test_dirs of config.yml" -->
+
+```markdown
+---
+type: SwRS
+id: SwRS-demo-002
+uuid: 22222222-2222-4222-8222-222222222222
+title: Write CSV
+description: The service SHALL write the selected rows as CSV.
+project: demo
+scope: default
+req_lifecycle: proposed
+status: stable
+origin: native
+tier: SwRS
+derives_from: [StRS-demo-001]
+annotation_exemption: false
+---
+
+## Write CSV
+```
+
+`okfreq validate` prints the warning `W006` and exits with 0. The same requirement, in a project whose
+`config.yml` asks for the error:
+
+<!-- invalid: missing-markers-error file=config.yml expect=error message="(missing_markers: error)" -->
+
+```yaml
+version: 1
+tiers:
+  StRS: {folder: strs, prefix: StRS, derives_from: [], approval_lock: true}
+  SwRS: {folder: swrs, prefix: SwRS, derives_from: [StRS], approval_lock: false}
+missing_markers: error
+```
+
+<!-- invalid: missing-markers-error file=tiers/swrs/SwRS-demo-002.md -->
+
+```markdown
+---
+type: SwRS
+id: SwRS-demo-002
+uuid: 22222222-2222-4222-8222-222222222222
+title: Write CSV
+description: The service SHALL write the selected rows as CSV.
+project: demo
+scope: default
+req_lifecycle: proposed
+status: stable
+origin: native
+tier: SwRS
+derives_from: [StRS-demo-001]
+annotation_exemption: false
+---
+
+## Write CSV
+```
+
+`okfreq validate` prints one error and exits with 1, and `okfreq lint` then writes nothing. A value
+that is not one of the two is refused:
+
+<!-- invalid: missing-markers-unknown file=config.yml expect=error message="unsupported missing_markers: strict; expected one of: warning, error" -->
+
+```yaml
+version: 1
+missing_markers: strict
+```
+
+`okfreq validate` prints one error and exits with 1. No requirement is read.
+
+A marker is a link, not a proof that the test passes or that the code is right. When every requirement
+is reported, look first at the folders of the scopes: `okfreq trace --json` lists a missing folder
+under `warnings`.
 
 ## Scenarios
 

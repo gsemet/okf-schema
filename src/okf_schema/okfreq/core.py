@@ -175,6 +175,14 @@ ACCEPTANCE_PATHS_TESTS_DEFINITION = (
     "every declared transition has a test marker with its fragment, or at least one test "
     "marker when none is declared"
 )
+MISSING_MARKERS_LEVELS = ("warning", "error")
+"""Values of ``missing_markers``: how a requirement in force without a marker is reported."""
+_NOT_IN_FORCE_LIFECYCLES = frozenset({"draft", "deprecated", "superseded"})
+_MISSING_MARKER_ADVICE = (
+    "Put the marker beside the code or the test that already does this; never add one only "
+    "to silence this finding. If no marker can apply, ask the owner for an annotation_exemption "
+    "with its exemption_reason."
+)
 _SCENARIO_ID_PATTERN = re.compile(r"S[1-9][0-9]*")
 _ACCEPTED_IN_FILES_REFUSAL: dict[str, Any] = {
     "type": "array",
@@ -960,16 +968,22 @@ def _install_guideline(root: Path, replace: bool = False) -> str:
 def load_config(root: Path) -> dict[str, Any]:
     """Load and normalize the requirements configuration.
 
+    .. versionchanged:: 0.22.0
+        Refuse an unsupported ``missing_markers``. Its default is not written into the
+        returned configuration.
+
     Args:
         root:
             Bundle root containing ``config.yml``.
 
     Returns:
-        The parsed configuration with defaults for optional settings.
+        The parsed configuration with defaults for optional settings, ``missing_markers``
+        excepted: it is absent unless ``config.yml`` sets it.
 
     Raises:
         RequirementError:
-            If ``config.yml`` is empty or cannot be parsed as a mapping.
+            If ``config.yml`` is empty, cannot be parsed as a mapping or holds an
+            unsupported ``strs_test_coverage_mode`` or ``missing_markers``.
 
     Examples:
         >>> from tempfile import TemporaryDirectory
@@ -1001,6 +1015,8 @@ def load_config(root: Path) -> dict[str, Any]:
     data.setdefault("generated_fields", sorted(SUPPORTED_GENERATED_FIELDS))
     data.setdefault("strs_test_coverage_mode", "linked-swrs")
     _strs_test_coverage_mode(data)
+    # No setdefault: ``merge_config`` would save the default and then refuse an incoming value.
+    _missing_markers_level(data)
     data["retired_ids"] = _retired_ids(data)
     return data
 
@@ -1041,6 +1057,15 @@ def _strs_test_coverage_mode(config: dict[str, Any]) -> str:
             f"unsupported strs_test_coverage_mode: {mode}; expected one of: {allowed}"
         )
     return mode
+
+
+def _missing_markers_level(config: dict[str, Any]) -> str:
+    """Return how a requirement in force without a marker is reported."""
+    level = str(config.get("missing_markers", "warning"))
+    if level not in MISSING_MARKERS_LEVELS:
+        allowed = ", ".join(MISSING_MARKERS_LEVELS)
+        raise RequirementError(f"unsupported missing_markers: {level}; expected one of: {allowed}")
+    return level
 
 
 def _id_pattern(config: dict[str, Any]) -> re.Pattern[str]:
@@ -1560,7 +1585,7 @@ def _leaf_levels(config: dict[str, Any]) -> set[str]:
         str(parent)
         for value in levels.values()
         if isinstance(value, dict)
-        for parent in value.get("derives_from", [])
+        for parent in value.get("derives_from") or []
     }
     return {str(level) for level in levels} - parent_levels
 
@@ -2189,6 +2214,11 @@ def marker_scan(root: Path) -> dict[str, Any]:
         :class:`~okf_schema._internal.utils.BundleBoundaryError` before anything behind it
         is read.
 
+    .. versionchanged:: 0.22.0
+        Global flags such as ``(?i)`` in ``markers.id_pattern`` apply to the identifier. A
+        folder given as an absolute path outside the project is not scanned, and
+        ``warnings`` says so.
+
     Examples:
         >>> from tempfile import TemporaryDirectory
         >>> with TemporaryDirectory() as directory:
@@ -2204,14 +2234,24 @@ def marker_scan(root: Path) -> dict[str, Any]:
     implements = keywords["implements"]
     tests = keywords["tests"]
     accepts = keywords["accepts"]
-    configured_id = _id_pattern(config)
-    embedded_id_pattern = configured_id.pattern.removeprefix("^").removesuffix("$")
-    pattern = re.compile(
-        rf"(?m)^\s*(?:(?:#|//|/\*|\*|<!--)\s*)?"
-        rf"(?P<marker>{re.escape(implements)}|{re.escape(tests)}|{re.escape(accepts)})\s+"
-        rf"(?P<identifier>{embedded_id_pattern})"
-        rf"(?:#(?P<fragment>S[0-9]+)(?![A-Za-z0-9_-]))?"
-    )
+    configured_id = _id_pattern(config).pattern
+    # Global flags such as ``(?i)`` may only open an expression: scope them to the identifier.
+    unflagged_id = re.sub(r"^(?:\(\?[aiLmsux]+\))+", "", configured_id)
+    flags = "".join(sorted(set(configured_id.removesuffix(unflagged_id)) - set("(?)")))
+    embedded_id_pattern = unflagged_id.removeprefix("^").removesuffix("$")
+    if flags:
+        # The newline ends a verbose-mode comment before the closing parenthesis.
+        end = "\n" if "x" in flags else ""
+        embedded_id_pattern = f"(?{flags}:{embedded_id_pattern}{end})"
+    try:
+        pattern = re.compile(
+            rf"(?m)^\s*(?:(?:#|//|/\*|\*|<!--)\s*)?"
+            rf"(?P<marker>{re.escape(implements)}|{re.escape(tests)}|{re.escape(accepts)})\s+"
+            rf"(?P<identifier>{embedded_id_pattern})"
+            rf"(?:#(?P<fragment>S[0-9]+)(?![A-Za-z0-9_-]))?"
+        )
+    except re.error as exc:
+        raise RequirementError(f"invalid markers.id_pattern: {exc}") from exc
     result: dict[str, Any] = {
         "implemented": {},
         "tested": {},
@@ -2229,7 +2269,8 @@ def marker_scan(root: Path) -> dict[str, Any]:
     seen_markers: set[tuple[str, str, str]] = set()
     seen_scenario_markers: set[tuple[str, str, str | None, str]] = set()
     scanned_files: set[tuple[str, Path]] = set()
-    for scope, mapping in config.get("scopes", {}).items():
+    scopes = config.get("scopes")
+    for scope, mapping in scopes.items() if isinstance(scopes, dict) else []:
         if not isinstance(mapping, dict):  # pragma: no branch - malformed scope is defensive input
             continue
         for _kind, directories in (
@@ -2245,6 +2286,17 @@ def marker_scan(root: Path) -> dict[str, Any]:
                 if not location.exists():
                     result["warnings"].append(f"scope {scope}: missing directory {directory}")
                     continue
+                if not location.is_relative_to(project):
+                    # An absolute path. Outside the project, it would put folders of this
+                    # computer into the documents and reports.
+                    absolute_project = Path(os.path.abspath(project))
+                    if not location.is_relative_to(absolute_project):
+                        key = "source_dirs" if _kind == "implemented" else "test_dirs"
+                        result["warnings"].append(
+                            f"scope {scope}: a folder of {key} outside the project is not scanned"
+                        )
+                        continue
+                    location = project / location.relative_to(absolute_project)
                 candidate_files = [location] if location.is_file() else location.rglob("*")
                 for file in candidate_files:
                     if not file.is_file() or "__pycache__" in file.parts:
@@ -3014,6 +3066,11 @@ def validate_requirements(
        :class:`~okf_schema._internal.utils.BundleBoundaryError` instead of being returned as
        a finding.
 
+    .. versionchanged:: 0.22.0
+       Scans the markers in every mode and reports each requirement of a leaf tier that is
+       in force, not exempt, and without an implementation marker or a test marker: ``W006``,
+       or an error without a code when ``missing_markers`` is ``error``.
+
     Args:
         root:
             The bundle root.
@@ -3029,7 +3086,8 @@ def validate_requirements(
     Returns:
         A list of findings. Structural errors have no ``W`` or ``I`` code
         prefix. Schema files that yield no schema are reported as ``W17``
-        (unparsable or not a mapping) or ``I1`` (empty, informational).
+        (unparsable or not a mapping) or ``I1`` (empty, informational). A requirement
+        without a marker is ``W006``, or an error at ``missing_markers: error``.
 
     Raises:
         RequirementError:
@@ -3088,11 +3146,18 @@ def validate_requirements(
     projections: dict[str, Any] = {}
     link_context = _FileLinkContext()
     retired = set(config["retired_ids"])
+    # One scan per validation: the missing markers and the acceptance paths share it.
     scan: dict[str, Any] = {}
+    try:
+        scan = marker_scan(root)
+    except RequirementError:
+        # A configuration the scan cannot use must not fail a project that did not ask for
+        # the check. The third mode and the level ``error`` cannot do without the scan.
+        if acceptance_mode or _missing_markers_level(config) == "error":
+            raise
     evidence: dict[str, Any] = {}
     accepted_markers: dict[str, list[dict[str, Any]]] = {}
     if acceptance_mode:
-        scan = marker_scan(root)
         evidence = _scenario_evidence(config, requirements, scan)
         errors.extend(evidence["findings"])
         for marker in scan["scenario_markers"]:
@@ -3204,10 +3269,52 @@ def validate_requirements(
                 errors.append(_scenarios_warning(identifier, file, body or ""))
             if not state[identifier]["accepts"] and _acceptance_waiver(data) is None:
                 errors.append(_acceptance_warning(config, identifier, file))
+    if scan:
+        errors.extend(_missing_marker_findings(config, requirements, scan, lifecycle_key))
     errors.extend(graph(root)["errors"])
     errors.extend(_relation_findings(requirements, lifecycle_key, root))
     errors.extend(_okf_findings(root))
     return errors
+
+
+def _missing_marker_findings(
+    config: dict[str, Any],
+    requirements: Mapping[str, tuple[Path, dict[str, Any], str]],
+    scan: Mapping[str, Any],
+    lifecycle_key: str,
+) -> list[str]:
+    """Report each leaf requirement in force that lacks an implementation or a test marker.
+
+    One marker of each kind is enough, whatever the StRS test-coverage mode. The finding is
+    ``W006``, or an error without a code when ``missing_markers`` is ``error``.
+    """
+    # @implements_req SwRS-OKFSCHEMA-OKFREQ-005
+    leaf_levels = _leaf_levels(config)
+    keywords = _marker_keywords(config["markers"])
+    as_error = _missing_markers_level(config) == "error"
+    findings: list[str] = []
+    for identifier, (file, data, _) in requirements.items():
+        if (
+            data.get("type") not in leaf_levels
+            or str(data.get(lifecycle_key)) in _NOT_IN_FORCE_LIFECYCLES
+            or data.get("annotation_exemption") is True
+        ):
+            continue
+        missing: list[str] = []
+        if identifier not in scan["implemented"]:
+            missing.append(
+                f"no implementation marker ({keywords['implements']}) in the source_dirs"
+            )
+        if identifier not in scan["tested"]:
+            missing.append(f"no test marker ({keywords['tests']}) in the test_dirs")
+        if not missing:
+            continue
+        text = (
+            f"{file}: {identifier} has {' and '.join(missing)} of config.yml. "
+            f"{_MISSING_MARKER_ADVICE}"
+        )
+        findings.append(f"{text} (missing_markers: error)" if as_error else f"W006 {text}")
+    return findings
 
 
 # okf-schema checks that requirement bundles cover otherwise: provenance is recorded

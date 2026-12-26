@@ -611,6 +611,47 @@ def run_showcase(project: Path) -> dict[str, str]:
     outcomes["invalid_document_recovery"] = (
         "missing ID fails explicitly; repair restores validation"
     )
+
+    # A SwRS in force with no marker, in a project of its own: the warning, the error
+    # asked for in config.yml, then the repair.
+    unmarked = project / "unmarked"
+    bundle = unmarked / "requirements"
+    command("init", str(bundle))
+    owner = ("--path", str(bundle), "--project", "shipping")
+    command(
+        "new",
+        "strs",
+        "Print a packing list",
+        *owner,
+        *("--description", "The dispatch team SHALL receive a packing list."),
+        *("--user-need", "Packers need a list on paper."),
+    )
+    command(
+        "new",
+        "swrs",
+        "Write a packing list",
+        *owner,
+        *("--lifecycle", "proposed", "--derives-from", "StRS-default-001"),
+        *("--description", "When a list is requested, the service SHALL write it."),
+    )
+    warned = command("validate", str(bundle))
+    assert "W006" in warned and "no implementation marker (@implements_req)" in warned
+    settings = bundle / "config.yml"
+    settings.write_text(
+        settings.read_text(encoding="utf-8") + "missing_markers: error\n", encoding="utf-8"
+    )
+    refused = command("validate", str(bundle), expected=1)
+    assert "(missing_markers: error)" in refused and "W006" not in refused
+    for folder, marker in (("src", "@implements_req"), ("tests", "@tests_req")):
+        (unmarked / folder).mkdir()
+        (unmarked / folder / "packing.py").write_text(
+            f"# {marker} SwRS-default-001\n", encoding="utf-8"
+        )
+    command("lint", str(bundle))
+    assert "missing_markers" not in command("lint", str(bundle), "--check")
+    outcomes["missing_markers"] = (
+        "W006 for a SwRS with no marker; an error with missing_markers: error; clean once marked"
+    )
     return outcomes
 
 

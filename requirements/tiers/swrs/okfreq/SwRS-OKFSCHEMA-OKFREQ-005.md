@@ -20,6 +20,7 @@ derived_by: []
 implemented_in_files:
 - src/okf_schema/okfreq/core.py
 tested_in_files:
+- tests/test_examples.py
 - tests/test_file_links.py
 - tests/test_okfreq.py
 - tests/test_okfreq_cli.py
@@ -51,6 +52,8 @@ scenarios:
   title: Keep target checks explicitly opt-in
 - id: S6
   title: Check the text and the use of described scopes
+- id: S7
+  title: Report a requirement in force with a missing marker
 default_owner_email: gaetan@xeberon.net
 ---
 
@@ -115,6 +118,20 @@ contract belongs to `SwRS-OKFSCHEMA-CORE-007`, not to a separate requirements im
   exits 1, whether or not the bundle has requirements; a described scope that no requirement
   has is the warning `W005`, which does not change the exit code, is not a failure of
   `lint --check`, and is not reported while the bundle has no requirement
+
+### Scenario S7: Report a requirement in force with a missing marker
+
+- GIVEN a requirement of a leaf tier whose lifecycle is not `draft`, `deprecated` or
+  `superseded` and whose `annotation_exemption` is not `true`, with no implementation marker in
+  the `source_dirs` or no test marker in the `test_dirs`
+- WHEN `okfreq validate` or `okfreq lint` runs, in any StRS test-coverage mode
+- THEN one finding names its file, its ID and the missing marker or markers with the configured
+  keywords: the warning `W006`, which does not change the exit code, when `missing_markers` of
+  `config.yml` is absent or `warning`; an error without that code, ending in
+  `(missing_markers: error)`, which exits 1 and writes nothing, when it is `error`
+- AND any other value of `missing_markers` is refused when the configuration is read, a link
+  that leaves `tiers/` still exits 2, and neither the JSON report nor `okfreq trace` changes
+  when the setting is absent
 
 ### Verification notes
 

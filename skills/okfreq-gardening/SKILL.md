@@ -106,6 +106,13 @@ okfreq trace . --json
 Keep schema errors, graph errors, marker errors, missing IDs, lifecycle counts,
 and scan warnings as separate findings.
 
+Read each `W006`: a requirement in force, not exempt, with no implementation marker or no
+test marker. A marker is a link, not proof that a test passes or that the code is right.
+When every requirement is reported, check the folders of the scopes first (key
+`warnings` of `okfreq trace . --json`). When the bundle is too large to read with its code
+and tests in one pass, plan the large-bundle audit (check 7 of the
+[meaning audit](references/audit.md)) before any change.
+
 ## Phase 3 — Repair structural and graph issues
 
 1. Identify malformed frontmatter, missing required fields, invalid UUIDs, invalid
@@ -163,6 +170,16 @@ links. Distinguish these cases:
 Ask for confirmation before modifying source, tests, authored requirement
 content, or scope mappings. Add markers in comments appropriate for the language
 and keep them close to the behavior they identify.
+
+For each `W006`, find the code or the test that already does what the requirement says and
+propose its marker; when there is none, report the gap. Never add a marker, a test or an
+`annotation_exemption` to silence it. `missing_markers: error` in `config.yml` makes the
+finding an error: that level is the project's choice, never changed during an audit.
+
+Then run the [meaning audit](references/audit.md), read-only. It checks what markers and
+links mean, not only that they exist: marker placement, tests against scenarios, parent
+fit, StRS consistency, missing StRS, readability of StRS, and the method for large
+bundles.
 
 ### Tier-specific authoring contract
 
@@ -298,7 +315,8 @@ be reported as authoring gaps.
 Return a concise summary containing:
 
 1. baseline errors and warnings;
-2. requirements inspected and discrepancies by category;
+2. requirements inspected and discrepancies by category, the findings of the seven checks
+   of the meaning audit included, each category on its own;
 3. markers added or proposed in source and tests;
 4. generated fields updated and preview commands used;
 5. lifecycle changes explicitly confirmed;

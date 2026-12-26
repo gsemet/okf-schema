@@ -33,6 +33,7 @@ from okf_schema.okfreq.core import (
     write_markdown_report,
 )
 from okf_schema.projection import strip_links_section
+from tests.scope_support import write_markers
 
 
 def make_bundle(tmp_path: Path) -> Path:
@@ -2144,6 +2145,7 @@ def test_approved_requirement_needs_the_owner_agreement_fields(tmp_path: Path) -
 def test_approved_is_refused_where_approval_lock_is_false(tmp_path: Path) -> None:
     root = make_bundle(tmp_path)
     _, swrs = add_requirements(root)
+    write_markers(root, "SwRS-default-001")
     _set_fields(
         swrs,
         req_lifecycle="approved",

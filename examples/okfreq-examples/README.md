@@ -133,7 +133,9 @@ The showcase creates a temporary shipping-manifest project and verifies:
   both HTML reports;
 - the embeddable report: the page bodies and `manifest.json` written with `--html-chunks`,
   the manifest validated against `manifest_schema()`, and each body checked to exist;
-- a missing-ID failure followed by repaired validation.
+- a missing-ID failure followed by repaired validation;
+- in a project of its own, a SwRS in force with no marker: the `W006` warning, the error that
+  `missing_markers: error` asks for, then the two markers and a clean `lint --check`.
 
 Its marker fixtures demonstrate scanning, not execution of shipping software.
 Its tracker reference is fictional demo data. All intentional failures and

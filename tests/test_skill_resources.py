@@ -507,3 +507,34 @@ def test_packaged_guideline_teaches_scopes_form_and_standards() -> None:
         "The project guideline links the test that runs the examples of the standard.",
     ):
         assert phrase in text, phrase
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-008#S5
+def test_installed_gardening_skill_carries_the_meaning_audit(tmp_path: Path) -> None:
+    """The audit of what the commands cannot decide is installed, routed and self-contained."""
+    from okf_schema.skill_installer import install_skill_family
+
+    destination = tmp_path / "agent-skills"
+    install_skill_family("okfreq", destination)
+    skill_root = destination / "okfreq-gardening"
+    skill = (skill_root / "SKILL.md").read_text(encoding="utf-8")
+    audit = (skill_root / "references" / "audit.md").read_text(encoding="utf-8")
+
+    assert "](references/audit.md)" in skill
+    assert re.findall(r"(?m)^## (\d)\. (.+?)\s*$", audit) == [
+        ("1", "Marker placement"),
+        ("2", "Tests against scenarios"),
+        ("3", "Parent fit"),
+        ("4", "StRS consistency"),
+        ("5", "Missing StRS"),
+        ("6", "Readability of StRS"),
+        ("7", "Large bundles"),
+    ]
+    words = " ".join(audit.split())
+    assert "The audit is **read-only**." in words
+    assert "An `approved` StRS is **only reported**: its fix needs the owner." in words
+    assert "synthesis" in words
+    assert not re.search(r"\]\([^)]*(?:docs|src)/", audit)
+    assert "studio" not in audit.lower()
+    marker_line = r"(?m)^\s*(?:(?:#|//|/\*|\*|<!--)\s*)?@(?:implements|tests|accepts)_req\b"
+    assert not re.search(marker_line, audit)

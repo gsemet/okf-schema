@@ -87,11 +87,13 @@ def test_example_1_three_paths_tested_two_accepted_one(tmp_path: Path) -> None:
         {
             "Example 1: frontmatter of StRS-default-001": "tiers/strs/StRS-default-001.md",
             "Example 1: frontmatter of SwRS-default-001": "tiers/swrs/SwRS-default-001.md",
+            "Example 1: src/export.py": "src/export.py",
             "Example 1: tests/test_export.py": "tests/test_export.py",
             "Example 1: tests/test_acceptance_export.py": "tests/test_acceptance_export.py",
         },
     )
     assert _errors(root) == []
+    assert not [item for item in validate_requirements(root) if item.startswith("W006 ")]
     excerpt = json.loads(_blocks()["Example 1: JSON excerpt"])
     assert _record(root, "StRS-default-001")["stakeholder_test_coverage"] == excerpt
     _assert_markdown(root, tmp_path, "Example 1: Markdown row")

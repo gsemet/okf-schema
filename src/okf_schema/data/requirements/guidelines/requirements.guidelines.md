@@ -260,6 +260,11 @@ guideline may specialise each rule (names of subjects, limits, extra sections).
 - Implementation markers belong to configured `source_dirs`; test markers
   belong to configured `test_dirs`. When code or tests move, move their markers
   with them. Keep markers outside generated HTML/CSS strings.
+- `okfreq validate` and `okfreq lint` report `W006` for a SwRS in force (not
+  `draft`, `deprecated` or `superseded`) and not exempt that lacks an
+  implementation or a test marker; `missing_markers: error` in `config.yml` makes
+  it an error. Put the marker beside the code or the test that already does this,
+  or report the gap; never add a marker or an exemption only to silence it.
 - For declarative behavior that cannot carry a marker, use configured exemption
   fields only with an explicit, justified decision. Companion marker files,
   when permitted by project policy, identify their owning file and remain
