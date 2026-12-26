@@ -22,6 +22,7 @@ import shlex
 import shutil
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from itertools import groupby
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -44,6 +45,8 @@ ROOT = Path(__file__).resolve().parent.parent
 SPEC_DIR = ROOT / "docs" / "spec"
 SPECS = {"schema": "okf-schema.md", "kb": "okf-kb.md", "rec": "okf-rec.md"}
 PAGE_DIR = ROOT / "docs" / "source" / "specifications"
+VS_PAGE = ROOT / "docs" / "source" / "reference" / "okf-schema-vs-spec.md"
+OKF_TEXT = ROOT / "skills" / "okf-schema" / "references" / "okf-v0.3.md"
 SPEC_URL = "https://github.com/gsemet/okf-schema/blob/main/docs/spec/"
 KB_SCHEMAS = ROOT / "src" / "okf_schema" / "data" / "kb" / "_schema"
 FULL_SHA = "527e81aff55992be21507e97004286789126f88c"
@@ -477,8 +480,8 @@ def _table_codes(text: str) -> set[str]:
     )
 
 
-def test_the_findings_table_lists_the_codes_of_the_reference_and_none_that_is_retired() -> None:
-    """The codes of the table are the codes of ``validation-codes.md`` that are not retired."""
+def _codes_in_force() -> set[str]:
+    """Return the codes of ``validation-codes.md`` that are not retired."""
     reference = (ROOT / "docs" / "source" / "reference" / "validation-codes.md").read_text(
         encoding="utf-8"
     )
@@ -488,7 +491,102 @@ def test_the_findings_table_lists_the_codes_of_the_reference_and_none_that_is_re
         if title.strip() != "Retired"
     }
     assert in_force, "no code found in validation-codes.md"
-    assert _table_codes(read_spec("schema")) == in_force
+    return in_force
+
+
+def test_the_findings_table_lists_the_codes_of_the_reference_and_none_that_is_retired() -> None:
+    """The codes of the table are the codes of ``validation-codes.md`` that are not retired."""
+    assert _table_codes(read_spec("schema")) == _codes_in_force()
+
+
+# ---------------------------------------------------------------------------
+# The "OKF-Schema vs. OKF Specification" page compared with OKF 0.3 and the codes
+# ---------------------------------------------------------------------------
+
+
+def _outside_fences(text: str) -> list[str]:
+    """Return the lines of a Markdown text, with the lines of fenced blocks left empty."""
+    lines: list[str] = []
+    fence = ""
+    for line in text.split("\n"):
+        marker = re.match(r"\s*(`{3,}|~{3,})(.*)$", line)
+        if fence:
+            if marker and marker.group(1).startswith(fence) and not marker.group(2).strip():
+                fence = ""
+            lines.append("")
+        elif marker:
+            fence = marker.group(1)
+            lines.append("")
+        else:
+            lines.append(line)
+    return lines
+
+
+def _okf_sections() -> dict[str, str]:
+    """Return the text of each numbered section of OKF 0.3, its subsections included."""
+    text = OKF_TEXT.read_text(encoding="utf-8")
+    lines = text.split("\n")
+    headings = [
+        (index, len(match.group(1)), match.group(2))
+        for index, line in enumerate(_outside_fences(text))
+        if (match := re.match(r"(#{1,3}) (.*)", line))
+    ]
+    sections: dict[str, str] = {}
+    for position, (start, level, title) in enumerate(headings):
+        if number := re.match(r"(\d+(?:\.\d+)*)\.? ", title):
+            later = (index for index, other, _ in headings[position + 1 :] if other <= level)
+            sections[number.group(1)] = "\n".join(lines[start : next(later, len(lines))])
+    return sections
+
+
+def test_every_quotation_of_the_vs_page_is_in_the_okf_section_named_beside_it() -> None:
+    """A block quotation is one extract of the section named on the line above or below it."""
+    sections = _okf_sections()
+    lines = _outside_fences(VS_PAGE.read_text(encoding="utf-8"))
+    groups = groupby(range(len(lines)), key=lambda index: lines[index].startswith(">"))
+    quotations = [list(indexes) for quoted, indexes in groups if quoted]
+    assert quotations, "no quotation found on the page"
+    for indexes in quotations:
+        first, last = indexes[0], indexes[-1]
+        beside = "\n".join(lines[first - 1 : first] + lines[last + 1 : last + 2])
+        named = re.findall(r"OKF 0\.3 §(\d+(?:\.\d+)*)", beside)
+        assert len(named) == 1, f"line {first + 1}: name one section beside the quotation"
+        quotation = " ".join(" ".join(lines[index][1:] for index in indexes).split())
+        section = " ".join(sections[named[0]].split())
+        assert quotation in section, f"line {first + 1}: not the text of §{named[0]}"
+
+
+def test_every_section_number_of_the_vs_page_is_a_section_of_okf() -> None:
+    """Each ``§`` of the page is followed by the number of a section of OKF 0.3."""
+    page = VS_PAGE.read_text(encoding="utf-8")
+    numbers = re.findall(r"§(\d+(?:\.\d+)*)", page)
+    assert numbers and len(numbers) == page.count("§")
+    assert set(numbers) - set(_okf_sections()) == set()
+
+
+def _level_two_section(text: str, title: str) -> str:
+    """Return the body of the level-2 section that has this title."""
+    found = re.search(
+        rf"^## {re.escape(title)}\n(.*?)(?=^## |\Z)", text, flags=re.MULTILINE | re.DOTALL
+    )
+    assert found, f"no section {title!r}"
+    return found.group(1)
+
+
+def test_the_vs_page_sorts_every_code_in_force_into_one_group() -> None:
+    """The three groups of the page hold each code once, and the specification agrees."""
+    page = _level_two_section(VS_PAGE.read_text(encoding="utf-8"), "Rules stricter than OKF 0.3")
+    stricter = re.findall(r"^\| ([EWI]\d+) \|", page, flags=re.MULTILINE)
+    others: list[str] = []
+    for label in ("Follow OKF 0.3", "About the tool's own features or arguments, not about OKF"):
+        group = re.search(
+            rf"^\*\*{label}\*\*:(.+?)(?:\n\n|\Z)", page, flags=re.MULTILINE | re.DOTALL
+        )
+        assert group, f"no group {label!r}"
+        others += re.findall(r"\b[EWI]\d+\b", group.group(1))
+    assert sorted(stricter + others) == sorted(_codes_in_force())
+    spec = _level_two_section(read_spec("schema"), "Where okf-schema is stricter than OKF 0.3")
+    assert sorted(re.findall(r"^- `([EWI]\d+)`", spec, flags=re.MULTILINE)) == sorted(stricter)
 
 
 def test_the_x_okf_link_values_are_the_ones_of_the_code() -> None:

@@ -91,7 +91,8 @@ required: [type, title, description]
    other check on it. An annex is left out of `list`, `graph`, `backlinks`, the generated
    indexes and the concept counts of `stats`, and `lint` never writes it.
 5. Frontmatter MUST be a YAML mapping. Unreadable YAML gives `E1`.
-6. A directory that holds a concept SHOULD hold an `index.md`. `W4` is given when it does not.
+6. A folder below the bundle root that holds a concept SHOULD hold an `index.md`. `W4` is given when
+   such a folder, or one that holds a `log.md`, does not.
    `okf-schema index` writes it.
 
 <!-- valid: concept-minimal file=note.md -->
@@ -814,7 +815,7 @@ new `W` code.
 | `W1` | warning | `title` or `description` is missing | author |
 | `W2` | warning | A Markdown link points to a missing file | author |
 | `W3` | warning | `generated.at` is missing | author |
-| `W4` | warning | A folder of concepts has no `index.md` | tool (`index`) |
+| `W4` | warning | A folder below the root has no `index.md` | tool (`index`) |
 | `W5` | warning | A `log.md` heading is not `## YYYY-MM-DD` | author |
 | `W6` | warning | No schema for the `type` | author |
 | `W7` | warning | A block list in the frontmatter | tool (`lint`) |
@@ -839,10 +840,29 @@ new `W` code.
 
 ## Where okf-schema is stricter than OKF 0.3
 
-- `E8` (a duplicate source `id`) is a rule of this tool. OKF 0.3 does not state it.
-- `W1`, `W3`, `W4`, `W7`, `W10` and `W12` ask for more than OKF 0.3 requires. They are warnings,
-  because OKF 0.3 requires that a consumer accepts a file that lacks them.
-- `E4` exists because the tool checks the project's own schemas. OKF 0.3 has no schema language.
+Stricter means that the tool reports something that OKF 0.3 accepts or does not ask for. `E4` and
+`E8` are errors. The other codes are warnings, which make the run fail only with `--strict`.
+
+- `E4`: the schema is the project's; OKF 0.3 has no schema language and accepts unknown keys.
+- `E8`: two `sources` entries have the same `id`; OKF 0.3 does not state this rule.
+- `W1`: no `title` or no `description`; OKF 0.3 makes both optional.
+- `W2`: a link to a missing file; OKF 0.3 says that a broken link is not malformed.
+- `W3`: no `generated.at`; in OKF 0.3 the family is optional and only `generated.by` is required.
+- `W4`: a folder below the root holds a concept or a `log.md` and no `index.md`; OKF 0.3 makes the
+  file optional.
+- `W5`: any level-2 heading of `log.md` that is not exactly a date; OKF 0.3 rules only the date headings.
+- `W6`: a `type` with no schema, in a bundle with schemas; OKF 0.3 accepts unknown types.
+- `W7`: a block list in the frontmatter; OKF 0.3 accepts any YAML mapping.
+- `W8`: the legacy `timestamp` key; OKF 0.3 accepts an unknown key.
+- `W10`: a `verified[].by` in no known actor form. The name before `/` or `:` must start with a
+  letter and hold only letters, digits, `.`, `_`, `-`; OKF 0.3 sets no such limit.
+- `W12`: a footnote with no `sources` id, `[^1]` included; OKF 0.3 allows ordinary footnotes.
+- `W13`: a path field naming a missing file, or a scope with `/` or `.`; OKF 0.3 requires no such
+  file, `computation` apart, and does not read a scope as a path.
+- A bundle that holds a link to the outside is refused with exit code 2; OKF 0.3 only says not to
+  follow it and not to read outside the root.
+- `--strict` makes every warning fail the run, also the ones that OKF 0.3 says are no reason to
+  reject a bundle.
 - The key order, the quotes and the comments of the frontmatter are kept by `lint`, and
   a list inside a list is accepted: these are not stricter, they are written here because a
   reader expects `lint` to rewrite the file.
@@ -877,9 +897,9 @@ A bundle conforms when all of these hold.
 
 ## Known gaps
 
-Each entry is a difference between this document and what the tool does at version 0.19.0,
-or a rule that nothing checks. The test suite checks that each gap is still real. When a gap
-is closed, its entry and its check are removed in the same change.
+Each entry is a difference between this document and what the tool does at the tool version of the
+header, or a rule that nothing checks. The test suite checks that each gap is still real. When a
+gap is closed, its entry and its check are removed in the same change.
 
 1. **W7 on block lists that `lint` keeps.** `validate` gives `W7` for the block list of
    `sources`, `verified` or `parameters`, although `lint` leaves these in block form and
