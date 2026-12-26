@@ -94,8 +94,9 @@ When a user shows a concept, prints its trust tier or runs a command that walks 
 ### Boundaries and known issues
 
 - `show`, `trust` and `validate-md` read the named files only and keep their own
-  checks. `okfreq validate` and `okfreq lint` report this refusal from their OKF checks
-  (SwRS-OKFSCHEMA-OKFREQ-014) and still load the requirements under `tiers/`.
+  checks. Every `okfreq` command that loads the requirements refuses such a link in
+  `tiers/`, with the same message led by the `tiers/` folder and exit code 2, before it
+  reads the requirements (SwRS-OKFSCHEMA-OKFREQ-014).
 - An absolute concept path is recognized as a disk path inside the bundle when
   one of its folders, symbolic links followed, is the real path of `--path`,
   symbolic links followed. On a case-insensitive file system such as macOS,

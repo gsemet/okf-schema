@@ -1,5 +1,23 @@
 # Update Log
 
+## 2026-12-26
+
+### A link that leaves tiers/ is refused by every okfreq command that loads the requirements
+
+- Why: a Windows junction under `tiers/` that leads outside was entered by the loader, and
+  every command failed with exit 1 and a frontmatter error on a file the project does not own.
+  A symbolic link was refused by `validate` and `lint` only (CR-123).
+- Amended: [SwRS-OKFSCHEMA-OKFREQ-014](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-014.md) S4, its
+  title and its steps. ID, UUID and lifecycle are unchanged.
+- Amended: [SwRS-OKFSCHEMA-CORE-010](swrs/core/SwRS-OKFSCHEMA-CORE-010.md), Boundaries: it
+  said that only `okfreq validate` and `lint` report the refusal and still load `tiers/`.
+  Every `okfreq` command that loads the requirements now refuses before reading them.
+  Scenarios, ID, UUID and lifecycle are unchanged.
+- Decision: the check of `okf-schema` is reused before any file is listed, so a symbolic link
+  to a file is refused too, the refusal is printed alone, and the Python API raises
+  `BundleBoundaryError`. `status` and `generate-report` no longer exit 0 with such a link.
+  Dot names keep their behaviour.
+
 ## 2026-12-23
 
 ### Chosen example and coloured excerpts in the HTML report

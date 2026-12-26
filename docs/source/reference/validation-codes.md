@@ -983,8 +983,9 @@ whose target is inside the bundle are not concerned.
 **How to fix**: copy the content into the bundle, or remove the link. To share
 schemas between bundles, copy them into each one, or name their directory with
 `--schema-db`, which is not a link. URLs, Markdown links and path fields are not
-concerned. `okfreq validate` and `okfreq lint` report the refusal as one of their
-errors and exit with 2 when it is reported, 1 for any other error.
+concerned. The `okfreq` commands that load the requirements refuse a link that
+leaves `tiers/` in the same way, with exit code 2 and the `tiers/` folder as the
+bundle: see {ref}`okfreq-tiers-link`.
 
 ---
 

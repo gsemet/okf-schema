@@ -102,8 +102,11 @@ findings, and rewrites links to a superseded document to its `superseded_by` pat
    message reads as `W23` does. `okfreq supersede TARGET REPLACEMENT...` writes the first NEW as the
    main one (a `/` path from `tiers/`) and the others as `replaced_by` identifiers.
 3. A markdown file under `tiers/` with no frontmatter stays an error: move annexes
-   outside `tiers/`. A link that leaves `tiers/` makes `validate` and `lint` exit 2;
-   other errors exit 1.
+   outside `tiers/`. A link that leaves `tiers/` makes every `okfreq` command that loads
+   the requirements exit 2 (`validate`, `lint`, `index`, `search`, `trace`, `status`,
+   `graph`, `update-coverage`, `generate-report`, `new strs`, `new swrs`, `archive`,
+   `retire`, `supersede`): copy the content into `tiers/`, or remove the link. Other
+   errors of `validate` and `lint` exit 1.
 4. `I2` is retired: an old single-identifier `superseded_by` is no longer reported
    as an informational note, it is the error above.
 5. The graph and the report use `format_version` 3, and the report schema accepts

@@ -25,7 +25,7 @@ supports `scope-prefix-sequence`; it never renumbers existing documents.
 
 | Command | Purpose |
 |---|---|
-| `okfreq validate [PATH] [--json] [--prose] [--check-links] [--project-root DIR]` | Validate metadata, configuration, IDs, hierarchy, exemptions, derivation, supersession (`superseded_by` as one path and `replaced_by` as a list of IDs) and `relates_to` links, and optionally annotated file targets. Prose and skipped-root findings are advisory. Requirement schema files that are unparsable or not mappings produce `W17`; empty ones produce informational `I1` (listed, never counted as errors, and `--json` has an `infos` list). `I2` is retired: a `superseded_by` that is a list, or an ID where a path is expected, is an error whose message gives the two fields to write for each replacement. Also reports a `status` that disagrees with the lifecycle, an `approved_at` without a UTC offset, malformed projection annotations, and the base OKF findings of `okf-schema validate` on `tiers/` (except `W3`, `W4` and `W7`), among them `W24` for an unknown `okf_version`. A `.md` file under `tiers/` with no frontmatter or no `id` is an error: an annex goes outside `tiers/`. A link on disk that leaves `tiers/` (a symbolic link or junction to the outside) is reported as one of the errors, and the exit code is **2** when it is reported, whatever the options (`--json` included); every other error exits **1**, including an error that stops okfreq before its OKF checks run, which hides the refusal until it is fixed. In mode `linked-swrs-and-acceptance-paths` it also runs the marker scan and reports, as errors, a scenario fragment that is missing or unknown, a malformed `scenarios:`, `@accepts_req` on a SwRS, and a bundle SwRS schema older than 0.18.0; and it prints the advisory warnings `W003` (a live StRS declares no `scenarios:`) and `W004` (a live StRS has no counting `@accepts_req`, unless it has a justified waiver). The warnings appear with or without `--prose` and never change the exit code. See [acceptance paths](okfreq-acceptance-paths.md). It also checks the text of the scopes in `config.yml`: a `title` or a `description` that is empty or not a text, or an `apart` that is not `true` or `false`, is an error (exit 1) even in a bundle with no requirement, and a described scope that no requirement has is the warning `W005`, which never changes the exit code and is silent while the bundle has no requirement; see {ref}`describe the scopes <okfreq-scope-descriptions>`. |
+| `okfreq validate [PATH] [--json] [--prose] [--check-links] [--project-root DIR]` | Validate metadata, configuration, IDs, hierarchy, exemptions, derivation, supersession (`superseded_by` as one path and `replaced_by` as a list of IDs) and `relates_to` links, and optionally annotated file targets. Prose and skipped-root findings are advisory. Requirement schema files that are unparsable or not mappings produce `W17`; empty ones produce informational `I1` (listed, never counted as errors, and `--json` has an `infos` list). `I2` is retired: a `superseded_by` that is a list, or an ID where a path is expected, is an error whose message gives the two fields to write for each replacement. Also reports a `status` that disagrees with the lifecycle, an `approved_at` without a UTC offset, malformed projection annotations, and the base OKF findings of `okf-schema validate` on `tiers/` (except `W3`, `W4` and `W7`), among them `W24` for an unknown `okf_version`. A `.md` file under `tiers/` with no frontmatter or no `id` is an error: an annex goes outside `tiers/`. A link on disk that leaves `tiers/` is refused with exit code **2** and the refusal is printed alone (see {ref}`okfreq-tiers-link`); every other error exits **1**. In mode `linked-swrs-and-acceptance-paths` it also runs the marker scan and reports, as errors, a scenario fragment that is missing or unknown, a malformed `scenarios:`, `@accepts_req` on a SwRS, and a bundle SwRS schema older than 0.18.0; and it prints the advisory warnings `W003` (a live StRS declares no `scenarios:`) and `W004` (a live StRS has no counting `@accepts_req`, unless it has a justified waiver). The warnings appear with or without `--prose` and never change the exit code. See [acceptance paths](okfreq-acceptance-paths.md). It also checks the text of the scopes in `config.yml`: a `title` or a `description` that is empty or not a text, or an `apart` that is not `true` or `false`, is an error (exit 1) even in a bundle with no requirement, and a described scope that no requirement has is the warning `W005`, which never changes the exit code and is silent while the bundle has no requirement; see {ref}`describe the scopes <okfreq-scope-descriptions>`. |
 | `okfreq lint [PATH] [--prose] [--check-links] [--project-root DIR] [--check|--diff]` | Validate, then regenerate requirement-directory navigation and the OKF projection of each requirement (`status`, `verified`, Links section). `--check` fails on stale indexes or projections and on a `log.md` heading that is not `## YYYY-MM-DD`, newest first, without writing; `--diff` previews changes. Exit codes are those of `validate`: 2 when a link leaves `tiers/`, 1 for any other error; nothing is written on error. It reports the same findings, `W005` included, and `--check` does not fail on `W005`. Only the lines of the keys it changes are written again. |
 | `okfreq index [PATH]` | Print the stable requirement ID index. |
 | `okfreq search QUERY [PATH]` | Search IDs, titles, and descriptions. |
@@ -55,6 +55,42 @@ frontmatter and a non-empty string `id`. Missing or malformed documents fail
 with their file path before indexing or reporting; they are never silently
 omitted from requirement counts. Repair them rather than deleting them to
 make validation pass. `index.md`, `log.md`, schemas and guidelines are excluded.
+
+(okfreq-tiers-link)=
+
+### A link that leaves `tiers/`
+
+A symbolic link, to a file or to a directory, or a Windows junction inside
+`tiers/` whose target is outside `tiers/` (`_schema/` included) is refused by
+every command that loads the requirements: `validate`, `lint`, `index`, `search`,
+`trace`, `status`, `graph`, `update-coverage`, `generate-report`, `new strs`,
+`new swrs`, `archive`, `retire` and `supersede`. The command prints on standard
+error:
+
+```text
+Error: TIERS: Concept path is outside the bundle: PATH (bundle: TIERS). Copy the content into the bundle, or remove the link.
+```
+
+`TIERS` is the `tiers/` folder and `PATH` is the link as seen from it. The exit
+code is **2** whatever the options. The command reads nothing behind the link and
+writes nothing.
+
+- The refusal is printed alone: any other error appears once the link is removed.
+- `validate --json` still prints its JSON object on standard output, with the
+  message (without `Error: `) as the only entry of `errors`, empty `warnings` and
+  `infos`, and `requirements: 0`.
+- An error in the command line itself, such as a missing `--yes`, keeps its own
+  message and exit code.
+- From Python, the functions that load the requirements raise `BundleBoundaryError`,
+  a `FileNotFoundError`.
+- `init`, `scope`, `import`, `config-merge`, `in-file` and `install-skills` do not
+  load the requirements and are not concerned.
+- Limit: a link whose name starts with a dot, or that sits in a directory whose
+  name starts with a dot, is not checked, and okfreq can read what is behind it.
+
+**How to fix**: copy the content into `tiers/`, or remove the link. A link whose
+target stays inside `tiers/` is not concerned, and `tiers/` or the bundle may
+itself be reached through a link.
 
 ### Maintain requirement navigation and history
 
@@ -214,7 +250,8 @@ under "Other areas", in grey. The addresses of the pages stay the identifiers. A
 that describes no scope gets the pages it had.
 
 Both reports are built in memory first, from the same data as the JSON report. A
-bundle that cannot be read prints the usual error, exits 1 and writes nothing. A
+bundle that cannot be read prints the usual error, exits 1 and writes nothing (a link
+that leaves `tiers/` exits 2, see {ref}`okfreq-tiers-link`). A
 requirement ID that is not a safe folder name (one with `..`, a path separator, a
 control character or a character Windows refuses in a name; one that starts with a dot,
 ends with a dot or a space, is a reserved Windows device name or is the name of a file

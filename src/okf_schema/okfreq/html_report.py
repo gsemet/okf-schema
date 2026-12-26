@@ -96,6 +96,10 @@ def build_html_reports(
     .. versionchanged:: 0.21.0
         Prints one warning on standard error when ``report_example`` of ``config.yml`` cannot
         be shown.
+    .. versionchanged:: 0.22.0
+        A link under ``tiers/`` that leaves the bundle raises
+        :class:`~okf_schema._internal.utils.BundleBoundaryError` before anything behind it
+        is read.
 
     Args:
         root:
@@ -121,6 +125,8 @@ def build_html_reports(
             If the bundle cannot be read or a scope or an ID is not a plain folder name, or
             ``folder_links`` is set without ``chunks``, Mermaid refuses a diagram, or
             ``require_diagrams`` is set and the diagrams cannot be drawn.
+        BundleBoundaryError:
+            If a link under ``tiers/`` leaves the bundle (see :func:`load_requirements`).
     """
     if folder_links and not chunks:
         raise RequirementError(

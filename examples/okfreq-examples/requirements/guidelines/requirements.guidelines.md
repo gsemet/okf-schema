@@ -226,8 +226,10 @@ declare.
   (`project-relative`) cannot be projected.
 - `okfreq validate` also runs the base OKF checks on `tiers/` and reports a
   `status` that disagrees with the lifecycle and a malformed projection annotation.
-  It also reports a link on disk that leaves `tiers/` (exit code 2; any other
-  error gives 1).
+  A link on disk that leaves `tiers/` (a symbolic link or a junction to the
+  outside) is refused with exit code 2 by every `okfreq` command that loads the
+  requirements, which then reads nothing behind it; any other error of
+  `okfreq validate` gives 1.
 - A Markdown file under `tiers/` with no frontmatter or no `id` is an error, so a
   requirement that loses its frontmatter does not silently drop out of coverage.
   Put an annex (a README, a diagram note) outside `tiers/`, for example at the

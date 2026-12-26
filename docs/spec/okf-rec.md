@@ -386,16 +386,25 @@ The second file has no frontmatter and no `id`: it is an error. The fix is to mo
 
 ## The bundle boundary
 
-A requirements project follows the rule of [OKF-schema](okf-schema.md#the-bundle-boundary): a symbolic
-link inside `tiers/` that leaves the bundle MUST NOT be followed.
+A requirements project follows the rule of [OKF-schema](okf-schema.md#the-bundle-boundary): a link
+inside `tiers/` that leaves the bundle MUST NOT be followed. A symbolic link, to a file or to a
+directory, and a Windows junction are such links when their target is outside `tiers/`, `_schema/`
+included.
 
 | Command | With such a link |
 |---|---|
-| `okfreq validate`, `okfreq lint` | Refuses and exits with 2, alone or beside another error. Exits with 1, for the other errors, once the link is removed. |
-| `okfreq status`, `okfreq generate-report` | Count it as an error and exit with 0. |
-| `okfreq index`, loading the requirements through the API | Still work. |
+| `okfreq validate`, `lint`, `index`, `search`, `trace`, `status`, `graph`, `update-coverage`, `generate-report`, `new strs`, `new swrs`, `archive`, `retire`, `supersede` | Refuses and exits with 2, whatever the options and beside any other error. Reads nothing behind the link and writes nothing. |
 
-The message is `Error: TIERS: Concept path is outside the bundle: PATH (bundle: TIERS). Copy the content into the bundle, or remove the link.`, where `TIERS` is the `tiers/` folder and `PATH` is the link as seen from it.
+The message is `Error: TIERS: Concept path is outside the bundle: PATH (bundle: TIERS). Copy the content into the bundle, or remove the link.`, where `TIERS` is the `tiers/` folder and `PATH` is the link as seen from it. It goes to standard error.
+
+- The refusal is printed alone. The other errors appear once the link is removed, and `validate` and
+  `lint` then exit with 1 for them.
+- `validate --json` still prints its JSON object on standard output: the message, without `Error: `,
+  is the only entry of `errors`, `warnings` and `infos` are empty, and `requirements` is 0.
+- An error in the command line itself keeps its own exit code.
+- The functions of the Python API that load the requirements raise `BundleBoundaryError`.
+- Limit: the check does not see a link whose name starts with a dot, or a link in a directory whose
+  name starts with a dot. Such a link is not refused, and okfreq can read what is behind it.
 
 ## Markers
 

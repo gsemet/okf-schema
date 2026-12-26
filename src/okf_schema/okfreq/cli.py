@@ -19,6 +19,7 @@ from typing import Any
 
 import click
 
+from okf_schema._internal.utils import BundleBoundaryError
 from okf_schema.okfreq.core import (
     GUIDELINE_NAME,
     RequirementError,
@@ -26,7 +27,6 @@ from okf_schema.okfreq.core import (
     create_requirement,
     graph,
     initialize_bundle,
-    is_boundary_finding,
     is_info_finding,
     lifecycle_field,
     load_config,
@@ -66,9 +66,18 @@ class _HelpGroup(click.Group):
     command_class = _HelpCommand
 
     def invoke(self, ctx: click.Context) -> Any:
-        """Render domain failures consistently for every requirements command."""
+        """Render domain failures consistently for every requirements command.
+
+        .. versionchanged:: 0.22.0
+            A link under ``tiers/`` that leaves the bundle is refused with exit code 2 by
+            every command that loads the requirements.
+        """
         try:
             return super().invoke(ctx)
+        except BundleBoundaryError as exc:
+            # @implements_req SwRS-OKFSCHEMA-OKFREQ-014
+            click.echo(f"Error: {_refusal(exc)}", err=True)
+            raise click.exceptions.Exit(2) from exc
         except RequirementError as exc:
             raise _fail(exc) from exc
 
@@ -81,6 +90,11 @@ def _root(path: str) -> Path:
 def _fail(exc: RequirementError) -> click.ClickException:
     """Convert a domain error into a Click command error."""
     return click.ClickException(str(exc))
+
+
+def _refusal(exc: BundleBoundaryError) -> str:
+    """Return the refusal of a link leaving ``tiers/``, led by that folder."""
+    return f"{exc.bundle}: {exc}"
 
 
 @click.group(
@@ -170,6 +184,9 @@ def _register_new(level: str, name: str) -> None:
             In mode ``linked-swrs-and-acceptance-paths``, the scaffold declares
             ``S<n>`` scenarios and ``scenarios:`` is pre-filled from them.
 
+        .. versionchanged:: 0.22.0
+            A link under ``tiers/`` that leaves the bundle is refused with exit code 2.
+
         Args:
             title:
                 Concise statement of the requirement's subject.
@@ -249,8 +266,13 @@ def validate(
     """Validate requirements, configuration, and derivation graph.
 
     Advisory prose warnings are reported separately and never change the exit
-    status; only structural errors do. The exit code is 1 for an error, and 2 when
-    one of the errors is a link inside ``tiers/`` that leaves the bundle.
+    status; only structural errors do. The exit code is 1 for an error. A link inside
+    ``tiers/`` that leaves the bundle is refused before anything is read, with exit
+    code 2 and no other finding; ``--json`` then lists the refusal as the only error.
+
+    .. versionchanged:: 0.22.0
+        A Windows junction is refused like a symbolic link, and the refusal is
+        reported alone, even when the requirements have other errors.
 
     .. versionchanged:: 0.20.0
         Runs the OKF 0.3 checks of ``okf-schema validate`` on ``tiers/``, prints each
@@ -291,6 +313,11 @@ def validate(
         )
     except RequirementError as exc:
         raise _fail(exc) from exc
+    except BundleBoundaryError as exc:
+        if as_json:
+            refused = {"errors": [_refusal(exc)], "warnings": [], "infos": [], "requirements": 0}
+            click.echo(json.dumps(refused, indent=2))
+        raise
     warnings = [finding for finding in findings if finding.startswith("W")]
     infos = [finding for finding in findings if is_info_finding(finding)]
     errors = [finding for finding in findings if finding not in warnings and finding not in infos]
@@ -313,13 +340,7 @@ def validate(
         for error in errors:
             click.echo(f"Error: {error}", err=True)
     if errors:
-        raise click.exceptions.Exit(_error_exit_code(errors))
-
-
-# @implements_req SwRS-OKFSCHEMA-OKFREQ-014
-def _error_exit_code(errors: list[str]) -> int:
-    """Return the exit code for *errors*: 2 when a link leaves ``tiers/``, else 1."""
-    return 2 if any(is_boundary_finding(error) for error in errors) else 1
+        raise click.exceptions.Exit(1)
 
 
 def _run_validation(
@@ -349,10 +370,6 @@ def _run_validation(
         click.echo(finding)
     errors = [finding for finding in findings if finding not in notes]
     if errors:
-        if _error_exit_code(errors) == 2:
-            for error in errors:
-                click.echo(f"Error: {error}", err=True)
-            raise click.exceptions.Exit(2)
         raise click.ClickException("\n".join(errors))
     return notes
 
@@ -397,6 +414,10 @@ def lint(
         Reports the same findings as ``validate`` for the scopes, ``W005`` included,
         which ``--check`` does not count as a failure.
 
+    .. versionchanged:: 0.22.0
+        A link under ``tiers/`` that leaves the bundle, a Windows junction included, is
+        refused with exit code 2, and the refusal is reported alone.
+
     Args:
         path:
             Project or requirements-bundle path.
@@ -439,6 +460,9 @@ def lint(
 def index(path: str) -> None:
     """Print stable requirement IDs.
 
+    .. versionchanged:: 0.22.0
+        A link under ``tiers/`` that leaves the bundle is refused with exit code 2.
+
     Args:
         path:
             Project or requirements-bundle path.
@@ -452,6 +476,9 @@ def index(path: str) -> None:
 @click.argument("path", default=".", type=click.Path())
 def search(query: str, path: str) -> None:
     """Search requirement IDs, titles, and descriptions.
+
+    .. versionchanged:: 0.22.0
+        A link under ``tiers/`` that leaves the bundle is refused with exit code 2.
 
     Args:
         query:
@@ -476,6 +503,9 @@ def trace(path: str, as_json: bool) -> None:
         Also reads ``@accepts_req`` and the ``#S<n>`` fragment of test markers; the
         summary gains ``accepted: N`` and ``--json`` gains ``accepted`` and
         ``scenario_markers``.
+
+    .. versionchanged:: 0.22.0
+        A link under ``tiers/`` that leaves the bundle is refused with exit code 2.
 
     Args:
         path:
@@ -509,6 +539,10 @@ def in_file(file: str) -> None:
 @click.argument("path", default=".", type=click.Path())
 def status(path: str) -> None:
     """Print lifecycle counts and health.
+
+    .. versionchanged:: 0.22.0
+        A link under ``tiers/`` that leaves the bundle is refused with exit code 2,
+        instead of being counted as an error.
 
     Args:
         path:
@@ -617,6 +651,9 @@ def coverage(
         In mode ``linked-swrs-and-acceptance-paths``, writes ``tested_in_files`` and
         ``accepted_in_files`` on a StRS and lists only counting test files on a SwRS.
 
+    .. versionchanged:: 0.22.0
+        A link under ``tiers/`` that leaves the bundle is refused with exit code 2.
+
     Args:
         path:
             Project or requirements-bundle path.
@@ -648,6 +685,9 @@ def graph_command(path: str, as_json: bool) -> None:
 
     .. versionchanged:: 0.15.0
         ``--json`` includes supersession and ``relates_to`` edges.
+
+    .. versionchanged:: 0.22.0
+        A link under ``tiers/`` that leaves the bundle is refused with exit code 2.
 
     Args:
         path:
@@ -749,6 +789,10 @@ def generate_report(
         an HTML run warns on standard error when it cannot be shown. The code excerpts of the
         example show the file's line numbers, mark the marker line and are coloured by language.
 
+    .. versionchanged:: 0.22.0
+        A link under ``tiers/`` that leaves the bundle is refused with exit code 2 and
+        nothing is written, instead of being counted as an error in the reports.
+
     Args:
         path:
             Project or requirements-bundle path.
@@ -815,7 +859,6 @@ def generate_report(
         json_destination = root.parent / "dist" / "requirements-report.json"
         schema_destination = root.parent / "dist" / "requirements-report.schema.json"
         markdown_destination = root.parent / "dist" / "requirements-report.md"
-        json_destination.parent.mkdir(parents=True, exist_ok=True)
         destinations = [json_destination, schema_destination, markdown_destination]
         write_json_report(root, json_destination)
         write_report_schema(schema_destination)
@@ -834,6 +877,9 @@ def archive(
     yes: bool,
 ) -> None:
     """Mark TARGET deprecated without deleting it.
+
+    .. versionchanged:: 0.22.0
+        A link under ``tiers/`` that leaves the bundle is refused with exit code 2.
 
     Args:
         target:
@@ -876,6 +922,9 @@ def retire(
 
     .. versionchanged:: 0.18.0
         An ``@accepts_req`` marker naming TARGET also blocks the retirement.
+
+    .. versionchanged:: 0.22.0
+        A link under ``tiers/`` that leaves the bundle is refused with exit code 2.
 
     Args:
         target:
@@ -928,6 +977,9 @@ def supersede(
     .. versionchanged:: 0.20.0
         The first replacement goes to ``superseded_by`` as a path; the others go
         to ``replaced_by`` as IDs.
+
+    .. versionchanged:: 0.22.0
+        A link under ``tiers/`` that leaves the bundle is refused with exit code 2.
 
     Args:
         target:

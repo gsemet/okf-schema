@@ -41,6 +41,11 @@ def lint_indexes(
 
     .. versionadded:: 0.13.0
 
+    .. versionchanged:: 0.22.0
+        A link under ``tiers/`` that leaves the bundle raises
+        :class:`~okf_schema._internal.utils.BundleBoundaryError` before anything behind it
+        is read.
+
     Args:
         root:
             Requirements bundle root containing config.yml.
@@ -56,6 +61,8 @@ def lint_indexes(
         RequirementError:
             If generated-block delimiters are malformed or a configured tier
             folder escapes the tiers root.
+        BundleBoundaryError:
+            If a link under ``tiers/`` leaves the bundle (see :func:`load_requirements`).
 
     Examples:
         Preview navigation from a project script::

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import subprocess
 import sys
 from pathlib import Path
 
@@ -14,7 +13,12 @@ from parametrization import Parametrization
 from okf_schema import api
 from okf_schema._internal import utils as utils_module
 from okf_schema.cli import cli
-from tests.symlink_support import symlink_or_skip, symlink_refusal
+from tests.symlink_support import (
+    junction_or_skip,
+    symlink_or_skip,
+    symlink_refusal,
+    try_junction,
+)
 
 REFUSAL = "Concept path is outside the bundle"
 CONCEPT = (
@@ -25,14 +29,8 @@ CONCEPT = (
 
 def _make_link(link: Path, target: Path) -> None:
     """Create a directory link: a junction when Windows refuses symlinks, else a symlink."""
-    if sys.platform == "win32" and symlink_refusal() is not None:
-        done = subprocess.run(
-            ["cmd", "/c", "mklink", "/J", str(link), str(target)],  # noqa: S607
-            capture_output=True,
-            check=False,
-        )
-        if done.returncode == 0:
-            return
+    if symlink_refusal() is not None and try_junction(link, target):
+        return
     symlink_or_skip(link, target, target_is_directory=True)
 
 
@@ -388,13 +386,7 @@ def test_boundary_a_windows_junction_counts_as_a_link(tmp_path: Path) -> None:
     bundle = tmp_path / "bundle"
     bundle.mkdir()
     (bundle / "a.md").write_text(CONCEPT.format(t="A"), encoding="utf-8")
-    done = subprocess.run(
-        ["cmd", "/c", "mklink", "/J", str(bundle / "leak"), str(outside)],  # noqa: S607
-        capture_output=True,
-        check=False,
-    )
-    if done.returncode != 0:
-        pytest.skip("junctions cannot be created on this host")
+    junction_or_skip(bundle / "leak", outside)
     result = CliRunner().invoke(cli, ["validate", "--path", str(bundle)])
     assert result.exit_code == 2, result.output
     assert "leak" in result.output
