@@ -86,8 +86,9 @@ scopes:
 | `tiers` | Maps each tier to its document folder, ID prefix, allowed parent tiers, `approval_lock` and optional `owner_email` (see {ref}`okfreq-ownership-and-approval`). Additional tiers use the same generic derivation rules. Configurations written before 0.16.0 use the key `levels`, which is still read; a file must not declare both. |
 | `id_policy` | Allocation strategy. `scope-prefix-sequence` is currently supported; `okfreq new` rejects unsupported values. Existing documents are never renumbered. |
 | `strs_test_coverage_mode` | StRS test-coverage rule. Choose `linked-swrs`, `linked-swrs-and-validation-test` or `linked-swrs-and-acceptance-paths`; the default is `linked-swrs`. See {ref}`okfreq-strs-test-coverage-modes`. |
+| `missing_markers` | Level of the finding about a requirement in force with no implementation or no test marker: `warning` (the default, `W006`) or `error`. Any other value is refused. `okfreq init` does not write it; see {ref}`okfreq-missing-markers`. |
 | `lifecycle.field` | Frontmatter field that holds the lifecycle state, `req_lifecycle` by default, so it never collides with the OKF `status` that okfreq generates from it. The accepted values are the `enum` of that field in `tiers/_schema/base.schema.yaml`; their meanings are in {ref}`okfreq-lifecycle-states`. A schema you write by hand must use the same name for the property and its `required` entry; `okfreq init` always generates `req_lifecycle`, with its `x-okf-status-projection` mapping, because it runs before you can edit `config.yml`. A legacy `lifecycle.values` list is still read and takes precedence over the schema. |
-| `markers` | Implementation, test and acceptance marker keywords (`implements`, `tests`, `accepts`; defaults `@implements_req`, `@tests_req`, `@accepts_req`) and the regular expression used to recognise IDs. The entire match is the requirement ID, so `id_pattern` must not admit `#`: a `#S<n>` fragment glued to the ID is read separately (see {ref}`okfreq-declared-scenarios`). A configuration written before `accepts` existed keeps working: the default keyword applies. |
+| `markers` | Implementation, test and acceptance marker keywords (`implements`, `tests`, `accepts`; defaults `@implements_req`, `@tests_req`, `@accepts_req`) and the regular expression used to recognise IDs. The entire match is the requirement ID, so `id_pattern` must not admit `#`: a `#S<n>` fragment glued to the ID is read separately (see {ref}`okfreq-declared-scenarios`). A configuration written before `accepts` existed keeps working: the default keyword applies. The marker scan accepts an `id_pattern` that opens with flags such as `(?i)`. A pattern it cannot embed, such as one with a group named `identifier`, is refused as `invalid markers.id_pattern`; `validate` then skips the {ref}`missing-marker check <okfreq-missing-markers>` instead when its level is `warning`, outside the third mode. |
 | `generated_fields` | Fields `update-coverage` may regenerate. Supported values are `derived_by`, `supersedes`, `implemented_in_files`, `tested_in_files`, `accepted_in_files`, `default_owner_email`, `status` and `verified` (see {ref}`okfreq-okf-projection`); unsupported values fail explicitly. A configuration that lists the fields explicitly keeps that list: add `supersedes` to maintain the backlink of `superseded_by`, and `default_owner_email` to write each requirement's configured owner. |
 | `report_example` | Optional ID of the requirement the home page of the HTML site and of the chunks shows as its example; see {ref}`okfreq-report-example`. `okfreq init` does not write it. |
 | `retired_ids` | IDs that were deleted with `okfreq retire` and must never be allocated again. Optional list of ID strings, written by `okfreq retire`; `okfreq new` numbers after the highest of the existing and retired IDs, `okfreq validate` rejects a document with a listed ID, and `okfreq import`/`config-merge` take the union of both lists. |
@@ -97,6 +98,10 @@ A scope entry may name individual files as well as directories, and it may point
 at non-Python deliverables. When a requirement is satisfied by shipped prompt or
 data content rather than by executable code, add that location to the scope and
 place the marker in the file itself instead of forcing a misleading code marker.
+
+A relative entry may lead out of the project, such as `../shared/src`. A folder given as an absolute
+path outside the project is not scanned, so that no document or report receives a path of your
+computer: the `warnings` of `okfreq trace --json` say so.
 
 (okfreq-strs-test-coverage-modes)=
 
@@ -156,6 +161,50 @@ created requirements below their configured tier, producing paths such as
 `tiers/swrs/core/SwRS-PROJECT-CORE-001.md`. Both settings are optional; without
 them, `okfreq new` preserves the supplied scope token and writes directly into
 the tier folder for backward compatibility.
+
+(okfreq-missing-markers)=
+
+## Missing markers
+
+`okfreq validate` and `okfreq lint` report a requirement that has no marker in the code or in the
+tests. The check is the same in the three {ref}`test-coverage modes <okfreq-strs-test-coverage-modes>`.
+A requirement is reported when all of this is true:
+
+- its tier is a leaf tier, one that no other tier derives from (the SwRS, in a new project);
+- its lifecycle is not `draft`, `deprecated` or `superseded`, so `proposed`, `approved` and a value of
+  your own are reported;
+- its `annotation_exemption` is not `true`;
+- no implementation marker (`@implements_req`) in the `source_dirs` names it, or no test marker
+  (`@tests_req`) in the `test_dirs` does. `@accepts_req` is not a test marker.
+
+There is one finding for each such requirement, saying which marker is missing. One marker of each kind
+is enough, whatever the number of scenarios; the scenario rules of the third mode are separate findings.
+
+```text
+W006 requirements/tiers/swrs/SwRS-default-001.md: SwRS-default-001 has no implementation marker (@implements_req) in the source_dirs and no test marker (@tests_req) in the test_dirs of config.yml. Put the marker beside the code or the test that already does this; never add one only to silence this finding. If no marker can apply, ask the owner for an annotation_exemption with its exemption_reason.
+```
+
+The path is printed in full. The optional `missing_markers` key of `config.yml` sets the level:
+
+```yaml
+missing_markers: error
+```
+
+| `missing_markers` | Finding | Exit code of `validate`, `lint` and `lint --check` |
+|---|---|---|
+| absent, or `warning` | The warning `W006`. | Not changed by it. |
+| `error` | The same text without the code, ending in `(missing_markers: error)`; `status` and `report` count it with the errors. | 1, and `lint` writes nothing. A link that leaves `tiers/` still exits 2. |
+| any other value | The configuration is refused: `unsupported missing_markers: <value>; expected one of: warning, error`. | 1 |
+
+There is no level that hides the finding, and no setting per scope or per tier. A project that does not
+want the warning for one requirement asks its owner for an `annotation_exemption` with its
+`exemption_reason`. A requirement written before its code stays `draft` until the markers exist.
+
+`okfreq init` does not write the key. `okfreq config-merge` and `okfreq import` copy it into a
+configuration that does not have it.
+
+A marker is a link, not proof that a test passes or that the code is right. When every requirement is
+reported, look first at the folders of the scopes (`okfreq trace --json`, key `warnings`).
 
 (okfreq-report-example)=
 

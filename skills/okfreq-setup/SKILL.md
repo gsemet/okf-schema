@@ -111,7 +111,8 @@ choice below has a fixed default. Stop only on the stop rules.
     known issue during setup. When a behaviour cannot be tested in the repository, set
     `annotation_exemption: true` with the reason.
 13. **Audit.** Check that each inventory item maps to an SwRS, an implementation marker and a
-    test marker. Run `okfreq update-coverage requirements`, then every gate of step 6 and the
+    test marker: `okfreq validate requirements` must report no `W006` (a SwRS without one of
+    them). Run `okfreq update-coverage requirements`, then every gate of step 6 and the
     project's full check and test commands. All must pass.
 14. **Deliver.** Check that no requirement is `draft` or `approved`. Append a dated entry to
     `requirements/tiers/log.md`, commit everything in one commit, then deliver as in the table.

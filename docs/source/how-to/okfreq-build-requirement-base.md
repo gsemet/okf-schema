@@ -72,6 +72,10 @@ For the boundary between marker linkage and executed test-result evidence, see
    when you intend to update `implemented_in_files` and `tested_in_files`.
 8. Run `okfreq validate . --prose` before committing. Structural failures make
    the command fail; advisory prose findings expose unfinished template gaps.
+   A SwRS in force (not `draft`, `deprecated` or `superseded`) and not exempt
+   with no implementation or no test marker gives the warning `W006`. Put the
+   marker beside the code or the test that already does this; a requirement
+   written before its code stays `draft` until the markers exist.
    Use the [`okfreq` CLI reference](../reference/okfreq-cli.md) and the
    [tutorial](../tutorials/okfreq-traceability.md)
    for the concepts behind the workflow.
@@ -87,8 +91,18 @@ $ okfreq validate . --prose
 
 The command exits non-zero for missing required metadata, invalid UUIDs,
 unknown derivation targets, invalid lifecycle values, or invalid configured
-tiers. It does not turn a marker into a claim that the implementation or test
-is correct: run the normal project test suite as well.
+tiers. A missing marker does not fail the job unless `config.yml` says so:
+
+```yaml
+missing_markers: error
+```
+
+With it, `okfreq validate .` and `okfreq lint . --check` exit 1 on a SwRS in
+force with a missing marker (see {ref}`missing markers <okfreq-missing-markers>`).
+Set it once the bundle has no `W006` left. A marker is a link, not proof that a
+test passes or that the code is right: run the normal project test suite as well.
+When every requirement is reported, look first at the folders of the scopes
+(`okfreq trace . --json`, key `warnings`).
 
 See the [design explanation](../explanation/okfreq-choices.md) and the
 [`okfreq` CLI reference](../reference/okfreq-cli.md) for rationale and commands.
@@ -136,6 +150,13 @@ gaps and configuration drift while preserving authored requirement content.
 When the bundle has grown too fine or repetitive, the gardening skill proposes a
 mapping to merge or supersede requirements and waits for your approval before
 restructuring.
+
+It can also audit what the commands cannot decide, without changing a file
+first: where each marker is placed, whether the tests cover the scenarios,
+whether a SwRS fits its parent, whether the StRS are consistent with each other,
+which StRS is missing, and whether a StRS reads well. A large bundle is audited
+one scope at a time, with a shared brief description and a synthesis at the end.
+An `approved` StRS is only reported: its fix needs the owner.
 
 ## Maintain navigation and record changes
 

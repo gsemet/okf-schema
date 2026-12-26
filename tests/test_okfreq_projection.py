@@ -20,6 +20,7 @@ from okf_schema.okfreq.core import (
 )
 from okf_schema.projection import LINKS_START
 from okf_schema.validator import validate_bundle
+from tests.scope_support import write_markers
 
 
 def _family(tmp_path: Path) -> tuple[Path, dict[str, Path]]:
@@ -41,6 +42,7 @@ def _family(tmp_path: Path) -> tuple[Path, dict[str, Path]]:
             **common,
         )
         paths[path.stem] = path
+    write_markers(root, "SwRS-default-001", "SwRS-default-002")
     update_coverage(root)
     return root, paths
 

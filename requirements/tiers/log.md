@@ -2,6 +2,24 @@
 
 ## 2026-12-26
 
+### A requirement in force with a missing marker is reported, and a meaning audit
+
+- Why: `okfreq validate` passed a bundle where an approved or proposed SwRS had no
+  implementation or no test marker, and the gardening skill did not say how to judge what no
+  command can decide (CR-127).
+- Amended: [SwRS-OKFSCHEMA-OKFREQ-005](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-005.md) adds S7: the
+  finding `W006` and the `missing_markers` setting. ID, UUID and lifecycle are unchanged.
+- Amended: [SwRS-OKFSCHEMA-OKFREQ-008](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-008.md) adds S5, the
+  meaning audit of the gardening skill, and lists its reference in `agent_skill_files`.
+- Decision: the level is `warning` by default, so an existing project keeps exit 0. This
+  repository sets `missing_markers: error` in its own `config.yml`.
+- Decision: there is no level that hides the finding and no setting per scope or tier; an
+  `annotation_exemption` is the way out for one requirement.
+- Decision: a scope folder given as an absolute path outside the project is not scanned, so
+  that no document or report receives a path of the computer; `okfreq trace` warns.
+- Limit: a marker shows a link, not that a test passes. The audit is guidance for an agent; no
+  test measures what it finds.
+
 ### A link that leaves tiers/ is refused by every okfreq command that loads the requirements
 
 - Why: a Windows junction under `tiers/` that leads outside was entered by the loader, and

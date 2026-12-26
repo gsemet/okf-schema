@@ -62,6 +62,13 @@ The old modes accept `scenarios:` and `@accepts_req` and require and count
 nothing new, so a project can adopt the vocabulary first. Only the schema of the
 bundle refuses what it refuses.
 
+The table lists what the mode adds. A requirement with no implementation or test
+marker is not specific to a mode: all three give `W006`, or an error with
+`missing_markers: error` (see {ref}`missing markers <okfreq-missing-markers>`).
+In the new mode, a SwRS with one of its two scenarios tested has a test marker and
+gets no `W006`; a marker that does not count because of its fragment keeps its own
+error and gives no `W006` either.
+
 ## Combination table
 
 Every row states the result for one marker. A marker on a tier that a project
@@ -359,6 +366,14 @@ derives_from:
   - StRS-default-001
 annotation_exemption: false
 ---
+```
+
+```{code-block} python
+:caption: Example 1: src/export.py
+
+# @implements_req SwRS-default-001
+def write_csv(rows):
+    ...
 ```
 
 ```{code-block} python

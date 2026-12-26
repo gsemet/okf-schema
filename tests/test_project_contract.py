@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from okf_schema.okfreq.core import report, update_coverage, validate_requirements
+from okf_schema.okfreq.core import load_config, report, update_coverage, validate_requirements
 from okf_schema.okfreq.navigation import lint_indexes
 
 
@@ -42,6 +42,14 @@ def test_live_requirements_preserve_complete_real_evidence() -> None:
             paths = record["stakeholder_test_coverage"]["paths"]
             assert paths["accepted"] == paths["total"] > 0, strs_id
     assert [item["id"] for item in evidence["exemptions"]] == ["SwRS-OKFSCHEMA-OKFKB-005"]
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-005#S7
+def test_this_repository_refuses_a_missing_marker() -> None:
+    """The project's own bundle asks for the error, not the warning."""
+    root = Path(__file__).parents[1] / "requirements"
+
+    assert load_config(root)["missing_markers"] == "error"
 
 
 def test_repository_guideline_is_the_installed_shipped_text() -> None:

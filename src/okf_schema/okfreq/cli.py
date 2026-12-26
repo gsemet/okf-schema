@@ -270,6 +270,14 @@ def validate(
     ``tiers/`` that leaves the bundle is refused before anything is read, with exit
     code 2 and no other finding; ``--json`` then lists the refusal as the only error.
 
+    A requirement of a leaf tier that is in force, not exempt, and without an
+    implementation marker or a test marker is the warning ``W006``, or an error when
+    ``config.yml`` sets ``missing_markers: error``.
+
+    .. versionchanged:: 0.22.0
+        Scans the markers in every mode and reports ``W006``, or an error at
+        ``missing_markers: error``.
+
     .. versionchanged:: 0.22.0
         A Windows junction is refused like a symbolic link, and the refusal is
         reported alone, even when the requirements have other errors.
@@ -398,6 +406,9 @@ def lint(
 ) -> None:
     """Validate requirements and refresh generated navigation and OKF projections.
 
+    The findings are those of ``validate``. An error, a missing marker at
+    ``missing_markers: error`` included, stops the command before anything is written.
+
     .. versionchanged:: 0.13.0
         Refresh all requirement-directory indexes, preserving authored content.
         ``--check`` and ``--diff`` preview changes without writing.
@@ -417,6 +428,10 @@ def lint(
     .. versionchanged:: 0.22.0
         A link under ``tiers/`` that leaves the bundle, a Windows junction included, is
         refused with exit code 2, and the refusal is reported alone.
+
+    .. versionchanged:: 0.22.0
+        Reports ``W006`` for a requirement in force without a marker, which ``--check``
+        does not count as a failure; ``missing_markers: error`` makes it an error.
 
     Args:
         path:

@@ -1,10 +1,11 @@
-"""Helpers for the tests of scope titles, descriptions and order in ``config.yml``."""
+"""Helpers for the tests of scopes in ``config.yml`` and of the markers found in them."""
 
 from __future__ import annotations
 
 import re
 from pathlib import Path
 
+from okf_schema.okfreq.core import project_path
 from tests.test_okfreq_acceptance_paths import (
     STRS_1,
     STRS_2,
@@ -46,6 +47,15 @@ BARE = """scopes:
   beta: {source_dirs: [src], test_dirs: [tests]}
   gamma: {source_dirs: [src], test_dirs: [tests]}
 """
+
+
+def write_markers(root: Path, *identifiers: str) -> None:
+    """Give each requirement an implementation and a test marker in the default scope."""
+    project = project_path(root)
+    for folder, keyword in (("src", "@implements_req"), ("tests", "@tests_req")):
+        (project / folder).mkdir(exist_ok=True)
+        lines = "".join(f"# {keyword} {identifier}\n" for identifier in identifiers)
+        (project / folder / "marked.py").write_text(lines, encoding="utf-8")
 
 
 def write_scopes(root: Path, scopes_yaml: str) -> None:

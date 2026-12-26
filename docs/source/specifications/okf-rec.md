@@ -378,6 +378,11 @@ an acceptance test.
 A marker is a link, not a proof. `okfreq` does not run `test_acceptance.py`, so the JSON report keeps
 `execution_evidence.status: not_collected`. Run your tests in your usual way.
 
+A software requirement in force (not `draft`, `deprecated` or `superseded`) and not exempt needs an
+implementation marker and a test marker. Without one of them, `okfreq validate` gives the warning
+`W006`, or an error when `config.yml` sets `missing_markers: error`. The requirements of this page are
+drafts or have both.
+
 ### When a link is missing
 
 Delete `tests/test_acceptance.py` and run `okfreq validate requirements` again. The path no longer

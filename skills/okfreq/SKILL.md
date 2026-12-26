@@ -318,7 +318,9 @@ format, not a generic document heading.
    prose checks quiet.
 4. Implement the SwRS and focused tests. Put markers close to the behavior they
    identify, using the configured marker names and comment syntax appropriate
-   for each file.
+   for each file. `okfreq validate` and `okfreq lint` report a SwRS in force that
+   lacks an implementation or a test marker (`W006`, or an error with
+   `missing_markers: error` in `config.yml`); never add one only to silence it.
 5. Preview generated changes with `okfreq update-coverage <bundle> --check` or
    `--diff`, then apply them intentionally. Never hand-edit generated coverage,
    reverse links, indexes, or reports.

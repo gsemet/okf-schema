@@ -145,6 +145,7 @@ markers:
 generated_fields: [derived_by, supersedes, implemented_in_files, tested_in_files,
   accepted_in_files, default_owner_email, status, verified]
 retired_ids: []
+missing_markers: warning   # optional: warning (default) or error
 report_example: SwRS-CORE-003   # optional: the example of the HTML report
 scopes:
   core: {id_token: CORE, folder: core, source_dirs: [src], test_dirs: [tests]}
@@ -166,6 +167,13 @@ scopes:
   hand-written schema must use the same name for the property and its `required`
   entry (`okfreq init` always generates `req_lifecycle`).
 
+- `missing_markers` is optional and top-level: how `validate` and `lint` report a
+  requirement of a leaf tier (SwRS) that is in force (not `draft`, `deprecated` or
+  `superseded`), not exempt, and without an implementation marker in `source_dirs` or a
+  test marker in `test_dirs`, in every StRS coverage mode. `warning`, the default, gives
+  `W006` and leaves the exit code alone; `error` gives the same text without a code,
+  ending in `(missing_markers: error)`, and exit 1. Any other value is an error. `okfreq
+  init` does not write it. Change the level only when the project asks for it.
 - `report_example` is optional and top-level: the ID of the requirement shown as the
   example of the multi-page HTML report. Without it, the first requirement that can be
   shown is taken, without a warning. `okfreq init` does not write it and keeps an
@@ -362,6 +370,15 @@ warnings that never change the exit code. Repairs:
   under `properties:` of `tiers/_schema/swrs.schema.yaml` the property
   `accepted_in_files` with `type: array` and `maxItems: 0` and a description that
   says it is never present; `okfreq init` never replaces existing schemas.
+- `W006`, in every mode (`SwRS-X has no implementation marker (@implements_req) in the
+  source_dirs`, or `no test marker (@tests_req) in the test_dirs`, or both): put the
+  missing marker beside the code or the test that already does what the requirement says;
+  when there is none, report the gap. Never add a marker, a test or an exemption only to
+  silence it; an `annotation_exemption` with its `exemption_reason` needs the owner. A
+  marker is a link, not proof that a test passes or that the code is right. When every
+  requirement is reported, look first at the folders of the scopes (`okfreq trace . --json`,
+  key `warnings`). A requirement written before its code is a `draft`, which is not
+  reported.
 - `W005` (`scopes.NAME is described but no requirement has this scope`): the scope
   is described in `config.yml` and no requirement carries it. If the message says
   `requirements use Payments: correct the letter case`, the names differ only in letter
@@ -447,7 +464,8 @@ okfreq update-coverage requirements --check
 
 Adapt the example bundle path. Run normal tests in the same preflight and keep
 runtime dependencies locked. These checks do not require every feature to have
-a requirement or every requirement to have markers; inspect trace/report gaps
+a requirement. A SwRS in force without its markers is the warning `W006`, which
+fails these checks only with `missing_markers: error`; inspect trace/report gaps
 and establish any stronger delivery policy explicitly. Prose warnings remain
 advisory. Keep generated reports in explicit project dist/ paths and distinguish
 linkage from test execution and human approval in the final report.

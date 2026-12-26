@@ -35,6 +35,7 @@ agent_skill_files:
 - skills/okfreq/SKILL.md
 - skills/okfreq/references/operations.md
 - skills/okfreq-gardening/SKILL.md
+- skills/okfreq-gardening/references/audit.md
 example_files:
 - examples/okfreq-examples/showcase.py
 - examples/okfreq-examples/README.md
@@ -56,6 +57,8 @@ scenarios:
   title: Run the shipping-manifest demonstration safely
 - id: S4
   title: Follow the adoption tutorial without inferred project setup
+- id: S5
+  title: Audit what the commands cannot decide
 default_owner_email: gaetan@xeberon.net
 ---
 
@@ -97,6 +100,16 @@ evidence, reports, navigation and recovery.
   harness recipes and report commands run in a disposable project
 - AND the examples preserve draft lifecycle states and distinguish declared links
   from the actual test results
+
+### Scenario S5: Audit what the commands cannot decide
+
+- GIVEN an installed okfreq skill family and a project whose requirement commands pass
+- WHEN the agent follows the meaning audit of the gardening skill
+- THEN the installed reference, reachable from `SKILL.md`, has one part for each of seven
+  checks: marker placement, tests against scenarios, parent fit, StRS consistency, missing
+  StRS, readability of StRS and the audit of a large bundle by parts with a synthesis
+- AND the audit changes no file before it reports, gives for each finding the requirement, the
+  evidence, the proposed change and who decides, and only reports an `approved` StRS
 
 ### Verification notes
 
