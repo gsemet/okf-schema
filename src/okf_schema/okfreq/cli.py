@@ -210,7 +210,7 @@ def _register_new(level: str, name: str) -> None:
         Examples:
             Create a stakeholder requirement::
 
-                okfreq new strs "Readable reports" \
+                okfreq new strs "A user reads the requirement coverage" \
                     --description "The tool SHALL produce readable reports." \
                     --project example \
                     --user-need "Users need to review requirement coverage."

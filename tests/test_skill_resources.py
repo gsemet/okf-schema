@@ -361,8 +361,11 @@ def test_installed_okfreq_setup_skill_is_complete_and_self_contained(tmp_path: P
         "already has a bundle",
         "default branch cannot be determined",
         "Never modify, stage or revert changes",
+        "The product's capabilities, named as its users would name them.",
+        "test groups, suites and processes are not scopes",
     ):
         assert required in text
+    assert "test groups or suites if they exist" not in text
     for target in re.findall(r"\]\(([^)]+)\)", text):
         if "://" in target or target.startswith("#"):
             continue
@@ -444,5 +447,63 @@ def test_packaged_guideline_teaches_the_acceptance_paths_mode() -> None:
         "an edit that only adds `scenarios:` to",
         "`acceptance_exemption: true` with an `acceptance_exemption_reason`",
         "distinct from a SwRS `annotation_exemption`",
+    ):
+        assert phrase in text, phrase
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-002#S5
+def test_packaged_guideline_teaches_scopes_form_and_standards() -> None:
+    """The shipped guideline states what a scope is, the form per tier and the standards rule."""
+    guideline = (
+        resources.files("okf_schema") / "data/requirements/guidelines/requirements.guidelines.md"
+    )
+    raw = guideline.read_text(encoding="utf-8")
+    headings = re.findall(r"(?m)^## (.+?)\s*$", raw)
+    start = headings.index("Granularity")
+    assert headings[start : start + 5] == [
+        "Granularity",
+        "Scopes",
+        "Form of a requirement",
+        "Standards the product relies on",
+        "Identities",
+    ]
+    text = " ".join(raw.split())
+
+    for phrase in (
+        # Scopes
+        "A scope is a capability of the product, named as its users would name it.",
+        "It is not a test group or suite, nor a process.",
+        "a new test group does not call for a new scope",
+        "in a scope marked `apart: true`, never in a product scope",
+        # Form of a requirement
+        "written or edited from now on",
+        "An older requirement stays valid and is not rewritten only for its form.",
+        "A project guideline may specialise each rule",
+        "Present tense, says what someone obtains",
+        "Present tense, says what the software does",
+        "One EARS sentence about an outcome the stakeholder observes",
+        "One EARS sentence about one observable response of the software",
+        "in the stakeholder's words, without a solution | None |",
+        "| Rationale | `### Rationale and constraints` | No section of its own: see below |",
+        "short, not an imperative",
+        "no final period",
+        "with exactly one `SHALL` and one named subject",
+        "Use the same name for the same subject everywhere.",
+        "refusals and boundaries of the same behaviour are scenarios of the SwRS",
+        "A second, unrelated behaviour is another requirement",
+        "no function, class, file or internal message name and no internal value",
+        "It stays when it is the requirement itself",
+        "its reason is the user need and the rationale of the StRS it derives from",
+        "goes in the `tiers/log.md` entry that names the SwRS",
+        "Do not add a rationale section to a SwRS.",
+        # Standards the product relies on
+        "presume that it conforms. Do not restate the standard as requirements.",
+        "Name the standard and its version in the `description` of the scope",
+        "Specify only what the product adds to the standard and where it deviates from it.",
+        "List the known deviations.",
+        "the section or example concerned, and what the product does instead",
+        'also follows the "Known issue" rule',
+        "carries the `@tests_req` marker of the requirement that specifies the addition",
+        "The project guideline links the test that runs the examples of the standard.",
     ):
         assert phrase in text, phrase

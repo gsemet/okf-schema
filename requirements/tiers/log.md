@@ -18,6 +18,20 @@
   `BundleBoundaryError`. `status` and `generate-report` no longer exit 0 with such a link.
   Dot names keep their behaviour.
 
+### Form of a requirement, scopes and standards in the shared guideline
+
+- Why: the guideline said little about what a good requirement looks like. A large project had
+  statements with several SHALLs, implementation details in titles, scopes that copied its test
+  groups and requirements that specified only additions to a standard without saying so (CR-126).
+- Amended: [SwRS-OKFSCHEMA-OKFREQ-002](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-002.md) adds S5: the
+  installed guideline states the form of a requirement per tier, what a scope is and how to treat
+  a standard.
+- Decision: the guideline gives no word or character limit and describes no check or field that
+  does not exist. It guides new and edited requirements; existing ones stay valid.
+- Decision: the two shipped texts that contradicted it (the `title` description of a new
+  project's schema, the "Scopes" row of the `okfreq-setup` skill) and the example titles of the
+  documented commands follow it.
+
 ## 2026-12-23
 
 ### Chosen example and coloured excerpts in the HTML report

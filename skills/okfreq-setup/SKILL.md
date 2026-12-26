@@ -42,7 +42,7 @@ choice below has a fixed default. Stop only on the stop rules.
 | Bundle | `requirements/` at the project root (`okfreq init requirements`) |
 | Install, Python project (`pyproject.toml` exists) | `uv add --group requirements okf-schema`; run as `uv run --group requirements okfreq`. `okf-schema` needs Python 3.12 or later; in a project that still supports an older Python, uv locks 0.19.0 for those versions beside the current release, so run the requirements commands on 3.12 or later |
 | Install, other project | `uvx --from okf-schema==<latest> okfreq`, pinned in the task runner |
-| Scopes | The project's own feature grouping: test groups or suites if they exist, else top-level feature folders. 6 to 20 scopes, `id_token` in upper case, at most 12 characters |
+| Scopes | The product's capabilities, named as its users would name them. Top-level feature folders can suggest them; test groups, suites and processes are not scopes. 6 to 20 scopes, `id_token` in upper case, at most 12 characters |
 | Scan folders | Each scope scans the project's source and test roots (not per-feature sub-folders), so shared files can carry markers of several scopes |
 | Owner | The requirement owner named in the user's request, else the default owner of `CODEOWNERS`, recorded as `tiers.<T>.owner_email` for each tier. Never guess one: with neither, leave it unset and report it |
 | Approval | Keep the generated `approval_lock` (`true` for StRS, `false` for SwRS). Nothing is approved during setup: every requirement is created `proposed` (it describes code that exists) and only its owner may approve it later |

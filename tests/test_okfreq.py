@@ -598,6 +598,10 @@ def test_init_creates_split_layout_with_guideline(tmp_path: Path) -> None:
     assert "description: Generated source paths." in swrs_schema
     assert "x-okf-link:" in swrs_schema
     assert "show_line_number: true" in swrs_schema
+    title = make_yaml().load(base_schema)["properties"]["title"]
+    assert title["description"] == (
+        "Short present-tense name of the requirement: no imperative, no final period."
+    )
 
     guideline = (root / "guidelines" / "requirements.guidelines.md").read_text(encoding="utf-8")
     assert "## Generated navigation metadata" in guideline

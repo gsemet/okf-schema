@@ -65,6 +65,64 @@ Requirement documents live only under `tiers/`.
 - An StRS is a user use case; a scope usually has 3 to 8.
 - A project may set a finer or coarser rule in its own guideline section.
 
+## Scopes
+
+- A scope is a capability of the product, named as its users would name it. It
+  is not a test group or suite, nor a process.
+- Tests and scopes can be organised differently: `test_dirs` links them, and a
+  new test group does not call for a new scope.
+- A project that keeps requirements about its own release or tooling puts them
+  in a scope marked `apart: true`, never in a product scope.
+
+## Form of a requirement
+
+These rules guide the requirements written or edited from now on. An older
+requirement stays valid and is not rewritten only for its form. A project
+guideline may specialise each rule (names of subjects, limits, extra sections).
+
+| Part | StRS | SwRS |
+|---|---|---|
+| Title (`title`, repeated as the first heading) | Present tense, says what someone obtains: "A reader exports the selected rows" | Present tense, says what the software does: "The export writes the selected rows as CSV" |
+| Statement (`description`, which `okfreq new` also writes under `### Normative behavior`) | One EARS sentence about an outcome the stakeholder observes | One EARS sentence about one observable response of the software |
+| User need (`user_need` and `## User Need`) | The need behind the statement, in the stakeholder's words, without a solution | None |
+| Rationale | `### Rationale and constraints` | No section of its own: see below |
+
+- **Title:** short, not an imperative ("Export the rows"), no final period.
+- **Statement:** one sentence in an EARS form (always true, `When`, `While`,
+  `Where`, or `If … then`), with exactly one `SHALL` and one named subject. Use
+  the same name for the same subject everywhere. Example: "When a reader
+  requests an export, the service SHALL write the selected rows as UTF-8 CSV."
+- **Several SHALLs:** refusals and boundaries of the same behaviour are
+  scenarios of the SwRS. A second, unrelated behaviour is another requirement
+  (see "Granularity").
+- **Implementation detail:** no function, class, file or internal message name
+  and no internal value in the title or the statement. Such a detail goes in
+  the scenarios when it is observable, otherwise in the verification notes. It
+  stays when it is the requirement itself, for example a public command name, an
+  output format or a limit the user relies on.
+- **Rationale of a SwRS:** its reason is the user need and the rationale of the
+  StRS it derives from. Why a behaviour was chosen or changed goes in the
+  `tiers/log.md` entry that names the SwRS. Do not add a rationale section to a
+  SwRS.
+
+## Standards the product relies on
+
+- When a library or platform implements a published standard for the product,
+  presume that it conforms. Do not restate the standard as requirements.
+- Name the standard and its version in the `description` of the scope that
+  relies on it, in `config.yml`.
+- Specify only what the product adds to the standard and where it deviates from
+  it.
+- List the known deviations. Each is written in the requirement that describes
+  the behaviour, and names the standard, its version, the section or example
+  concerned, and what the product does instead. A deviation that is a defect
+  also follows the "Known issue" rule of "Anchored to the code".
+- Link examples of the standard as evidence: a test that runs an example of the
+  standard carries the `@tests_req` marker of the requirement that specifies the
+  addition or the deviation.
+- An example that only shows plain conformance has no requirement to mark. The
+  project guideline links the test that runs the examples of the standard.
+
 ## Identities
 
 - Never reuse or hand-allocate an ID; create with `okfreq new`.
@@ -88,6 +146,7 @@ Requirement documents live only under `tiers/`.
 - Use the frontmatter `title` verbatim as the first Markdown heading (`## Title`).
   Keep the heading synchronized when renaming a requirement; EARS describes
   the statement format, not the document title.
+  The form of each is in "Form of a requirement".
 
 - Store stakeholder requirements under `tiers/strs/<scope>/` and software
   requirements under `tiers/swrs/<scope>/`.
@@ -96,6 +155,7 @@ Requirement documents live only under `tiers/`.
   `config.yml` (`okfreq scope .` prints it). When no scope fits, ask for a
   decision instead of inventing one, and give a scope you add a `title` and a
   `description`.
+  What a scope is: see "Scopes".
 - Create requirements through `okfreq new`, never by allocating IDs or writing
   frontmatter manually. Preserve IDs, UUIDs, authored fields, unknown metadata,
   comments and bodies.
@@ -265,6 +325,8 @@ declare.
   for equivalent entry points.
 - Replace every angle-bracket placeholder before review. A remaining placeholder
   is an explicit gap, not content to delete or silently reinterpret.
+- For the title, statement, user need and rationale of each tier, see "Form of a
+  requirement".
 
 ## After editing
 

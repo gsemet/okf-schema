@@ -521,7 +521,10 @@ def initialize_bundle(path: Path, force: bool = False) -> tuple[Path, str]:
                 "title": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Short, imperative summary of the requirement.",
+                    "description": (
+                        "Short present-tense name of the requirement: "
+                        "no imperative, no final period."
+                    ),
                 },
                 "description": {
                     "type": "string",

@@ -184,10 +184,10 @@ Once the proposed intent is accepted for drafting, create the two documents:
 ```{code-block} bash
 :caption: Create the draft requirements
 
-uv run okfreq new strs "Export portable reports" --path requirements \
+uv run okfreq new strs "A user exports portable reports" --path requirements \
   --description "The reporting capability SHALL provide portable tabular reports." \
   --user-need "Users need to review tabular reports offline." --project demo
-uv run okfreq new swrs "Serialize selected rows as CSV" --path requirements \
+uv run okfreq new swrs "The export returns the selected rows as CSV" --path requirements \
   --description "When selected string rows are exported, the service SHALL return CSV text that quotes fields containing commas or double quotes and ends each record with a newline." \
   --project demo --derives-from StRS-default-001
 ```
@@ -214,7 +214,7 @@ replace the Markdown below it with these reviewed examples:
 ```{code-block} markdown
 :caption: requirements/tiers/strs/StRS-default-001.md — body
 
-## Export portable reports
+## A user exports portable reports
 
 ### Normative behavior
 
@@ -233,7 +233,7 @@ outcome does not prescribe a file encoding, filename or implementation language.
 ```{code-block} markdown
 :caption: requirements/tiers/swrs/SwRS-default-001.md — body
 
-## Serialize selected rows as CSV
+## The export returns the selected rows as CSV
 
 ### Normative behavior
 
@@ -437,7 +437,7 @@ implementation change is necessary just to create activity.
 ```{code-block} bash
 :caption: Record the empty-export behavior
 
-uv run okfreq new swrs "Export an empty selection" --path requirements \
+uv run okfreq new swrs "An empty selection returns an empty CSV string" --path requirements \
   --description "When no rows are selected, the service SHALL return an empty CSV string." \
   --project demo --derives-from StRS-default-001
 ```
@@ -448,7 +448,7 @@ frontmatter and complete its body:
 ```{code-block} markdown
 :caption: requirements/tiers/swrs/SwRS-default-002.md — body
 
-## Export an empty selection
+## An empty selection returns an empty CSV string
 
 ### Normative behavior
 
