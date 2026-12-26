@@ -100,8 +100,8 @@ data content rather than by executable code, add that location to the scope and
 place the marker in the file itself instead of forcing a misleading code marker.
 
 A relative entry may lead out of the project, such as `../shared/src`. A folder given as an absolute
-path outside the project is not scanned, so that no document or report receives a path of your
-computer: the `warnings` of `okfreq trace --json` say so.
+path outside the project is not scanned, and no such path is written into a requirement. The scan
+warning, in the `warnings` of `okfreq trace --json`, names no path.
 
 (okfreq-strs-test-coverage-modes)=
 

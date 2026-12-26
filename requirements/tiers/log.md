@@ -15,8 +15,8 @@
   repository sets `missing_markers: error` in its own `config.yml`.
 - Decision: there is no level that hides the finding and no setting per scope or tier; an
   `annotation_exemption` is the way out for one requirement.
-- Decision: a scope folder given as an absolute path outside the project is not scanned, so
-  that no document or report receives a path of the computer; `okfreq trace` warns.
+- Decision: a scope folder given as an absolute path outside the project is not scanned, and
+  no such path is written into a requirement; the warning of `okfreq trace` names no path.
 - Limit: a marker shows a link, not that a test passes. The audit is guidance for an agent; no
   test measures what it finds.
 
