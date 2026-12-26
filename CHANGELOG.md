@@ -1,5 +1,11 @@
 ## Unreleased
 
+### Fix
+
+- **okfreq**: refuse a junction that leaves the bundle, with exit 2
+
+## v0.21.0 (2026-12-23)
+
 ### Feat
 
 - **okfreq**: choose the example requirement and colour its excerpts
