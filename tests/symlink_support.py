@@ -1,8 +1,10 @@
-"""Skip the tests that need a symbolic link on a host that refuses to create one."""
+"""Skip the tests that need a symbolic link or a junction on a host that refuses one."""
 
 from __future__ import annotations
 
 import functools
+import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -79,3 +81,34 @@ def symlink_or_skip(link: Path, target: Path, *, target_is_directory: bool = Fal
     """
     require_symlinks()
     link.symlink_to(target, target_is_directory=target_is_directory)
+
+
+def try_junction(link: Path, target: Path) -> bool:
+    """Create a Windows directory junction, which needs no special right.
+
+    Args:
+        link: Path of the junction to create.
+        target: Directory the junction points to.
+
+    Returns:
+        ``False`` off Windows or when the host refuses, otherwise ``True``.
+    """
+    if sys.platform != "win32":
+        return False
+    done = subprocess.run(
+        ["cmd", "/c", "mklink", "/J", str(link), str(target)],  # noqa: S607
+        capture_output=True,
+        check=False,
+    )
+    return done.returncode == 0
+
+
+def junction_or_skip(link: Path, target: Path) -> None:
+    """Create a Windows directory junction, or skip the test when there is none.
+
+    Args:
+        link: Path of the junction to create.
+        target: Directory the junction points to.
+    """
+    if not try_junction(link, target):
+        pytest.skip("junctions cannot be created on this host")

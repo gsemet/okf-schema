@@ -157,7 +157,8 @@ specific reason to anchor to the bundle root.
 * **A link that leaves the bundle stops the command.** The specification (§3.2)
   only says not to follow it. `validate`, `list`, `index`, `backlinks`, `lint`,
   `stats` and the okfkb commands refuse such a bundle with exit code 2, and read
-  nothing outside it.
+  nothing outside it. The `okfreq` commands that load the requirements do the same
+  for a link that leaves `tiers/`.
 * **A file that is not a concept is a warning (W19), not an error.** It is left out
   of the relations of the bundle. `okfkb validate` prints W19 without failing on it;
   `okfreq` keeps its error for a `.md` under `tiers/` with no frontmatter.

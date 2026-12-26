@@ -992,36 +992,39 @@ def test_the_report_has_the_format_version_and_does_not_collect_execution_eviden
 
 
 def test_the_okfreq_boundary_rows_of_the_specification_hold(tmp_path: Path) -> None:
-    """validate and lint give 2, alone and beside another error; status and the report count it."""
-    from tests.test_okfreq_boundary import _requirements_with_link
+    """Every command of the table refuses the link and gives 2; without the link, 1 again."""
+    from tests.test_okfreq_boundary import OKFREQ_COMMANDS, _remove_link, _requirements_with_link
+
+    section = read_spec("rec").split("## The bundle boundary", 1)[1].split("\n## ", 1)[0]
+    rows = [line for line in section.split("\n") if line.startswith("| `")]
+    assert len(rows) == 1
+    names, behaviour = rows[0].strip("|").split("|")
+    assert "exits with 2" in behaviour
+    commands = [name.removeprefix("okfreq ") for name in re.findall(r"`([^`]+)`", names)]
+    # The plain invocation of each command: the other entries repeat a command with options.
+    plain = {key.replace("new-", "new "): args for key, args in OKFREQ_COMMANDS.items()}
+    assert len(commands) == 14
+    assert set(commands) == {
+        " ".join(args[: 2 if args[0] == "new" else 1]) for args in plain.values()
+    }
 
     root, link = _requirements_with_link(tmp_path)
     runner = CliRunner()
-    for command in ("validate", "lint"):
-        result = runner.invoke(okfreq, [command, str(root)])
-        assert result.exit_code == 2, result.output
-        assert (
-            f"Error: {root / 'tiers'}: Concept path is outside the bundle: swrs/leak"
-            in result.output
-        )
-        assert f"(bundle: {root / 'tiers'}). {FULL_SUFFIX}" in result.output
-    status = runner.invoke(okfreq, ["status", str(root)])
-    assert status.exit_code == 0 and '"errors": 1' in status.output
-    report = runner.invoke(
-        okfreq, ["generate-report", str(root), "--output-summary-md", str(tmp_path / "r.md")]
-    )
-    assert report.exit_code == 0, report.output
-    assert runner.invoke(okfreq, ["index", str(root)]).exit_code == 0
     swrs = next((root / "tiers" / "swrs").glob("SwRS-*.md"))
     swrs.write_text(
         swrs.read_text(encoding="utf-8").replace("req_lifecycle: proposed", "req_lifecycle: nope"),
         encoding="utf-8",
     )
-    assert runner.invoke(okfreq, ["validate", str(root)]).exit_code == 2
-    if link.is_symlink():
-        link.unlink()
-    else:
-        link.rmdir()
+    tiers = root / "tiers"
+    refusal = SHORT_REFUSAL.removeprefix("Error: ")
+    message = f"{tiers}: {refusal}swrs/leak (bundle: {tiers}). {FULL_SUFFIX}"
+    assert message.replace(str(tiers), "TIERS").replace("swrs/leak", "PATH") in section
+    for command in commands:
+        result = runner.invoke(okfreq, [arg.replace("{r}", str(root)) for arg in plain[command]])
+        assert result.exit_code == 2, result.output
+        assert result.stderr == f"Error: {message}\n"
+
+    _remove_link(link)
     assert runner.invoke(okfreq, ["validate", str(root)]).exit_code == 1
 
 

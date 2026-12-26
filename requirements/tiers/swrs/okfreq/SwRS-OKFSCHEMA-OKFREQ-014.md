@@ -48,7 +48,7 @@ scenarios:
 - id: S3
   title: Detect a stale projection
 - id: S4
-  title: Report a link that leaves the requirements folder
+  title: Refuse a link that leaves the requirements folder
 - id: S5
   title: Reject a Markdown annex under tiers
 default_owner_email: gaetan@xeberon.net
@@ -90,14 +90,21 @@ When requirements are created, changed, regenerated or validated, okfreq SHALL p
 - THEN the command exits non-zero without writing; `lint --check` also fails on a
   `log.md` heading that is not exactly `## YYYY-MM-DD`, newest first
 
-### Scenario S4: Report a link that leaves the requirements folder
+### Scenario S4: Refuse a link that leaves the requirements folder
 
-- GIVEN a symbolic link or junction under `tiers/` that leads outside it
-- WHEN `okfreq validate` (also `--json`) or `okfreq lint` (also `--check` and `--diff`) runs
-- THEN it reports `Concept path is outside the bundle: PATH (bundle: BUNDLE)...` as an
-  error, exits 2 whether or not another error is reported (1 once the link is gone and
-  another error remains), writes nothing and prints no traceback; `okfreq status` and
-  `generate-report` count it with their exit status unchanged
+- GIVEN a symbolic link, to a file or a directory, or a Windows junction under
+  `tiers/` (`_schema/` included) whose target is outside it
+- WHEN any `okfreq` command that loads the requirements runs, whatever its options
+  (`validate`, `lint`, `index`, `search`, `trace`, `status`, `graph`,
+  `update-coverage`, `generate-report`, `new strs`, `new swrs`, `archive`, `retire`,
+  `supersede`)
+- THEN it prints `Concept path is outside the bundle: PATH (bundle: BUNDLE)...` alone on
+  standard error and exits 2 whether or not the requirements hold another error
+  (`validate` and `lint` exit 1 for that error once the link is gone), reads nothing
+  behind the link, writes nothing and prints no traceback; `validate --json` also prints
+  its JSON object with the refusal as its only error; the Python functions that load the
+  requirements raise `BundleBoundaryError`. A link whose name, or whose folder's name,
+  starts with a dot is not checked
 
 ### Scenario S5: Reject a Markdown annex under tiers
 

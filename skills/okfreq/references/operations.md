@@ -57,9 +57,14 @@ an explicit file-path error. Missing/malformed mapping frontmatter or a missing
 string ID must be repaired before graph operations or reporting can continue.
 No requirement is silently dropped from totals.
 
-Exit codes of `validate` and `lint`: **2** when a link leaves `tiers/` (a symbolic link or
-junction to a path outside the bundle: nothing is read or written there; copy the
-content into `tiers/`), **1** for any other error, 0 otherwise. A `.md` file under
+Exit code **2** when a link leaves `tiers/` (a symbolic link to a file or a directory, or a
+junction, whose target is outside `tiers/`): every command that loads the requirements refuses
+it (`validate`, `lint`, `index`, `search`, `trace`, `status`, `graph`, `update-coverage`,
+`generate-report`, `new strs`, `new swrs`, `archive`, `retire`, `supersede`), reads nothing
+behind the link and writes nothing. The refusal is printed alone; copy the content into
+`tiers/`, or remove the link, then run the command again. With `validate --json` the refusal is
+the only entry of `errors`. Otherwise `validate` and `lint` exit **1** for any error and 0 without
+one. A `.md` file under
 `tiers/` with no frontmatter stays an error (it is a requirement without an ID): put
 annexes and notes outside `tiers/`. An unknown `okf_version` in `tiers/index.md` is
 `W24`, once.

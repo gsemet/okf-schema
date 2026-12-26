@@ -46,8 +46,7 @@ from okf_schema._internal.supersession import (
     slash_path,
 )
 from okf_schema._internal.utils import (
-    BOUNDARY_REFUSAL,
-    BundleBoundaryError,
+    ensure_self_contained,
     resolve_path_value,
     root_relative,
 )
@@ -1493,6 +1492,11 @@ def project_requirements(
 
     .. versionadded:: 0.17.0
 
+    .. versionchanged:: 0.22.0
+        A link under ``tiers/`` that leaves the bundle raises
+        :class:`~okf_schema._internal.utils.BundleBoundaryError` before anything behind it
+        is read.
+
     Args:
         root:
             The bundle root.
@@ -1507,6 +1511,8 @@ def project_requirements(
     Raises:
         RequirementError:
             If a requirement holds an incomplete or repeated generated Links section.
+        BundleBoundaryError:
+            If a link under ``tiers/`` leaves the bundle (see :func:`load_requirements`).
 
     Examples:
         >>> from tempfile import TemporaryDirectory
@@ -1515,9 +1521,10 @@ def project_requirements(
         []
     """
     # @implements_req SwRS-OKFSCHEMA-OKFREQ-014
+    requirements = load_requirements(root)
     projector = requirement_projector(root)
     changed: list[Path] = []
-    for file, _, text in sorted(load_requirements(root).values(), key=lambda item: item[0]):
+    for file, _, text in sorted(requirements.values(), key=lambda item: item[0]):
         try:
             rendered = projector.project(file, text)
         except ProjectionError as exc:
@@ -1680,6 +1687,10 @@ def load_requirements(root: Path) -> dict[str, tuple[Path, dict[str, Any], str]]
         Reject every discovered requirement with absent or malformed mapping
         frontmatter or a missing string ID instead of omitting it from reports.
 
+    .. versionchanged:: 0.22.0
+        Refuse a link under ``tiers/`` that leaves the bundle, a Windows junction included,
+        before any file is listed or opened.
+
     Args:
         root:
             The bundle root returned by :func:`bundle_path`.
@@ -1691,6 +1702,9 @@ def load_requirements(root: Path) -> dict[str, tuple[Path, dict[str, Any], str]]
         RequirementError:
             If a document cannot be indexed safely or two documents declare
             the same ID. Reserved index/log and schema/guideline files are excluded.
+        BundleBoundaryError:
+            If a file or directory under ``tiers/``, ``_schema/`` included, has a real path
+            outside ``tiers/`` (see :func:`~okf_schema._internal.utils.ensure_self_contained`).
 
     Examples:
         >>> from tempfile import TemporaryDirectory
@@ -1699,6 +1713,8 @@ def load_requirements(root: Path) -> dict[str, tuple[Path, dict[str, Any], str]]
         ...     load_requirements(root)
         {}
     """
+    # @implements_req SwRS-OKFSCHEMA-OKFREQ-014
+    ensure_self_contained(tiers_path(root))
     result: dict[str, tuple[Path, dict[str, Any], str]] = {}
     for file in sorted(tiers_path(root).glob("**/*.md")):
         if (
@@ -1804,10 +1820,17 @@ def create_requirement(
             If the tier is unconfigured, a parent is unknown or
             of the wrong tier, a required parent is missing, or the allocated
             ID would collide.
+        BundleBoundaryError:
+            If a link under ``tiers/`` leaves the bundle (see :func:`load_requirements`).
 
     .. versionchanged:: 0.18.0
         In mode ``linked-swrs-and-acceptance-paths``, the scaffold declares explicit
         ``S<n>`` scenarios and ``scenarios:`` is pre-filled from its headings.
+
+    .. versionchanged:: 0.22.0
+        A link under ``tiers/`` that leaves the bundle raises
+        :class:`~okf_schema._internal.utils.BundleBoundaryError` before anything behind it
+        is read.
 
     Examples:
         >>> from pathlib import Path
@@ -1934,6 +1957,12 @@ def retire_requirement(root: Path, identifier: str, *, reason: str | None = None
 
     .. versionchanged:: 0.18.0
         An ``@accepts_req`` marker naming the ID also blocks the retirement.
+
+    .. versionchanged:: 0.22.0
+        A link under ``tiers/`` that leaves the bundle raises
+        :class:`~okf_schema._internal.utils.BundleBoundaryError` before anything behind it
+        is read.
+
     Args:
         root:
             The bundle root.
@@ -1951,6 +1980,8 @@ def retire_requirement(root: Path, identifier: str, *, reason: str | None = None
             requirement derives from, depends on, relates to or is superseded by it, or a
             source or test marker (``@implements_req``, ``@tests_req`` or
             ``@accepts_req``) still references it. Nothing is changed.
+        BundleBoundaryError:
+            If a link under ``tiers/`` leaves the bundle (see :func:`load_requirements`).
 
     Examples:
         >>> from tempfile import TemporaryDirectory
@@ -2037,6 +2068,11 @@ def supersede_requirement(root: Path, target: str, replacements: list[str]) -> P
         ``superseded_by`` is the path of the first replacement and ``replaced_by``
         lists the others.
 
+    .. versionchanged:: 0.22.0
+        A link under ``tiers/`` that leaves the bundle raises
+        :class:`~okf_schema._internal.utils.BundleBoundaryError` before anything behind it
+        is read.
+
     Args:
         root:
             The bundle root.
@@ -2053,6 +2089,8 @@ def supersede_requirement(root: Path, target: str, replacements: list[str]) -> P
             If the target or a replacement is unknown, a replacement is the
             target itself or is listed twice, no replacement is given, or the
             replacements would make the supersession cyclic.
+        BundleBoundaryError:
+            If a link under ``tiers/`` leaves the bundle (see :func:`load_requirements`).
 
     Examples:
         >>> from tempfile import TemporaryDirectory
@@ -2135,9 +2173,18 @@ def marker_scan(root: Path) -> dict[str, Any]:
         first line. ``validation_tests`` stays the raw files of ``@tests_req`` markers
         on a stakeholder requirement.
 
+    Raises:
+        BundleBoundaryError:
+            If a link under ``tiers/`` leaves the bundle (see :func:`load_requirements`).
+
     .. versionchanged:: 0.18.0
         Read ``@accepts_req`` and the ``#S<n>`` fragment; add ``accepted`` and
         ``scenario_markers``.
+
+    .. versionchanged:: 0.22.0
+        A link under ``tiers/`` that leaves the bundle raises
+        :class:`~okf_schema._internal.utils.BundleBoundaryError` before anything behind it
+        is read.
 
     Examples:
         >>> from tempfile import TemporaryDirectory
@@ -2852,6 +2899,11 @@ def graph(root: Path) -> dict[str, Any]:
         the path of the field, and ``replaced_by`` lists the IDs of the others;
         ``supersedes`` covers both.
 
+    .. versionchanged:: 0.22.0
+        A link under ``tiers/`` that leaves the bundle raises
+        :class:`~okf_schema._internal.utils.BundleBoundaryError` before anything behind it
+        is read.
+
     Args:
         root:
             Bundle root containing the requirement documents.
@@ -2863,6 +2915,10 @@ def graph(root: Path) -> dict[str, Any]:
         authored lateral links (``relates_to``) and graph errors, including unknown
         ``derives_from``, ``superseded_by``, ``replaced_by`` or ``relates_to``
         targets.
+
+    Raises:
+        BundleBoundaryError:
+            If a link under ``tiers/`` leaves the bundle (see :func:`load_requirements`).
 
     Examples:
         >>> from tempfile import TemporaryDirectory
@@ -2950,6 +3006,11 @@ def validate_requirements(
        Also checks the ``title``, ``description`` and ``apart`` of each scope and reports
        ``W005`` for a described scope that no requirement has.
 
+    .. versionchanged:: 0.22.0
+       A link under ``tiers/`` that leaves the bundle raises
+       :class:`~okf_schema._internal.utils.BundleBoundaryError` instead of being returned as
+       a finding.
+
     Args:
         root:
             The bundle root.
@@ -2966,6 +3027,12 @@ def validate_requirements(
         A list of findings. Structural errors have no ``W`` or ``I`` code
         prefix. Schema files that yield no schema are reported as ``W17``
         (unparsable or not a mapping) or ``I1`` (empty, informational).
+
+    Raises:
+        RequirementError:
+            If the bundle cannot be read: a requirement or a required schema is unusable.
+        BundleBoundaryError:
+            If a link under ``tiers/`` leaves the bundle (see :func:`load_requirements`).
 
     Examples:
         >>> from tempfile import TemporaryDirectory
@@ -3172,37 +3239,10 @@ def _swrs_schema_refusal_findings(
     ]
 
 
-def is_boundary_finding(finding: str) -> bool:
-    """Return whether a :func:`validate_requirements` finding is the boundary refusal.
-
-    .. versionadded:: 0.20.0
-
-    A link inside ``tiers/`` that leaves the bundle is reported as one error, next
-    to the others. ``okfreq validate`` and ``okfreq lint`` exit 2 when it is there.
-
-    Args:
-        finding:
-            One finding string returned by :func:`validate_requirements`.
-
-    Returns:
-        ``True`` when the finding is the refusal of a link leaving ``tiers/``.
-
-    Examples:
-        >>> is_boundary_finding("W3 index.md: no timestamp")
-        False
-        >>> is_boundary_finding("tiers: Concept path is outside the bundle: a.md (bundle: tiers)")
-        True
-    """
-    return f"{BOUNDARY_REFUSAL}: " in finding
-
-
 def _okf_findings(root: Path) -> list[str]:
     """Run the base OKF checks of ``okf-schema validate`` on the tiers folder."""
     # @implements_req SwRS-OKFSCHEMA-OKFREQ-014
-    try:
-        report = validate_okf_bundle(tiers_path(root))
-    except BundleBoundaryError as exc:
-        return [f"{tiers_path(root)}: {exc}"]
+    report = validate_okf_bundle(tiers_path(root))
     return [
         f"{finding.code} {finding.path}: {finding.message}"
         for finding in [*report.errors, *report.warnings, *report.infos]
@@ -3235,6 +3275,8 @@ def update_coverage(
         RequirementError:
             If ``generated_fields`` is malformed or contains unsupported
             field names.
+        BundleBoundaryError:
+            If a link under ``tiers/`` leaves the bundle (see :func:`load_requirements`).
 
     .. versionchanged:: 0.15.0
         Also maintains ``supersedes``, the inverse of ``superseded_by``, when it
@@ -3250,6 +3292,11 @@ def update_coverage(
         ``accepted_in_files`` on a StRS from its counting markers, and lists only
         counting ``@tests_req`` files on a SwRS. In the other modes it removes
         both fields from a StRS.
+
+    .. versionchanged:: 0.22.0
+        A link under ``tiers/`` that leaves the bundle raises
+        :class:`~okf_schema._internal.utils.BundleBoundaryError` before anything behind it
+        is read.
 
     Examples:
         >>> from pathlib import Path
@@ -3358,6 +3405,11 @@ def report(root: Path) -> dict[str, Any]:
        The entry of a scope that ``config.yml`` describes carries the ``title``,
        ``description`` and ``apart`` it was given, as written.
 
+    .. versionchanged:: 0.22.0
+       A link under ``tiers/`` that leaves the bundle raises
+       :class:`~okf_schema._internal.utils.BundleBoundaryError` before anything behind it
+       is read.
+
     Args:
         root:
             Bundle root to validate and scan.
@@ -3365,6 +3417,10 @@ def report(root: Path) -> dict[str, Any]:
     Returns:
         A serializable report containing traceability totals, requirement
         records, diagnostics, and provenance.
+
+    Raises:
+        BundleBoundaryError:
+            If a link under ``tiers/`` leaves the bundle (see :func:`load_requirements`).
 
     Examples:
         >>> from tempfile import TemporaryDirectory
@@ -3728,11 +3784,20 @@ def _acceptance_stakeholder_coverage(
 def write_json_report(root: Path, destination: Path) -> None:
     """Write a generated requirements report as JSON.
 
+    .. versionchanged:: 0.22.0
+        A link under ``tiers/`` that leaves the bundle raises
+        :class:`~okf_schema._internal.utils.BundleBoundaryError` before anything behind it
+        is read.
+
     Args:
         root:
             Bundle root to report on.
         destination:
             Output JSON path, whose parent directory must exist.
+
+    Raises:
+        BundleBoundaryError:
+            If a link under ``tiers/`` leaves the bundle (see :func:`load_requirements`).
     """
     _atomic_write(destination, json.dumps(report(root), indent=2) + "\n")
 
@@ -4048,11 +4113,20 @@ def write_markdown_report(root: Path, destination: Path) -> None:
         When ``config.yml`` describes a scope, "By scope" gains ``Title`` and
         ``Description`` columns and follows :func:`scope_order`.
 
+    .. versionchanged:: 0.22.0
+        A link under ``tiers/`` that leaves the bundle raises
+        :class:`~okf_schema._internal.utils.BundleBoundaryError` before anything behind it
+        is read.
+
     Args:
         root:
             Bundle root to report on.
         destination:
             Output Markdown path, whose parent directory must exist.
+
+    Raises:
+        BundleBoundaryError:
+            If a link under ``tiers/`` leaves the bundle (see :func:`load_requirements`).
     """
 
     def status_emoji(status: str) -> str:

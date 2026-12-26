@@ -29,8 +29,8 @@ requirements/
   Every `.md` file under `tiers/` is a requirement or a reserved file: a file with
   no frontmatter or no `id` is an error, so an annex (a note, a README, a design
   document) lives outside `tiers/`, for example next to `config.yml`. A link on
-  disk that leaves `tiers/` is reported by `okfreq validate` and `okfreq lint`
-  (exit code 2); okfreq still loads `tiers/` itself as before.
+  disk that leaves `tiers/` is refused by every command that loads the
+  requirements (exit code 2, see {ref}`okfreq-tiers-link`).
 
   Generated reports are written to `dist/requirements-report.json`,
   `dist/requirements-report.schema.json`, and `dist/requirements-report.md` by

@@ -795,6 +795,10 @@ def build_model(root: Path) -> Model:
     .. versionadded:: 0.20.0
     .. versionchanged:: 0.21.0
         ``report_example`` of ``config.yml`` names the requirement of the home page's example.
+    .. versionchanged:: 0.22.0
+        A link under ``tiers/`` that leaves the bundle raises
+        :class:`~okf_schema._internal.utils.BundleBoundaryError` before anything behind it
+        is read.
 
     Args:
         root:
@@ -806,6 +810,8 @@ def build_model(root: Path) -> Model:
     Raises:
         RequirementError:
             If the bundle cannot be read, or a scope or an ID is not a plain folder name.
+        BundleBoundaryError:
+            If a link under ``tiers/`` leaves the bundle (see :func:`load_requirements`).
     """
     data = report(root)
     scan = marker_scan(root)
