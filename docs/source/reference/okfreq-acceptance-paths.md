@@ -286,7 +286,9 @@ to its `acceptance_tests` files. The rejected markers appear only in the errors.
 `okfreq trace --json` is different: its `validation_tests` keeps the raw
 `@tests_req` files on a StRS in every mode, and it adds `accepted` and
 `scenario_markers` (one entry per marker, fragment and file, with its first
-line).
+line). Its last key, `marker_counts`, counts every marker of each requirement by
+verb, file and fragment, repeated ones and rejected fragments included, in every
+mode; {ref}`compare traces <okfreq-trace-compare>` reads it.
 
 Per SwRS that declares transitions, `transitions` is
 `{"tested": ["S1"], "missing": ["S2"]}`. The aggregate

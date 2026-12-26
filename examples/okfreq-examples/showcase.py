@@ -652,6 +652,45 @@ def run_showcase(project: Path) -> dict[str, str]:
     outcomes["missing_markers"] = (
         "W006 for a SwRS with no marker; an error with missing_markers: error; clean once marked"
     )
+
+    # A requirement renumbered with its markers, checked by comparing two traces. It gets
+    # its own project, so that the only changes between the traces are the renumbering.
+    renumbered = project / "renumbering"
+    bundle = renumbered / "requirements"
+    command("init", str(bundle))
+    for folder in ("src", "tests"):
+        (renumbered / folder).mkdir()
+    common = ["--path", str(bundle), "--project", "shipping"]
+    common += ["--description", "When export is requested, the service SHALL return CSV."]
+    command("new", "strs", "Export", *common, "--user-need", "Dispatchers work offline.")
+    derived = [*common, "--derives-from", "StRS-default-001"]
+    command("new", "swrs", "Write the manifest", *derived)
+    old, new = "SwRS-default-001", "SwRS-default-002"
+    checks = renumbered / "tests/test_manifest.py"
+    checks.write_text(f"# @tests_req {old}\n\n# @tests_req {old}\n", encoding="utf-8")
+
+    def save_trace(name: str) -> str:
+        saved = renumbered / name
+        saved.write_text(command("trace", str(bundle), "--json"), encoding="utf-8")
+        return str(saved)
+
+    traced_before = save_trace("before.json")
+    command("new", "swrs", "Write the shipping manifest", *derived)
+    checks.write_text(checks.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
+    command("supersede", old, new, "--path", str(bundle), "--yes")
+    mapping = renumbered / "mapping.yml"
+    mapping.write_text(f"{old}: {new}\n", encoding="utf-8")
+
+    def compare(expected: int = 0) -> str:
+        traces = (traced_before, save_trace("after.json"))
+        return command("trace-compare", *traces, "--mapping", str(mapping), expected=expected)
+
+    assert compare().startswith("OK: 2 requirements before, 3 after, 1 mapped;")
+    checks.write_text(f"# @tests_req {new}\n", encoding="utf-8")
+    assert f"{new} (from {old}): tests: 2 markers before, 1 after" in compare(expected=1)
+    outcomes["trace_compare"] = (
+        "a renumbered requirement keeps every file and marker; a dropped marker is reported"
+    )
     return outcomes
 
 

@@ -20,6 +20,7 @@ implemented_in_files:
 - src/okf_schema/okfreq/core.py
 tested_in_files:
 - tests/test_okfreq.py
+- tests/test_okfreq_trace_compare.py
 owner: okf-schema maintainers
 verification_method: test
 verification_criteria: Focused regression tests and the complete project
@@ -42,6 +43,8 @@ scenarios:
   title: Encounter suspect markers
 - id: S3
   title: Accept repeated markers in one file
+- id: S4
+  title: Count the markers of each requirement
 default_owner_email: gaetan@xeberon.net
 ---
 
@@ -76,6 +79,16 @@ requirement fields and Markdown bodies.
 - THEN every marker is accepted without a diagnostic and the file is listed once
   in the generated coverage fields
 - AND the `duplicates` key of the reports remains present and empty
+
+### Scenario S4: Count the markers of each requirement
+
+- GIVEN requirements with repeated markers, markers with and without a scenario
+  fragment, and requirements with none
+- WHEN the user runs `okfreq trace --json`
+- THEN its last key, `marker_counts`, holds for every requirement of the bundle the
+  number of `implements`, `tests` and `accepts` markers by file and, for tests and
+  acceptance, by fragment, every marker counted
+- AND the other keys and the summary line are unchanged
 
 ### Verification notes
 

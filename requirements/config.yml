@@ -71,4 +71,4 @@ scopes:
         tests/test_okfreq_embeddable_example.py, tests/test_okfreq_html_example.py,
         tests/test_okfreq_html_example_colours.py,
         tests/test_okfreq_manifest_contract.py, tests/test_okfreq_page_to_copy.py,
-        tests/test_okfreq_html_diagrams.py, tests/test_docs_okfreq_report.py]
+        tests/test_okfreq_html_diagrams.py, tests/test_docs_okfreq_report.py, tests/test_okfreq_trace_compare.py]

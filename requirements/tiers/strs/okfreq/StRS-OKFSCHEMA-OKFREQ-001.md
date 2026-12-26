@@ -43,6 +43,7 @@ derived_by:
 - SwRS-OKFSCHEMA-OKFREQ-018
 - SwRS-OKFSCHEMA-OKFREQ-019
 - SwRS-OKFSCHEMA-OKFREQ-020
+- SwRS-OKFSCHEMA-OKFREQ-021
 default_owner_email: gaetan@xeberon.net
 tested_in_files:
 - tests/test_examples.py
@@ -136,4 +137,5 @@ visible before delivery decisions are made.
   - [SwRS-OKFSCHEMA-OKFREQ-018](../../swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-018.md): Write report page bodies and a manifest for another site
   - [SwRS-OKFSCHEMA-OKFREQ-019](../../swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-019.md): Let a host site restyle the embedded report
   - [SwRS-OKFSCHEMA-OKFREQ-020](../../swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-020.md): Draw use case diagrams at generation
+  - [SwRS-OKFSCHEMA-OKFREQ-021](../../swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-021.md): Compare two traces under a mapping
 <!-- okf:links:end -->

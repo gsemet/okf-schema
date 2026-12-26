@@ -2,6 +2,23 @@
 
 ## 2026-12-26
 
+### Compare two traces after renumbering or merging requirements
+
+- Why: moving requirements to other scopes or merging them rewrites markers, and nothing
+  showed that no file, marker or scenario fragment was lost. `okfreq trace --json` listed
+  a file once however many markers it held.
+- Added: [SwRS-OKFSCHEMA-OKFREQ-021](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-021.md), proposed,
+  for `okfreq trace-compare` and its mapping file.
+- Amended: [SwRS-OKFSCHEMA-OKFREQ-003](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-003.md) adds S4,
+  the `marker_counts` key of `trace --json`.
+- Decision: an old ID may stay in the bundle once no marker names it, since a superseded
+  requirement is kept; a mapping that names an old ID absent from the before trace is
+  unusable input, so that a typing error cannot pass for a comparison.
+- Decision: the check is run when requirements are renumbered. It is not an authoring rule,
+  so the packaged guideline and the default configuration are unchanged.
+- Verification: `tests/test_okfreq_trace_compare.py`, the `trace_compare` outcome of the
+  showcase and `just preflight`.
+
 ### A requirement in force with a missing marker is reported, and a meaning audit
 
 - Why: `okfreq validate` passed a bundle where an approved or proposed SwRS had no

@@ -135,7 +135,10 @@ The showcase creates a temporary shipping-manifest project and verifies:
   the manifest validated against `manifest_schema()`, and each body checked to exist;
 - a missing-ID failure followed by repaired validation;
 - in a project of its own, a SwRS in force with no marker: the `W006` warning, the error that
-  `missing_markers: error` asks for, then the two markers and a clean `lint --check`.
+  `missing_markers: error` asks for, then the two markers and a clean `lint --check`;
+- the `trace_compare` outcome: in another temporary project a requirement is renumbered with
+  its markers, `okfreq trace-compare` confirms under the mapping that nothing was lost, and
+  then reports the one marker removed afterwards.
 
 Its marker fixtures demonstrate scanning, not execution of shipping software.
 Its tracker reference is fictional demo data. All intentional failures and

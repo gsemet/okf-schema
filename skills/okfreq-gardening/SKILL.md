@@ -148,7 +148,10 @@ Run `okfreq trace . --json` and classify results:
 - `duplicates` — always empty: the same ID may be marked several times in one
   file, and in several files; the key is kept for report compatibility;
 - `non_leaf` — markers on an upper-level requirement, normally a warning;
-- `warnings` — missing or otherwise incomplete scan locations.
+- `warnings` — missing or otherwise incomplete scan locations;
+- `marker_counts` — for every requirement, the number of markers of each verb, file
+  and `#S<n>` fragment. Before renumbering or merging requirements, save this trace:
+  `okfreq trace-compare` checks afterwards that nothing was lost.
 
 For each requirement, determine whether it has credible implementation and test
 links. Distinguish these cases:
