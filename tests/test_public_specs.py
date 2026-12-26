@@ -1101,7 +1101,7 @@ def test_the_okfreq_boundary_rows_of_the_specification_hold(tmp_path: Path) -> N
     commands = [name.removeprefix("okfreq ") for name in re.findall(r"`([^`]+)`", names)]
     # The plain invocation of each command: the other entries repeat a command with options.
     plain = {key.replace("new-", "new "): args for key, args in OKFREQ_COMMANDS.items()}
-    assert len(commands) == 14
+    assert len(commands) == 15
     assert set(commands) == {
         " ".join(args[: 2 if args[0] == "new" else 1]) for args in plain.values()
     }

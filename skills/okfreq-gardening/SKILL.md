@@ -40,7 +40,8 @@ unrelated implementation task.
    as a fallback. Never prefer `.github/` over an existing `.agents/` directory,
    and do not create both locations for the same configuration.
 - Treat the bundle as split. The bundle root owns `config.yml`, `guidelines/`,
-   and generated reports; `<bundle>/tiers/` owns `_schema/`, `index.md`,
+   `mappings/` (old to new IDs, written by `okfreq move`) and generated reports;
+   `<bundle>/tiers/` owns `_schema/`, `index.md`,
    `log.md`, and the tier folders. Read `config.yml` and every file in
    `<bundle>/tiers/_schema/` before editing anything.
 - Preserve requirement IDs, UUIDs, authored frontmatter, unknown properties,
@@ -50,7 +51,8 @@ unrelated implementation task.
 - Never claim implementation or test coverage without source evidence and
   markers. Markers are links, not proof that tests pass.
 - Never change lifecycle or approval state as an incidental edit.
-- Never renumber existing IDs. New IDs must be collision-safe and stable.
+- Never renumber existing IDs by hand: an ID changes only with `okfreq move`, on
+   the user's request. New IDs must be collision-safe and stable.
 - Imported requirements remain read-only by default; change them only through an
   explicit migration or import operation.
 - Preserve unrelated user work and inspect the worktree before writing.
@@ -164,8 +166,9 @@ Run `okfreq trace . --json` and classify results:
 - `non_leaf` — markers on an upper-level requirement, normally a warning;
 - `warnings` — missing or otherwise incomplete scan locations;
 - `marker_counts` — for every requirement, the number of markers of each verb, file
-  and `#S<n>` fragment. Before renumbering or merging requirements, save this trace:
-  `okfreq trace-compare` checks afterwards that nothing was lost.
+  and `#S<n>` fragment. Before merging requirements, save this trace:
+  `okfreq trace-compare` checks afterwards that nothing was lost (`okfreq move`
+  runs this check itself).
 
 For each requirement, determine whether it has credible implementation and test
 links. Distinguish these cases:
@@ -290,7 +293,10 @@ example IDs and a proposed mapping from old to new requirements.
 
 Restructuring (merging, superseding or archiving requirements) changes the
 contract: do it only after the user approves the proposed mapping. Without
-approval, report the proposal and stop this phase. Never delete a published
+approval, report the proposal and stop this phase. A requirement in the wrong
+scope is moved with `okfreq move` once the user has approved the mapping: preview,
+then `--yes`, following "Move a requirement" in the `okfreq` skill's
+`references/operations.md`. Never delete a published
 requirement; supersede or archive it. Use `okfreq retire` only for drafts that
 were never published.
 

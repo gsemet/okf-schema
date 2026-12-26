@@ -88,6 +88,7 @@ requirements/
     _schema/swrs.schema.yaml
     strs/                              # one folder for each tier
     swrs/
+  mappings/                            # old to new IDs, written by okfreq move
 ```
 
 1. A requirement MUST be a Markdown file under `tiers/`, in the folder of its tier.
@@ -99,11 +100,16 @@ requirements/
    replaces them.
 5. `tiers/index.md`, the scope indexes and the reports are generated. They SHOULD be regenerated with
    `okfreq index`, never edited.
+6. `mappings/` is written by `okfreq` when requirements move: one file for each run, old ID to new ID.
+   It SHOULD be committed with the move. It is never under `tiers/`, and `okfreq init` does not
+   create it.
 
 ## Identity
 
 1. An `id` has the form `<tier prefix>-<scope>-<number>`, as in `StRS-default-001`. It is allocated by
-   `okfreq new` and never renumbered, never reused, even after the requirement is retired.
+   `okfreq new`. It changes only through `okfreq move`, which moves the requirement to another
+   scope and keeps its `uuid`. An old ID is never reused, even after the requirement is retired or
+   moved.
 2. The `uuid` is a UUID that identifies the requirement for good. `okfreq new` generates it, and an
    imported requirement MUST bring its own.
 3. The `id_pattern` of `config.yml` is the regular expression that reads an ID in a marker. It MUST
@@ -470,7 +476,7 @@ included.
 
 | Command | With such a link |
 |---|---|
-| `okfreq validate`, `lint`, `index`, `search`, `trace`, `status`, `graph`, `update-coverage`, `generate-report`, `new strs`, `new swrs`, `archive`, `retire`, `supersede` | Refuses and exits with 2, whatever the options and beside any other error. Reads nothing behind the link and writes nothing. |
+| `okfreq validate`, `lint`, `index`, `search`, `trace`, `status`, `graph`, `update-coverage`, `generate-report`, `new strs`, `new swrs`, `archive`, `retire`, `supersede`, `move` | Refuses and exits with 2, whatever the options and beside any other error. Reads nothing behind the link and writes nothing. |
 
 The message is `Error: TIERS: Concept path is outside the bundle: PATH (bundle: TIERS). Copy the content into the bundle, or remove the link.`, where `TIERS` is the `tiers/` folder and `PATH` is the link as seen from it. It goes to standard error.
 
@@ -824,6 +830,7 @@ site to embed (`--html-chunks`). The manifest has `manifest_format: okfreq-repor
 | Read the state | `okfreq status requirements` |
 | Write the reports | `okfreq generate-report requirements` |
 | Replace, retire or archive | `okfreq supersede`, `okfreq retire`, `okfreq archive` |
+| Move to another scope | `okfreq move` |
 
 ## Conformance checklist
 
@@ -832,7 +839,7 @@ A requirements project follows OKF-REC when all of this is true:
 - [ ] Every requirement is a Markdown file under `tiers/`, in the folder of its tier.
 - [ ] Every requirement has `type`, `id`, `uuid`, `title`, `description`, `project`, `scope`,
   `req_lifecycle`, `origin` and `tier`, and its tier fields (`user_need`, `annotation_exemption`).
-- [ ] No `id` is renumbered or reused.
+- [ ] An `id` changes only through `okfreq move`, which keeps the `uuid`, and no old `id` is reused.
 - [ ] Every SwRS derives from at least one StRS.
 - [ ] Every `approved` requirement has `approved_by` and `approved_at`, in a lockable tier.
 - [ ] A superseded requirement has `superseded_by`, and no other requirement has it.
@@ -848,6 +855,9 @@ A requirements project follows OKF-REC when all of this is true:
   them apart lets the stakeholder statement stay stable when the software changes.
 - **IDs never reused.** A marker in a test, a link in a document and a report all name an ID. A reused ID
   makes old evidence point to a new meaning.
+- **One command changes an ID.** The ID holds the scope, so a scope reorganisation changes IDs.
+  `okfreq move` rewrites what names them, checks that no trace evidence was lost and records old and new
+  ID. A change by hand leaves markers and links behind.
 - **A generated section and generated fields.** What a command can compute (inverse links, file lists,
   `status`) is not authored. An author edits one side of a relation and reads it from both.
 - **Markers are links, not proofs.** A marker in a file can be true and the test still fail. The report

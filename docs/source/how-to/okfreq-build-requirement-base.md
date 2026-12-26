@@ -149,8 +149,11 @@ form of a requirement per tier (a present-tense title and one EARS statement wit
 one `SHALL`), defines a scope as a capability of the product rather than a test
 group or a process, and asks to specify only what the product adds to a published
 standard it relies on, or where it deviates from it, to name that standard in the
-`follows` of the scope and to write each deviation in `known_deviation`. A project may override these
-rules only in its own guideline section.
+`follows` of the scope and to write each deviation in `known_deviation`. An ID is
+never changed by hand: when a requirement belongs to another scope,
+[`okfreq move`](../reference/okfreq-cli.md) is the only way to renumber it, and
+it keeps the UUID and the approval. A project may override these rules only in
+its own guideline section.
 
 For an existing or brownfield requirements base, use the `okfreq-gardening`
 skill from the repository's `skills/okfreq-gardening/SKILL.md` package to audit

@@ -26,14 +26,17 @@ import re
 import tempfile
 import time
 import uuid
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from importlib.metadata import PackageNotFoundError, version
 from importlib.resources import as_file, files
 from pathlib import Path
 from typing import Any, cast
 
 from jsonschema import Draft202012Validator, FormatChecker
+from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedMap
+from ruamel.yaml.error import YAMLError
+from ruamel.yaml.nodes import MappingNode, SequenceNode
 from ruamel.yaml.scalarstring import LiteralScalarString
 
 from okf_schema._internal.supersession import (
@@ -2027,6 +2030,46 @@ def _next_number(prefix: str, scope_token: str, identifiers: Iterable[str]) -> i
     return max(numbers, default=0) + 1
 
 
+def _find_scope(config: dict[str, Any], scope: str) -> tuple[str, dict[str, Any]] | None:
+    """Return the configured name and settings of *scope*, matched without regard to case."""
+    scopes = config.get("scopes", {})
+    if isinstance(scopes, dict):
+        for name, value in scopes.items():
+            if str(name).casefold() == scope.casefold():
+                return str(name), value if isinstance(value, dict) else {}
+    return None
+
+
+def _id_stem(
+    level: str,
+    level_config: Mapping[str, Any],
+    scope_name: str,
+    scope_config: Mapping[str, Any],
+) -> tuple[str, str]:
+    """Return the tier prefix and the scope token that the IDs of a tier in a scope start with."""
+    return str(level_config.get("prefix", level)), str(scope_config.get("id_token", scope_name))
+
+
+def _allocate(
+    root: Path,
+    level: str,
+    level_config: Mapping[str, Any],
+    scope_name: str,
+    scope_config: Mapping[str, Any],
+    identifiers: Iterable[str],
+) -> tuple[str, Path]:
+    """Return the next ID of a tier in a scope and the file that holds it.
+
+    *identifiers* are the IDs already used: existing, retired and already given.
+    """
+    prefix, token = _id_stem(level, level_config, scope_name, scope_config)
+    identifier = f"{prefix}-{token}-{_next_number(prefix, token, identifiers):03d}"
+    folder = tiers_path(root) / str(level_config.get("folder", level.lower()))
+    if scope_config.get("folder"):
+        folder /= str(scope_config["folder"])
+    return identifier, folder / f"{identifier}.md"
+
+
 def create_requirement(
     root: Path,
     level: str,
@@ -2129,17 +2172,7 @@ def create_requirement(
     level_config = config_tiers(config).get(level)
     if not isinstance(level_config, dict):
         raise RequirementError(f"tier is not configured: {level}")
-    configured_scopes = config.get("scopes", {})
-    scope_name = scope
-    scope_config: dict[str, Any] = {}
-    if isinstance(configured_scopes, dict):
-        for configured_name, configured_value in configured_scopes.items():
-            if str(configured_name).casefold() != scope.casefold():
-                continue
-            scope_name = str(configured_name)
-            if isinstance(configured_value, dict):
-                scope_config = configured_value
-            break
+    scope_name, scope_config = _find_scope(config, scope) or (scope, {})
     parent = derives_from or []
     existing = load_requirements(root)
     configured_parents = level_config.get("derives_from", [])
@@ -2151,10 +2184,9 @@ def create_requirement(
         parent_type = existing[parent_id][1].get("type")
         if configured_parents and parent_type not in configured_parents:
             raise RequirementError(f"{level} cannot derive from {parent_type}")
-    prefix = str(level_config.get("prefix", level))
-    scope_token = str(scope_config.get("id_token", scope_name))
-    number = _next_number(prefix, scope_token, [*existing, *config["retired_ids"]])
-    identifier = f"{prefix}-{scope_token}-{number:03d}"
+    identifier, target = _allocate(
+        root, level, level_config, scope_name, scope_config, [*existing, *config["retired_ids"]]
+    )
     data: dict[str, Any] = {
         "type": level,
         "id": identifier,
@@ -2176,10 +2208,6 @@ def create_requirement(
         data["exemption_reason"] = None
     else:
         data["user_need"] = user_need or _USER_NEED_PLACEHOLDER
-    folder = tiers_path(root) / str(level_config.get("folder", level.lower()))
-    if scope_config.get("folder"):
-        folder /= str(scope_config["folder"])
-    target = folder / f"{identifier}.md"
     if target.exists() or identifier in existing:
         raise RequirementError(f"requirement ID collision: {identifier}")
     acceptance_paths = _acceptance_mode(config) and level in ("StRS", "SwRS")
@@ -2198,6 +2226,34 @@ def create_requirement(
     return target
 
 
+def _with_log_entry(text: str | None, today: str, entry: list[str]) -> str:
+    """Return the change log *text* with the lines of *entry* under the heading of *today*.
+
+    Every former line keeps its exact bytes. ``None`` stands for a log that does not exist.
+    """
+    lines = ("# Update Log\n" if text is None else text).splitlines(keepends=True)
+    bare = [line.rstrip("\r\n") for line in lines]
+    newline = "\r\n" if text and "\r\n" in text else "\r" if text and "\r" in text else "\n"
+    heading = f"## {today}"
+    if heading in bare:
+        start = bare.index(heading) + 1
+        end = next((i for i in range(start, len(bare)) if bare[i].startswith("## ")), len(bare))
+        while end > start and not bare[end - 1].strip():
+            end -= 1
+        block = ["", *entry] if end == start else list(entry)
+    else:
+        end = next((i for i, line in enumerate(bare) if line.startswith("## ")), len(bare))
+        block = [heading, "", *entry]
+        if end < len(bare):
+            block.append("")
+        elif bare and bare[-1].strip():
+            block.insert(0, "")
+    if end == len(lines) and lines and lines[-1] == bare[-1]:
+        lines[-1] += newline
+    lines[end:end] = [line + newline for line in block]
+    return "".join(lines)
+
+
 def _log_retirement(root: Path, identifier: str, title: str, reason: str | None) -> None:
     """Append a retirement entry to the tier ``log.md`` under today's date."""
     log = tiers_path(root) / "log.md"
@@ -2205,19 +2261,78 @@ def _log_retirement(root: Path, identifier: str, title: str, reason: str | None)
     entry = f"- Retired {identifier} ({title}); the number is never reused."
     if reason:
         entry += f" Reason: {reason}"
-    lines = log.read_text(encoding="utf-8").splitlines() if log.is_file() else ["# Update Log"]
-    heading = f"## {today}"
-    if heading in lines:
-        start = lines.index(heading) + 1
-        end = next((i for i in range(start, len(lines)) if lines[i].startswith("## ")), len(lines))
-        while end > start and not lines[end - 1].strip():
-            end -= 1
-        lines[end:end] = ["", entry] if end == start else [entry]
+    text = log.read_text(encoding="utf-8") if log.is_file() else None
+    _atomic_write(log, _with_log_entry(text, today, [entry]))
+
+
+def _config_with_retired(root: Path, identifiers: Iterable[str]) -> str | None:
+    """Return ``config.yml`` with *identifiers* added to ``retired_ids``, ``None`` if unchanged."""
+    config_file = root / "config.yml"
+    yaml = make_yaml()
+    text = config_file.read_text(encoding="utf-8")
+    config = yaml.load(text)
+    if not isinstance(config, dict):
+        raise RequirementError(f"invalid configuration: {config_file}")
+    retired = _retired_ids(config)
+    added = [identifier for identifier in identifiers if identifier not in retired]
+    if not added:
+        return None
+    # A text insertion leaves every other line as written. A dump folds long values again,
+    # so it is only the fallback for a layout the insertion cannot extend.
+    inserted = _with_retired_text(text, added)
+    if inserted is not None:
+        return inserted
+    if "retired_ids" in config and config["retired_ids"] is not None:
+        config["retired_ids"].extend(added)
     else:
-        first = next((i for i, line in enumerate(lines) if line.startswith("## ")), len(lines))
-        block = [heading, "", entry, ""]
-        lines[first:first] = block if first < len(lines) else ["", *block[:-1]]
-    _atomic_write(log, "\n".join(lines).rstrip("\n") + "\n")
+        config["retired_ids"] = added
+    buffer = io.StringIO()
+    yaml.dump(config, buffer)
+    return buffer.getvalue()
+
+
+def _with_retired_text(text: str, added: list[str]) -> str | None:
+    """Return *text* with *added* inserted in ``retired_ids``, ``None`` when it cannot be done."""
+    reader = YAML(typ="safe", pure=True)
+    root = reader.compose(text)
+    if not isinstance(root, MappingNode):
+        return None
+    block = "".join(f"- {identifier}\n" for identifier in added)
+    flow = ", ".join(added)
+    ended = text if text.endswith("\n") else f"{text}\n"
+    entry = next((pair for pair in root.value if pair[0].value == "retired_ids"), None)
+    if entry is None:
+        result = f"{ended}retired_ids:\n{block}"
+    else:
+        key, value = entry
+        if isinstance(value, SequenceNode) and value.flow_style:
+            if value.value:
+                at, items = value.value[-1].end_mark.index, f", {flow}"
+            else:
+                at, items = value.end_mark.index - 1, flow
+            result = text[:at] + items + text[at:]
+        elif isinstance(value, SequenceNode):
+            last = value.value[-1].start_mark.index
+            indent = text[text.rfind("\n", 0, last) + 1 : last].partition("-")[0]
+            end = value.value[-1].end_mark.index
+            # A block scalar item ends after its line break, any other one before it.
+            at = end if ended[end - 1] == "\n" else ended.index("\n", end) + 1
+            lines = "".join(f"{indent}{line}" for line in block.splitlines(keepends=True))
+            result = ended[:at] + lines + ended[at:]
+        else:  # no value, or an explicit null
+            colon = re.compile(r"(?:\s|#[^\n]*\n)*:").match(text, key.end_mark.index)
+            if colon is None:  # ``? retired_ids`` alone
+                return None
+            at = colon.end()
+            rest = re.sub(r"\A[ \t]*(?:~|null|Null|NULL)?", "", text[at:])
+            gap = " " if rest.startswith("#") else ""
+            result = f"{text[:at]} [{flow}]{gap}{rest}"
+    try:
+        expected = reader.load(text)
+        expected["retired_ids"] = [*(expected.get("retired_ids") or []), *added]
+        return result if reader.load(result) == expected else None
+    except YAMLError:
+        return None
 
 
 def retire_requirement(root: Path, identifier: str, *, reason: str | None = None) -> Path:
@@ -2308,21 +2423,9 @@ def retire_requirement(root: Path, identifier: str, *, reason: str | None = None
         raise RequirementError(
             f"cannot retire {identifier}: referenced by markers in {', '.join(marked)}"
         )
-    config_file = root / "config.yml"
-    # Round-trip edit: comments, quoting and flow style of the project config survive.
-    yaml = make_yaml()
-    config = yaml.load(config_file.read_text(encoding="utf-8"))
-    if not isinstance(config, dict):
-        raise RequirementError(f"invalid configuration: {config_file}")
-    retired = _retired_ids(config)
-    if identifier not in retired:
-        if "retired_ids" in config and config["retired_ids"] is not None:
-            config["retired_ids"].append(identifier)
-        else:
-            config["retired_ids"] = [identifier]
-        buffer = io.StringIO()
-        yaml.dump(config, buffer)
-        _atomic_write(config_file, buffer.getvalue())
+    settings = _config_with_retired(root, [identifier])
+    if settings is not None:
+        _atomic_write(root / "config.yml", settings)
     file.unlink()
     _log_retirement(root, identifier, str(data.get("title", "")), reason)
     return file
@@ -2434,6 +2537,78 @@ def _render_frontmatter(text: str, updates: dict[str, Any]) -> str:
     return rewrite_frontmatter(text, frontmatter, before, data, yaml)
 
 
+def _marker_pattern(config: dict[str, Any]) -> re.Pattern[str]:
+    """Return the pattern of one marker line, for the three configured keywords.
+
+    Its groups are ``marker``, ``identifier`` and ``fragment``.
+    """
+    keywords = _marker_keywords(config["markers"])
+    configured_id = _id_pattern(config).pattern
+    # Global flags such as ``(?i)`` may only open an expression: scope them to the identifier.
+    unflagged_id = re.sub(r"^(?:\(\?[aiLmsux]+\))+", "", configured_id)
+    flags = "".join(sorted(set(configured_id.removesuffix(unflagged_id)) - set("(?)")))
+    embedded_id_pattern = unflagged_id.removeprefix("^").removesuffix("$")
+    if flags:
+        # The newline ends a verbose-mode comment before the closing parenthesis.
+        end = "\n" if "x" in flags else ""
+        embedded_id_pattern = f"(?{flags}:{embedded_id_pattern}{end})"
+    alternatives = "|".join(re.escape(keyword) for keyword in keywords.values())
+    try:
+        return re.compile(
+            rf"(?m)^\s*(?:(?:#|//|/\*|\*|<!--)\s*)?"
+            rf"(?P<marker>{alternatives})\s+"
+            rf"(?P<identifier>{embedded_id_pattern})"
+            rf"(?:#(?P<fragment>S[0-9]+)(?![A-Za-z0-9_-]))?"
+        )
+    except re.error as exc:
+        raise RequirementError(f"invalid markers.id_pattern: {exc}") from exc
+
+
+def _scanned_directories(
+    config: dict[str, Any], project: Path
+) -> Iterator[tuple[str, str, list[Path], str | None]]:
+    """Yield the scope, kind, files and warning of every configured source or test directory.
+
+    The kind is ``"implemented"`` for ``source_dirs`` and ``"tested"`` for ``test_dirs``.
+    A directory that is not scanned, because it does not exist or is an absolute path outside
+    the project, has no files and a warning that says why.
+    """
+    scopes = config.get("scopes")
+    for scope, mapping in scopes.items() if isinstance(scopes, dict) else []:
+        if not isinstance(mapping, dict):  # pragma: no branch - malformed scope is defensive input
+            continue
+        for kind, directories in (
+            ("implemented", mapping.get("source_dirs", [])),
+            ("tested", mapping.get("test_dirs", [])),
+        ):
+            if not isinstance(
+                directories, list
+            ):  # pragma: no branch - malformed scope is defensive input
+                continue
+            for directory in directories:
+                location = project / str(directory)
+                if not location.exists():
+                    yield scope, kind, [], f"scope {scope}: missing directory {directory}"
+                    continue
+                if not location.is_relative_to(project):
+                    # An absolute path. Outside the project, it would put folders of this
+                    # computer into the documents and reports.
+                    absolute_project = Path(os.path.abspath(project))
+                    if not location.is_relative_to(absolute_project):
+                        key = "source_dirs" if kind == "implemented" else "test_dirs"
+                        folder = f"a folder of {key} outside the project"
+                        yield scope, kind, [], f"scope {scope}: {folder} is not scanned"
+                        continue
+                    location = project / location.relative_to(absolute_project)
+                candidates = [location] if location.is_file() else location.rglob("*")
+                files_found = [
+                    file
+                    for file in candidates
+                    if file.is_file() and "__pycache__" not in file.parts
+                ]
+                yield scope, kind, files_found, None
+
+
 def marker_scan(root: Path) -> dict[str, Any]:
     """Scan configured source and test directories for requirement markers.
 
@@ -2487,25 +2662,7 @@ def marker_scan(root: Path) -> dict[str, Any]:
     keywords = _marker_keywords(config["markers"])
     implements = keywords["implements"]
     tests = keywords["tests"]
-    accepts = keywords["accepts"]
-    configured_id = _id_pattern(config).pattern
-    # Global flags such as ``(?i)`` may only open an expression: scope them to the identifier.
-    unflagged_id = re.sub(r"^(?:\(\?[aiLmsux]+\))+", "", configured_id)
-    flags = "".join(sorted(set(configured_id.removesuffix(unflagged_id)) - set("(?)")))
-    embedded_id_pattern = unflagged_id.removeprefix("^").removesuffix("$")
-    if flags:
-        # The newline ends a verbose-mode comment before the closing parenthesis.
-        end = "\n" if "x" in flags else ""
-        embedded_id_pattern = f"(?{flags}:{embedded_id_pattern}{end})"
-    try:
-        pattern = re.compile(
-            rf"(?m)^\s*(?:(?:#|//|/\*|\*|<!--)\s*)?"
-            rf"(?P<marker>{re.escape(implements)}|{re.escape(tests)}|{re.escape(accepts)})\s+"
-            rf"(?P<identifier>{embedded_id_pattern})"
-            rf"(?:#(?P<fragment>S[0-9]+)(?![A-Za-z0-9_-]))?"
-        )
-    except re.error as exc:
-        raise RequirementError(f"invalid markers.id_pattern: {exc}") from exc
+    pattern = _marker_pattern(config)
     result: dict[str, Any] = {
         "implemented": {},
         "tested": {},
@@ -2532,106 +2689,70 @@ def marker_scan(root: Path) -> dict[str, Any]:
     seen_markers: set[tuple[str, str, str]] = set()
     seen_scenario_markers: set[tuple[str, str, str | None, str]] = set()
     scanned_files: set[tuple[str, Path]] = set()
-    scopes = config.get("scopes")
-    for scope, mapping in scopes.items() if isinstance(scopes, dict) else []:
-        if not isinstance(mapping, dict):  # pragma: no branch - malformed scope is defensive input
+    for _, _kind, candidate_files, warning in _scanned_directories(config, project):
+        if warning is not None:
+            result["warnings"].append(warning)
             continue
-        for _kind, directories in (
-            ("implemented", mapping.get("source_dirs", [])),
-            ("tested", mapping.get("test_dirs", [])),
-        ):
-            if not isinstance(
-                directories, list
-            ):  # pragma: no branch - malformed scope is defensive input
+        for file in candidate_files:
+            scan_key = (_kind, file.resolve())
+            if scan_key in scanned_files:
                 continue
-            for directory in directories:
-                location = project / str(directory)
-                if not location.exists():
-                    result["warnings"].append(f"scope {scope}: missing directory {directory}")
+            scanned_files.add(scan_key)
+            text = file.read_text(encoding="utf-8", errors="ignore")
+            for match in pattern.finditer(text):
+                marker = match.group("marker")
+                identifier = match.group("identifier")
+                if _kind == "implemented" and marker != implements:
                     continue
-                if not location.is_relative_to(project):
-                    # An absolute path. Outside the project, it would put folders of this
-                    # computer into the documents and reports.
-                    absolute_project = Path(os.path.abspath(project))
-                    if not location.is_relative_to(absolute_project):
-                        key = "source_dirs" if _kind == "implemented" else "test_dirs"
-                        result["warnings"].append(
-                            f"scope {scope}: a folder of {key} outside the project is not scanned"
+                if _kind == "tested" and marker == implements:
+                    continue
+                target = {implements: "implemented", tests: "tested"}.get(marker, "accepted")
+                # Requirement reports use portable project-relative paths
+                # regardless of the host platform.
+                relative = file.relative_to(project).as_posix()
+                # Counted before the repeated markers are dropped below.
+                if identifier in requirements:
+                    count = counts[identifier][verbs[target]]
+                    count["files"][relative] = count["files"].get(relative, 0) + 1
+                    fragment = match.group("fragment")
+                    if fragment and target != "implemented":
+                        count["fragments"][fragment] = count["fragments"].get(fragment, 0) + 1
+                if target != "implemented":
+                    line = text.count("\n", 0, match.start("marker")) + 1
+                    scenario_key = (target, identifier, match.group("fragment"), relative)
+                    if scenario_key not in seen_scenario_markers and identifier in requirements:
+                        seen_scenario_markers.add(scenario_key)
+                        result["scenario_markers"].append(
+                            {
+                                "marker": "tests" if target == "tested" else "accepts",
+                                "id": identifier,
+                                "fragment": match.group("fragment"),
+                                "file": relative,
+                                "line": line,
+                            }
                         )
+                occurrence = (target, identifier, relative)
+                if occurrence in seen_markers:
+                    # Several tests or code points in one file may carry
+                    # the same ID; the file is listed once.
+                    continue
+                seen_markers.add(occurrence)
+                if identifier not in requirements:
+                    result["missing_ids"].append(identifier)
+                    continue
+                if target == "accepted":
+                    result["accepted"].setdefault(identifier, []).append(relative)
+                    continue
+                requirement_type = requirements[identifier][1].get("type")
+                if requirement_type not in leaf_levels:
+                    if target == "tested" and requirement_type == "StRS":
+                        validation_locations = result["validation_tests"].setdefault(identifier, [])
+                        validation_locations.append(relative)
                         continue
-                    location = project / location.relative_to(absolute_project)
-                candidate_files = [location] if location.is_file() else location.rglob("*")
-                for file in candidate_files:
-                    if not file.is_file() or "__pycache__" in file.parts:
-                        continue
-                    scan_key = (_kind, file.resolve())
-                    if scan_key in scanned_files:
-                        continue
-                    scanned_files.add(scan_key)
-                    text = file.read_text(encoding="utf-8", errors="ignore")
-                    for match in pattern.finditer(text):
-                        marker = match.group("marker")
-                        identifier = match.group("identifier")
-                        if _kind == "implemented" and marker != implements:
-                            continue
-                        if _kind == "tested" and marker == implements:
-                            continue
-                        target = {implements: "implemented", tests: "tested"}.get(
-                            marker, "accepted"
-                        )
-                        # Requirement reports use portable project-relative paths
-                        # regardless of the host platform.
-                        relative = file.relative_to(project).as_posix()
-                        # Counted before the repeated markers are dropped below.
-                        if identifier in requirements:
-                            count = counts[identifier][verbs[target]]
-                            count["files"][relative] = count["files"].get(relative, 0) + 1
-                            fragment = match.group("fragment")
-                            if fragment and target != "implemented":
-                                count["fragments"][fragment] = (
-                                    count["fragments"].get(fragment, 0) + 1
-                                )
-                        if target != "implemented":
-                            line = text.count("\n", 0, match.start("marker")) + 1
-                            scenario_key = (target, identifier, match.group("fragment"), relative)
-                            if (
-                                scenario_key not in seen_scenario_markers
-                                and identifier in requirements
-                            ):
-                                seen_scenario_markers.add(scenario_key)
-                                result["scenario_markers"].append(
-                                    {
-                                        "marker": "tests" if target == "tested" else "accepts",
-                                        "id": identifier,
-                                        "fragment": match.group("fragment"),
-                                        "file": relative,
-                                        "line": line,
-                                    }
-                                )
-                        occurrence = (target, identifier, relative)
-                        if occurrence in seen_markers:
-                            # Several tests or code points in one file may carry
-                            # the same ID; the file is listed once.
-                            continue
-                        seen_markers.add(occurrence)
-                        if identifier not in requirements:
-                            result["missing_ids"].append(identifier)
-                            continue
-                        if target == "accepted":
-                            result["accepted"].setdefault(identifier, []).append(relative)
-                            continue
-                        requirement_type = requirements[identifier][1].get("type")
-                        if requirement_type not in leaf_levels:
-                            if target == "tested" and requirement_type == "StRS":
-                                validation_locations = result["validation_tests"].setdefault(
-                                    identifier, []
-                                )
-                                validation_locations.append(relative)
-                                continue
-                            result["non_leaf"].append(identifier)
-                            continue
-                        locations = result[target].setdefault(identifier, [])
-                        locations.append(relative)
+                    result["non_leaf"].append(identifier)
+                    continue
+                locations = result[target].setdefault(identifier, [])
+                locations.append(relative)
     for key in ("duplicates", "non_leaf", "missing_ids"):
         result[key] = sorted(set(result[key]))
     return result

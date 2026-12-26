@@ -44,6 +44,7 @@ derived_by:
 - SwRS-OKFSCHEMA-OKFREQ-019
 - SwRS-OKFSCHEMA-OKFREQ-020
 - SwRS-OKFSCHEMA-OKFREQ-021
+- SwRS-OKFSCHEMA-OKFREQ-022
 - SwRS-OKFSCHEMA-OKFREQ-023
 - SwRS-OKFSCHEMA-OKFREQ-024
 default_owner_email: gaetan@xeberon.net
@@ -140,6 +141,7 @@ visible before delivery decisions are made.
   - [SwRS-OKFSCHEMA-OKFREQ-019](../../swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-019.md): Let a host site restyle the embedded report
   - [SwRS-OKFSCHEMA-OKFREQ-020](../../swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-020.md): Draw use case diagrams at generation
   - [SwRS-OKFSCHEMA-OKFREQ-021](../../swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-021.md): Compare two traces under a mapping
+  - [SwRS-OKFSCHEMA-OKFREQ-022](../../swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-022.md): Move a requirement to another scope
   - [SwRS-OKFSCHEMA-OKFREQ-023](../../swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-023.md): Report the standard a scope follows and its known deviations
   - [SwRS-OKFSCHEMA-OKFREQ-024](../../swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-024.md): okfreq checks requirement wording, one level per rule
 <!-- okf:links:end -->

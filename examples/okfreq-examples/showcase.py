@@ -767,6 +767,56 @@ def run_showcase(project: Path) -> dict[str, str]:
     outcomes["wording_rules"] = (
         "W007 for two SHALL; an error with wording.one_shall.level: error; clean once reworded"
     )
+
+    # A requirement moved to another scope: previewed, then applied with its markers.
+    moving = project / "moving"
+    bundle = moving / "requirements"
+    command("init", str(bundle))
+    for folder in ("src", "tests"):
+        (moving / folder).mkdir()
+    settings = bundle / "config.yml"
+    config = make_yaml().load(settings.read_text(encoding="utf-8"))
+    config["scopes"]["export"] = {
+        "folder": "export",
+        "source_dirs": ["src"],
+        "test_dirs": ["tests"],
+    }
+    settings.write_text(dump_yaml(config), encoding="utf-8")
+    common = ["--path", str(bundle), "--project", "shipping"]
+    common += ["--description", "When export is requested, the service SHALL return CSV."]
+    command("new", "strs", "Export", *common, "--user-need", "Dispatchers work offline.")
+    derived = [*common, "--derives-from", "StRS-default-001"]
+    command("new", "swrs", "Write the manifest", *derived)
+    old, new = "SwRS-default-001", "SwRS-export-001"
+    source = moving / "src/manifest.py"
+    source.write_text(f"# @implements_req {old}\n", encoding="utf-8")
+    checks = moving / "tests/test_manifest.py"
+    checks.write_text(f"# @tests_req {old}\n", encoding="utf-8")
+    move = ["move", old, "--scope", "export", "--path", str(bundle)]
+
+    preview = command(*move)
+    assert f"{old} -> {new} (scope default -> export)" in preview
+    assert "Nothing was written. Pass --yes to apply." in preview
+    assert old in load_requirements(bundle)
+    assert old in source.read_text(encoding="utf-8")
+
+    moved = command(*move, "--yes")
+    assert "Trace check: OK: 2 requirements before, 2 after, 1 mapped;" in moved
+    assert old not in load_requirements(bundle)
+    assert source.read_text(encoding="utf-8") == f"# @implements_req {new}\n"
+    assert checks.read_text(encoding="utf-8") == f"# @tests_req {new}\n"
+
+    # The old number is retired: `new` skips it, and a document under it is refused.
+    assert "SwRS-default-002.md" in command("new", "swrs", "Read the manifest", *derived)
+    reused = bundle / f"tiers/swrs/{old}.md"
+    text = load_requirements(bundle)[new][0].read_text(encoding="utf-8")
+    reused.write_text(text.replace(f"id: {new}", f"id: {old}"), encoding="utf-8")
+    refusal = f"ID {old} is listed in retired_ids and must not be reused"
+    assert refusal in command("validate", str(bundle), expected=1)
+    reused.unlink()
+    outcomes["move_requirement"] = (
+        "previewed, then moved with its markers and a trace check; the old number is not reused"
+    )
     return outcomes
 
 

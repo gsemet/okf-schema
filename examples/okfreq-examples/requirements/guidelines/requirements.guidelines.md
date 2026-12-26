@@ -139,6 +139,12 @@ requirement and the rule.
 ## Identities
 
 - Never reuse or hand-allocate an ID; create with `okfreq new`.
+- Never change an ID by hand, nor rename a requirement file. `okfreq move` is the
+  only way, when the user asks for a requirement to change scope: preview first
+  (`okfreq move <ID> --scope <scope>`, or `--from <file>` for many), then `--yes`,
+  then `okfreq update-coverage` and `okfreq lint`. Correct the citations it lists
+  as not changed, and commit its mapping file (`mappings/` at the bundle root)
+  with the move. The old ID is retired.
 - `okfreq new` numbers a requirement one above the highest number ever used in
   its level prefix and scope, counting the IDs in `retired_ids` of `config.yml`.
   A number freed by deleting a file is therefore not handed out again, and
@@ -216,6 +222,10 @@ requirement and the rule.
   keep `approved_by` and `approved_at` unchanged, unless the owner gives a new
   approval, and log it in `tiers/log.md` naming the owner's agreement. Changing
   or removing a deviation already written is not covered.
+- `okfreq move` changes the number of a requirement, not its text: an approved one
+  keeps `approved_by` and `approved_at`, and so does an approved requirement that
+  only cites it. When the move gives an approved requirement another owner, the
+  preview and the log name the former and the new one: tell the user.
 - The owner of a requirement is its `owner_email`, else its generated
   `default_owner_email` (from `config.yml`: scope and tier, then scope, then
   tier). Whether a tier may be approved is its `approval_lock`, which a scope can

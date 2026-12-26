@@ -72,6 +72,13 @@ class UnknownOldIdError(TraceCompareError):
         super().__init__(f"{identifier} is not in the before file.")
 
 
+class NotAMappingError(TraceCompareError):
+    """A mapping file that is not one flat mapping.
+
+    .. versionadded:: 0.22.0
+    """
+
+
 @dataclass(frozen=True)
 class Comparison:
     """What :func:`compare_traces` found.
@@ -143,9 +150,9 @@ def _unreadable(name: str, language: str, error: Exception) -> TraceCompareError
     return TraceCompareError(f"{name} cannot be read as {language}: {detail}")
 
 
-def _not_a_mapping(name: str) -> TraceCompareError:
+def _not_a_mapping(name: str) -> NotAMappingError:
     """Build the error of a mapping file of the wrong shape."""
-    return TraceCompareError(f"{name} is not a mapping of old ID to new ID.")
+    return NotAMappingError(f"{name} is not a mapping of old ID to new ID.")
 
 
 def _is_readable(entry: object) -> bool:
