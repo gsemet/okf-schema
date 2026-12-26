@@ -152,7 +152,10 @@ The showcase creates a temporary shipping-manifest project and verifies:
   `missing_markers: error` asks for, then the two markers and a clean `lint --check`;
 - the `trace_compare` outcome: in another temporary project a requirement is renumbered with
   its markers, `okfreq trace-compare` confirms under the mapping that nothing was lost, and
-  then reports the one marker removed afterwards.
+  then reports the one marker removed afterwards;
+- the `move_requirement` outcome: in a third temporary project `okfreq move` previews, then
+  moves a requirement to another scope with its markers and checks the trace; the old number is
+  skipped by `okfreq new` and a document that reuses it is refused.
 
 Its marker fixtures demonstrate scanning, not execution of shipping software.
 Its tracker reference is fictional demo data. All intentional failures and

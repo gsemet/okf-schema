@@ -1,0 +1,1418 @@
+"""Move requirements to another scope, keeping their UUID, text and approval.
+
+.. versionadded:: 0.22.0
+
+A move gives a requirement the next ID of its target scope. Everything okfreq reads follows:
+relation fields, ``superseded_by``, citations and links in requirement files, and the markers
+of the configured source and test directories. The old ID joins ``retired_ids``, the change
+log names both IDs and a mapping file records them for ``okfreq trace-compare``.
+
+Building and writing are kept apart:
+
+- :func:`read_moves` reads the bulk file, requirement ID to scope name;
+- :func:`plan_move` reads the project and returns every change, without writing;
+- :func:`apply_move` writes a plan, checks that no trace evidence was lost, and puts every
+  file back on any failure.
+
+A process killed from outside restores nothing; its copies stay in an ``okfreq-move-*``
+folder of the system's temporary folder.
+
+Examples:
+    >>> from tempfile import TemporaryDirectory
+    >>> from okf_schema.okfreq.core import create_requirement, init_requirements
+    >>> with TemporaryDirectory() as directory:
+    ...     root = init_requirements(Path(directory) / "requirements")
+    ...     _ = create_requirement(
+    ...         root, "StRS", "Export", "The tool SHALL export.", project="demo",
+    ...         scope="default", origin="native",
+    ...     )
+    ...     config = root / "config.yml"
+    ...     _ = config.write_text(config.read_text().replace(
+    ...         "scopes:\\n", "scopes:\\n  export: {}\\n"))
+    ...     plan = plan_move(root, [("StRS-default-001", "export")])
+    ...     [(move.old, move.new) for move in plan.moves]
+    [('StRS-default-001', 'StRS-export-001')]
+"""
+
+from __future__ import annotations
+
+import contextlib
+import datetime
+import io
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import tempfile
+import threading
+from bisect import bisect_right
+from collections.abc import Iterable, Iterator, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+from urllib.parse import quote, unquote
+
+from ruamel.yaml import YAML
+from ruamel.yaml.nodes import MappingNode, Node, ScalarNode, SequenceNode
+
+from okf_schema._internal.supersession import slash_path
+from okf_schema._internal.utils import root_relative
+from okf_schema._internal.yaml import extract_frontmatter, make_yaml
+from okf_schema.file_links import inspect_file_links
+from okf_schema.okfreq.core import (
+    RequirementError,
+    _allocate,
+    _config_with_retired,
+    _find_scope,
+    _id_pattern,
+    _id_stem,
+    _marker_pattern,
+    _scanned_directories,
+    _tier_schemas,
+    _with_log_entry,
+    config_tiers,
+    lifecycle_field,
+    load_config,
+    load_requirements,
+    marker_scan,
+    natural_key,
+    owner_policy,
+    project_path,
+    requirement_projector,
+    tiers_path,
+)
+from okf_schema.okfreq.trace_compare import (
+    NotAMappingError,
+    TraceCompareError,
+    _json_pairs,
+    _read_text,
+    _unreadable,
+    _yaml_pairs,
+    compare_traces,
+)
+from okf_schema.projection import ProjectionError, _links_span
+
+# @implements_req SwRS-OKFSCHEMA-OKFREQ-022
+
+__all__ = [
+    "Move",
+    "MoveFailedError",
+    "MovePlan",
+    "UnusableMovesError",
+    "apply_move",
+    "plan_move",
+    "read_moves",
+]
+
+_EXTERNAL_FIELDS = frozenset({"external_id", "external_url"})
+_GENERATED_RELATIONS = frozenset({"derived_by", "supersedes"})
+_PATH_RESOLUTIONS = frozenset(
+    {
+        "document-relative",
+        "path-field",
+        "bundle-relative",
+        "bundle-relative-stem",
+        "project-relative",
+    }
+)
+_WEB_ADDRESS = re.compile(r"[A-Za-z][A-Za-z0-9+.\-]*://[^\s<>\"'`]+")
+_SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.\-]+:")
+# A title holds no blank line. A link or a definition ends after it; other words make it prose.
+_IN_TITLE = r"(?!\n[ \t]*\r?\n)"
+_TITLE = (
+    rf""" (?:"(?:\\.|{_IN_TITLE}[^"\\])*"|'(?:\\.|{_IN_TITLE}[^'\\])*'"""
+    rf"""|\((?:\\.|{_IN_TITLE}[^()\\])*\))"""
+).strip()
+_DESTINATION = r"<(?P<angle>[^<>\r\n]*)>|(?P<bare>(?:[^\s()<>]|\([^\s()]*\))+)"
+_INLINE_LINK = re.compile(rf"\]\(\s*(?:{_DESTINATION})(?=(?:\s+{_TITLE})?\s*\))")
+_REFERENCE_LINK = re.compile(
+    r"(?m)^[ ]{0,3}\[(?!\^)(?=[^\]\r\n]*[^\]\s])[^\]\r\n]+\]:[ \t]*"
+    rf"(?:{_DESTINATION})"
+    rf"(?:(?:[ \t]+|[ \t]*\r?\n[ \t]*){_TITLE}(?=[ \t]*\r?$))?[ \t]*\r?$"
+)
+# A line that ends a block, so that a reference definition may follow it.
+_BLOCK_END = re.compile(
+    r" {0,3}(?:#{1,6}(?:[ \t]|$)|```|~~~|<|=+[ \t]*$|-+[ \t]*$|(?:[-*_][ \t]*){3,}$)"
+)
+# What a single word of a definition needs to be read as a path: a folder or an extension.
+_PATH_LIKE = re.compile(r"[/\\]|\.[A-Za-z][A-Za-z0-9]*$|^\.")
+# The escapes of YAML and of most languages that end in a letter, a digit or ``_``.
+_ESCAPED = r"0abtnvfreNLP_"
+_AFTER_ESCAPE = (
+    rf"(?<=\\[{_ESCAPED}])|(?<=\\x[0-9A-Fa-f]{{2}})"
+    r"|(?<=\\u[0-9A-Fa-f]{4})|(?<=\\U[0-9A-Fa-f]{8})"
+)
+# The same, but not after an escaped backslash.
+_ESCAPE_BEFORE = re.compile(
+    rf"(?<!\\)(?:\\\\)*\\(?:[{_ESCAPED}]|x[0-9A-Fa-f]{{2}}|u[0-9A-Fa-f]{{4}}|U[0-9A-Fa-f]{{8}})\Z"
+)
+# One escape of a YAML double-quoted scalar, a joined line included.
+_YAML_ESCAPE = re.compile(
+    r"\\(?:x([0-9A-Fa-f]{2})|u([0-9A-Fa-f]{4})|U([0-9A-Fa-f]{8})|(\r\n|\r|\n)[ \t]*|(.))"
+)
+_YAML_CHARACTERS = dict(zip(_ESCAPED, "\0\a\b\t\n\v\f\r\x1b\x85\u2028\u2029\xa0", strict=True))
+# What ``surrogateescape`` makes of a byte that is not UTF-8.
+_INVALID_BYTE = re.compile("[\udc80-\udcff]")
+_FENCE = re.compile(r" {0,3}(`{3,}|~{3,})")
+_INLINE_CODE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
+_INDEX_BLOCK = re.compile(r"(?s)<!-- okfreq:index:start -->.*?<!-- okfreq:index:end -->")
+_LINE_BREAK = re.compile(r"\r\n|\r|\n")
+_SKIPPED_FOLDERS = frozenset({".git", ".venv", "node_modules", "__pycache__"})
+
+
+class UnusableMovesError(ValueError):
+    """A bulk file that cannot be read as a mapping of requirement ID to scope.
+
+    .. versionadded:: 0.22.0
+    """
+
+
+class MoveFailedError(RequirementError):
+    """A move that failed while writing; the message says what was put back.
+
+    .. versionadded:: 0.22.0
+    """
+
+
+class _CheckFailedError(Exception):
+    """The trace check found a difference after writing."""
+
+
+@dataclass(frozen=True)
+class Move:
+    """One requirement to move.
+
+    .. versionadded:: 0.22.0
+    """
+
+    old: str
+    new: str
+    title: str
+    old_scope: str
+    new_scope: str
+    old_file: Path
+    new_file: Path
+    approved: bool
+    old_owner: str | None
+    new_owner: str | None
+
+    @property
+    def owner_change(self) -> bool:
+        """Whether an approved requirement gets another owner by moving."""
+        return self.approved and self.old_owner != self.new_owner
+
+
+@dataclass
+class _Change:
+    """The planned content of one file."""
+
+    step: str
+    data: bytes
+
+
+@dataclass
+class MovePlan:
+    """Every change of a move, built by :func:`plan_move` before anything is written.
+
+    .. versionadded:: 0.22.0
+
+    ``changes`` holds the new bytes of the existing files to rewrite, ``created`` the new
+    files with the file whose mode each one takes, ``removed`` the files to delete and
+    ``projected`` the requirements whose generated fields are projected afterwards.
+    ``report`` is the preview, without its closing line.
+    """
+
+    root: Path
+    project: Path
+    moves: list[Move]
+    mapping_file: Path
+    mapping_label: str
+    changes: dict[Path, _Change] = field(default_factory=dict)
+    created: dict[Path, tuple[_Change, Path | None]] = field(default_factory=dict)
+    removed: list[Path] = field(default_factory=list)
+    projected: list[Path] = field(default_factory=list)
+    report: list[str] = field(default_factory=list)
+
+    @property
+    def mapping(self) -> dict[str, str]:
+        """Old ID to new ID, in the order of the request."""
+        return {move.old: move.new for move in self.moves}
+
+
+@dataclass(frozen=True)
+class _Edit:
+    """One replacement in a text, and the old IDs it is about."""
+
+    start: int
+    end: int
+    text: str
+    olds: frozenset[str] = frozenset()
+    authored: bool = True
+
+
+def _counted(number: int, noun: str) -> str:
+    return f"{number} {noun}{'' if number == 1 else 's'}"
+
+
+def _key(path: Path | str) -> str:
+    """Return the form of a path under which two spellings of it are the same."""
+    return os.path.normcase(os.path.abspath(path))
+
+
+def _real(path: Path | str) -> str:
+    return os.path.normcase(os.path.realpath(path))
+
+
+def _within(real: str, folder: str) -> bool:
+    return real == folder or real.startswith(folder.rstrip(os.sep) + os.sep)
+
+
+def _shown(path: Path, project: Path) -> str:
+    """Return *path* relative to the project, with ``/`` separators."""
+    return Path(os.path.relpath(path, project)).as_posix()
+
+
+def _today() -> str:
+    return datetime.date.today().isoformat()
+
+
+def _decode(data: bytes) -> str:
+    """Decode any bytes, so that encoding the text again gives them back."""
+    return data.decode("utf-8", "surrogateescape")
+
+
+def _encode(text: str) -> bytes:
+    return text.encode("utf-8", "surrogateescape")
+
+
+def _newline(text: str) -> str:
+    """Return the line ending of *text*: CRLF, a lone CR, or LF."""
+    return "\r\n" if "\r\n" in text else "\r" if "\r" in text else "\n"
+
+
+def _universal(text: str) -> str:
+    """Return *text* with each lone CR as a LF, so that every position stays."""
+    return re.sub(r"\r(?!\n)", "\n", text)
+
+
+def _as_scanned(text: str) -> tuple[str, Sequence[int]]:
+    """Return *text* as ``marker_scan`` reads it, and the position in *text* of each character.
+
+    The scan drops the bytes that are not UTF-8 and ends a line at a lone carriage return.
+    """
+    if not _INVALID_BYTE.search(text):
+        return _universal(text), range(len(text))
+    kept = [index for index, character in enumerate(text) if not _INVALID_BYTE.match(character)]
+    return _universal("".join(text[index] for index in kept)), kept
+
+
+def _unescaped(text: str, start: int, end: int) -> tuple[str, list[tuple[int, int]]]:
+    """Decode the double-quoted scalar at ``text[start:end]``, with the source of each character."""
+    characters: list[str] = []
+    spans: list[tuple[int, int]] = []
+    at = start
+    while at < end:
+        escape = _YAML_ESCAPE.match(text, at, end)
+        if escape is None:
+            characters.append(text[at])
+            spans.append((at, at + 1))
+            at += 1
+            continue
+        code = escape[1] or escape[2] or escape[3]
+        if code or escape[5] is not None:
+            characters.append(
+                chr(int(code, 16)) if code else _YAML_CHARACTERS.get(escape[5], escape[5])
+            )
+            spans.append(escape.span())
+        at = escape.end()
+    return "".join(characters), spans
+
+
+def _destinations(body: str) -> Iterator[tuple[int, re.Match[str], str, bool]]:
+    """Yield the links of a Markdown body that are outside code.
+
+    Each one is ``(position, match, group, definition)``: *group* names the destination and
+    *definition* says that it is a reference definition, which cannot interrupt a paragraph.
+    """
+    code = _code_spans(body)
+    last = -2  # where the latest definition ends
+    for regex in (_INLINE_LINK, _REFERENCE_LINK):
+        for match in regex.finditer(body):
+            start = match.start()
+            if any(low <= start < high for low, high in code):
+                continue
+            definition = regex is _REFERENCE_LINK
+            if definition:
+                previous = body[body.rfind("\n", 0, max(start - 1, 0)) + 1 : start].rstrip("\r\n")
+                if previous.strip() and start != last + 1 and not _BLOCK_END.match(previous):
+                    continue
+                last = match.end()
+            yield start, match, "angle" if match["angle"] is not None else "bare", definition
+
+
+def _apply(text: str, edits: Iterable[_Edit]) -> str:
+    for edit in sorted(edits, key=lambda item: item.start, reverse=True):
+        text = text[: edit.start] + edit.text + text[edit.end :]
+    return text
+
+
+def _covered(start: int, end: int, spans: Iterable[tuple[int, int]]) -> bool:
+    return any(low < end and start < high for low, high in spans)
+
+
+def _id_regex(identifiers: Iterable[str], *, escapes: bool = False) -> re.Pattern[str]:
+    """Match each of *identifiers* as a whole ID, the longest first.
+
+    With *escapes*, an ID right after an escape such as ``\\n`` is a whole one too.
+    """
+    choices = "|".join(re.escape(item) for item in sorted(identifiers, key=len, reverse=True))
+    before = r"(?<![A-Za-z0-9_-])"
+    if escapes:
+        before = f"(?:{before}|{_AFTER_ESCAPE})"
+    return re.compile(rf"{before}(?:{choices})(?![A-Za-z0-9_-])")
+
+
+# --- the bulk file --------------------------------------------------------------------------------
+
+
+def read_moves(path: str | os.PathLike[str]) -> list[tuple[str, str]]:
+    """Read a bulk file: a flat mapping of requirement ID to the name of the target scope.
+
+    .. versionadded:: 0.22.0
+
+    A name that ends in ``.json`` is read as JSON, any other name as YAML. Encodings are
+    those of the mapping file of ``okfreq trace-compare``.
+
+    Args:
+        path:
+            The bulk file.
+
+    Returns:
+        ``(ID, scope)`` pairs in the order of the file, none for an empty file.
+
+    Raises:
+        UnusableMovesError:
+            If the file cannot be parsed, is not one flat mapping, holds a key or a value
+            that is not a text, or writes an ID twice.
+
+    Examples:
+        >>> from tempfile import TemporaryDirectory
+        >>> with TemporaryDirectory() as directory:
+        ...     bulk = Path(directory) / "moves.yml"
+        ...     _ = bulk.write_text("SwRS-CORE-004: export\\n")
+        ...     read_moves(bulk)
+        [('SwRS-CORE-004', 'export')]
+    """
+    name = os.fspath(path)
+    is_json = name.lower().endswith(".json")
+    wrong_shape = f"{name} is not a mapping of requirement ID to scope."
+    try:
+        try:
+            text = _read_text(path)
+        except (OSError, ValueError) as error:
+            raise _unreadable(name, "JSON" if is_json else "YAML", error) from error
+        # An empty file is not a wrong one: it names no requirement.
+        blank = ("", "---", "...")
+        lines = [line.strip() for line in text.splitlines()]
+        if not text.strip() or (
+            not is_json and all(line in blank or line.startswith("#") for line in lines)
+        ):
+            return []
+        pairs = (_json_pairs if is_json else _yaml_pairs)(path, name)
+    except NotAMappingError as error:
+        raise UnusableMovesError(wrong_shape) from error
+    except TraceCompareError as error:
+        raise UnusableMovesError(str(error)) from error
+    moves: dict[str, str] = {}
+    for identifier, scope in pairs:
+        if not identifier.strip():
+            raise UnusableMovesError(wrong_shape)
+        if identifier in moves:
+            raise UnusableMovesError(f"{name}: {identifier} is there twice.")
+        if not (isinstance(scope, str) and scope.strip()):
+            raise UnusableMovesError(f"{name}: {identifier} must map to the name of one scope.")
+        moves[identifier] = scope
+    return list(moves.items())
+
+
+# --- requirement files ----------------------------------------------------------------------------
+
+
+def _scalar(value: str, style: str | None) -> str:
+    """Write *value* as a YAML scalar, in the quoting *style* of the one it replaces."""
+    if style == '"':
+        return json.dumps(value, ensure_ascii=False)
+    if style != "'":
+        try:
+            plain = YAML(typ="safe", pure=True).load(f"key: {value}")
+        except Exception:  # noqa: BLE001 - anything unreadable is quoted
+            plain = None
+        if plain == {"key": value}:
+            return value
+    return "'" + value.replace("'", "''") + "'"
+
+
+def _scalars(node: Node, top: str = "") -> Iterator[tuple[str, ScalarNode]]:
+    """Yield every scalar under *node* with the top-level key that holds it.
+
+    The values of ``external_id`` and ``external_url`` belong to another system and are
+    left out.
+    """
+    if isinstance(node, ScalarNode):
+        yield top, node
+    elif isinstance(node, SequenceNode):
+        for item in node.value:
+            yield from _scalars(item, top)
+    elif isinstance(node, MappingNode):
+        for key, value in node.value:
+            name = key.value if isinstance(key, ScalarNode) else ""
+            if name in _EXTERNAL_FIELDS:
+                continue
+            yield from _scalars(key, top or name)
+            yield from _scalars(value, top or name)
+
+
+def _node_at(node: Node | None, pointer: str) -> ScalarNode | None:
+    """Return the scalar that the JSON pointer *pointer* names."""
+    for token in pointer.split("/")[1:]:
+        name = token.replace("~1", "/").replace("~0", "~")
+        if isinstance(node, SequenceNode) and name.isdigit():
+            node = node.value[int(name)] if int(name) < len(node.value) else None
+        elif isinstance(node, MappingNode):
+            node = next(
+                (value for key, value in node.value if getattr(key, "value", None) == name), None
+            )
+        else:
+            return None
+    return node if isinstance(node, ScalarNode) else None
+
+
+@dataclass
+class _Requirements:
+    """What rewriting one requirement file needs to know about the whole move."""
+
+    root: Path
+    project: Path
+    tiers: Path
+    mapping: dict[str, str]
+    pattern: re.Pattern[str]
+    escaped: re.Pattern[str]
+    moved: dict[str, tuple[str, Path]]
+    schemas: dict[str, dict[str, Any]]
+
+    def target(self, decoded: str, resolution: str, document: Path) -> Path:
+        """Return the file that the path *decoded* of *document* names."""
+        if resolution == "project-relative":
+            base = self.project
+        elif resolution.startswith("bundle-relative") or decoded.startswith("/"):
+            base = self.tiers
+        else:
+            base = document.parent
+        return Path(os.path.normpath(os.path.join(base, decoded.lstrip("/"))))
+
+    def path_value(
+        self,
+        value: str,
+        resolution: str,
+        document: Path,
+        new_document: Path,
+        *,
+        superseded_by: bool = False,
+    ) -> tuple[str, str | None] | None:
+        """Return the new form of a path value and the old ID of its moved target.
+
+        ``None`` when the value stays as it is.
+        """
+        if _SCHEME.match(value) or value.startswith("//"):
+            return None
+        cut = min((value.find(mark) for mark in "#?" if mark in value), default=len(value))
+        path, suffix = value[:cut], value[cut:]
+        decoded = unquote(path)
+        if not decoded:
+            return None
+        rooted = decoded.startswith("/")
+        from_file = resolution in ("path-field", "document-relative", "link")
+        stem = resolution == "bundle-relative-stem"
+        target = self.target(decoded, resolution, document)
+        moved = self.moved.get(_key(f"{target}.md" if stem else target))
+        if moved is None and resolution == "link" and not target.suffix:
+            moved = self.moved.get(_key(f"{target}.md"))
+            stem = moved is not None
+        relative = from_file and not rooted
+        if moved is None and not (relative and new_document != document):
+            return None
+        new_target = moved[1] if moved else target
+        if stem:
+            new_target = new_target.with_suffix("")
+        if superseded_by:
+            # The form ``okfreq supersede`` writes: from the bundle root.
+            new = slash_path(root_relative(new_target, self.tiers))
+        elif resolution == "project-relative":
+            new = _shown(new_target, self.project)
+        elif resolution.startswith("bundle-relative") or rooted:
+            new = ("/" if rooted else "") + _shown(new_target, self.tiers)
+        else:
+            new = _shown(new_target, new_document.parent)
+            if path.endswith("/") and not new.endswith("/"):
+                new += "/"
+        if "%" in path:
+            new = quote(new, safe="/")
+        if new == path:
+            return None
+        return new + suffix, moved[0] if moved else None
+
+    def frontmatter_edits(
+        self,
+        text: str,
+        data: dict[str, Any],
+        document: Path,
+        new_document: Path,
+    ) -> tuple[list[_Edit], list[tuple[int, int]], Node | None]:
+        """Return the edits of the frontmatter, the spans handled as paths and its nodes."""
+        frontmatter, _ = extract_frontmatter(text)
+        assert frontmatter is not None  # load_requirements refused the file otherwise
+        offset = 3
+        node = YAML(typ="safe", pure=True).compose(frontmatter)
+        edits: list[_Edit] = []
+        paths: list[tuple[int, int]] = []
+        schema = self.schemas.get(str(data.get("type", "")).casefold(), {})
+        values: dict[str, tuple[str, str, str | None]] = {}
+        for result in inspect_file_links(
+            data, schema, document, bundle_root=self.tiers, project_root=self.project
+        ):
+            if result.resolution in _PATH_RESOLUTIONS and isinstance(result.value, str):
+                values[result.value_identity] = (
+                    result.value,
+                    str(result.resolution),
+                    result.syntax,
+                )
+        if isinstance(data.get("superseded_by"), str):
+            syntax = values.get("/superseded_by", ("", "", "plain"))[2]
+            values["/superseded_by"] = (data["superseded_by"], "path-field", syntax)
+        for pointer, (value, resolution, syntax) in values.items():
+            scalar = _node_at(node, pointer)
+            if scalar is None:
+                continue
+            top = pointer.split("/")[1]
+            if top in _EXTERNAL_FIELDS:
+                continue
+            span = (offset + scalar.start_mark.index, offset + scalar.end_mark.index)
+            paths.append(span)
+            prefix, target, rest = "", value, ""
+            if syntax == "wikilink" and value.startswith("[[") and value.endswith("]]"):
+                target, separator, label = value[2:-2].partition("|")
+                prefix, rest = "[[", f"{separator}{label}]]"
+            found = self.path_value(
+                target.strip(),
+                resolution,
+                document,
+                new_document,
+                superseded_by=top == "superseded_by",
+            )
+            if found is not None:
+                new, old = found
+                edits.append(
+                    _Edit(
+                        *_replacement(text, scalar, f"{prefix}{new}{rest}"),
+                        frozenset({old} if old else ()),
+                        authored=top not in _GENERATED_RELATIONS,
+                    )
+                )
+        seen: set[int] = set()
+        for top, scalar in _scalars(node) if node is not None else ():
+            start = offset + scalar.start_mark.index
+            end = offset + scalar.end_mark.index
+            # An ID is looked for in the value: an escape before it is one character.
+            if scalar.style == '"':
+                value, sources = _unescaped(text, start, end)
+            else:
+                value, sources = text[start:end], [(at, at + 1) for at in range(start, end)]
+            web = [match.span() for match in _WEB_ADDRESS.finditer(value)]
+            for match in self.pattern.finditer(value):
+                if _covered(*match.span(), web):
+                    continue
+                span = sources[match.start()][0], sources[match.end() - 1][1]
+                if span[0] in seen or _covered(*span, paths):
+                    continue
+                seen.add(span[0])
+                edits.append(
+                    _Edit(
+                        *span,
+                        self.mapping[match[0]],
+                        frozenset({match[0]}),
+                        authored=top not in _GENERATED_RELATIONS,
+                    )
+                )
+        return edits, paths, node
+
+    def body_edits(
+        self,
+        text: str,
+        body_start: int,
+        links: tuple[int, int] | None,
+        document: Path,
+        new_document: Path,
+    ) -> list[_Edit]:
+        """Return the edits of the body: the destinations of its links, then the IDs."""
+        body = text[body_start:]
+        code = _code_spans(body)
+        excluded = [match.span() for match in _WEB_ADDRESS.finditer(text)]
+        if links is not None:
+            excluded.append(links)
+        edits: list[_Edit] = []
+        for position, match, group, definition in _destinations(body):
+            start, end = (body_start + index for index in match.span(group))
+            destination = match[group]
+            if (
+                not destination
+                or destination.startswith("#")
+                or _SCHEME.match(destination)
+                or _covered(body_start + position, body_start + position + 1, excluded)
+            ):
+                continue
+            decoded = unquote(re.split("[#?]", destination, maxsplit=1)[0])
+            if not decoded or self.pattern.fullmatch(decoded):
+                continue  # an ID and no path: the pass over the IDs replaces it
+            exists = os.path.exists(self.target(decoded, "link", document))
+            if definition and not (exists or _PATH_LIKE.search(decoded)):
+                continue  # prose that has the shape of a definition
+            found = self.path_value(destination, "link", document, new_document)
+            if found is not None:
+                new, old = found
+                edits.append(_Edit(start, end, new, frozenset({old} if old else ())))
+            if found is not None or exists:  # a file that stays keeps its name
+                excluded.append((start, end))
+        code = [(body_start + low, body_start + high) for low, high in code]
+        for match in self.escaped.finditer(text, body_start):
+            # Right after an escape, an ID is a whole one in code only.
+            whole = self.pattern.match(text, match.start()) or (
+                _covered(*match.span(), code)
+                and _ESCAPE_BEFORE.search(text, max(0, match.start() - 40), match.start())
+            )
+            if whole and not _covered(*match.span(), excluded):
+                edits.append(_Edit(*match.span(), self.mapping[match[0]], frozenset({match[0]})))
+        return edits
+
+
+def _replacement(text: str, node: ScalarNode, value: str) -> tuple[int, int, str]:
+    """Return the span and the new source that give the scalar *node* the value *value*."""
+    start, end = 3 + node.start_mark.index, 3 + node.end_mark.index
+    if node.style not in ("|", ">"):
+        return start, end, _scalar(value, node.style)
+    # A block scalar keeps its header and its line breaks: only its content changes.
+    source = text[start:end]
+    at = source.find("\n") + 1
+    content = source[at:].strip() if at else ""
+    if not content:
+        return start, end, _scalar(value, None) + source[len(source.rstrip()) :]
+    first = start + source.index(content, at)
+    return first, first + len(content), value
+
+
+def _code_spans(body: str) -> list[tuple[int, int]]:
+    """Return the spans of the fenced blocks and inline code of a Markdown body."""
+    spans: list[tuple[int, int]] = []
+    fence = ""
+    opened = offset = 0
+    for line in body.splitlines(keepends=True):
+        match = _FENCE.match(line)
+        if fence:
+            if match and match[1].startswith(fence) and not line[match.end() :].strip():
+                spans.append((opened, offset + len(line)))
+                fence = ""
+        elif match:
+            fence, opened = match[1], offset
+        else:
+            spans.extend(
+                (offset + code.start(), offset + code.end()) for code in _INLINE_CODE.finditer(line)
+            )
+        offset += len(line)
+    if fence:
+        spans.append((opened, offset))
+    return spans
+
+
+def _scope_edit(text: str, node: Node | None, scope: str, newline: str) -> _Edit:
+    """Return the edit that gives the ``scope`` field its new value."""
+    assert isinstance(node, MappingNode)
+    for key, value in node.value:
+        if getattr(key, "value", None) == "scope" and isinstance(value, ScalarNode):
+            start, end, written = _replacement(text, value, scope)
+            return _Edit(start, end, written if start < end else f" {written}", authored=False)
+    # No scope field yet: add it before the closing line of the frontmatter.
+    end = text.find("\n---", 3)
+    if newline == "\r\n":
+        end -= 1
+    return _Edit(end, end, f"{newline}scope: {_scalar(scope, None)}", authored=False)
+
+
+# --- files of the project -------------------------------------------------------------------------
+
+
+def _project_files(project: Path) -> list[Path]:
+    """List the files of the project folder: those git tracks or does not ignore, else all."""
+    git = shutil.which("git")
+    if git is not None:
+        try:
+            listed = subprocess.run(  # noqa: S603 - fixed arguments
+                [git, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+                cwd=project,
+                capture_output=True,
+                check=False,
+            )
+        except OSError:
+            listed = None
+        if listed is not None and listed.returncode == 0:
+            names = listed.stdout.decode("utf-8", "surrogateescape").split("\0")
+            return [project / name for name in sorted(set(names)) if name]
+    files: list[Path] = []
+    for folder, folders, names in os.walk(project):
+        folders[:] = sorted(name for name in folders if name not in _SKIPPED_FOLDERS)
+        files.extend(Path(folder) / name for name in sorted(names))
+    return files
+
+
+@dataclass
+class _Text:
+    """A file that the move reads: its text, the edits and the spans never listed."""
+
+    text: str
+    edits: list[_Edit]
+    ignored: list[tuple[int, int]]
+    path: Path
+
+
+def _cited(
+    plan: MovePlan,
+    pattern: re.Pattern[str],
+    known: dict[str, _Text],
+    inputs: Iterable[Path],
+) -> list[tuple[str, int, str]]:
+    """List every old ID of the project that the move leaves in place."""
+    project, tiers = _real(plan.project), _real(tiers_path(plan.root))
+    bundle = _real(plan.root)
+    mappings = _real(plan.root / "mappings")
+    log = _real(tiers_path(plan.root) / "log.md")
+    left_out = {log, *(_real(path) for path in inputs), _real(plan.mapping_file)}
+    config = _real(plan.root / "config.yml")
+    cited: set[tuple[str, int, str]] = set()
+    seen: set[str] = set()
+    for file in _project_files(plan.project):
+        real = _real(file)
+        if real in seen or real in left_out or not file.is_file():
+            continue
+        seen.add(real)
+        if not _within(real, project) or _within(real, mappings):
+            continue
+        entry = known.get(real)
+        if entry is None:
+            try:
+                data = file.read_bytes()
+            except OSError:
+                continue
+            if b"\x00" in data:
+                continue
+            entry = _Text(_decode(data), [], [], file)
+        text = entry.text
+        if not pattern.search(text):
+            continue
+        ignored = [*entry.ignored, *((edit.start, edit.end) for edit in entry.edits)]
+        if _within(real, bundle):
+            ignored.extend(match.span() for match in _INDEX_BLOCK.finditer(text))
+        if real == config:
+            ignored.extend(_retired_spans(text))
+        if _within(real, tiers):
+            try:
+                span = _links_span(text)
+            except ProjectionError:
+                span = None
+            if span is not None:
+                ignored.append(span)
+        starts = [0, *(match.end() for match in _LINE_BREAK.finditer(text))]
+        shown = _shown(entry.path, plan.project)
+        for match in pattern.finditer(text):
+            if not _covered(*match.span(), ignored):
+                cited.add((shown, bisect_right(starts, match.start()), match[0]))
+    return sorted(cited, key=lambda item: (item[0], item[1], natural_key(item[2])))
+
+
+def _retired_spans(text: str) -> list[tuple[int, int]]:
+    """Return the span of the ``retired_ids`` value of ``config.yml``."""
+    try:
+        node = YAML(typ="safe", pure=True).compose(text)
+    except Exception:  # noqa: BLE001 - load_config already refused an unreadable file
+        return []
+    if not isinstance(node, MappingNode):
+        return []
+    return [
+        (value.start_mark.index, value.end_mark.index)
+        for key, value in node.value
+        if getattr(key, "value", None) == "retired_ids"
+    ]
+
+
+# --- the plan -------------------------------------------------------------------------------------
+
+
+def _allocate_moves(
+    root: Path,
+    config: dict[str, Any],
+    requirements: dict[str, tuple[Path, dict[str, Any], str]],
+    requests: Sequence[tuple[str, str]],
+) -> tuple[list[Move], list[str]]:
+    """Return the moves that can be made, and the problems of the others."""
+    moves: list[Move] = []
+    problems: list[str] = []
+    identifiers = [*requirements, *config["retired_ids"]]
+    tiers = config_tiers(config)
+    scopes = config.get("scopes", {})
+    for identifier, scope in requests:
+        found = _find_scope(config, scope)
+        if identifier not in requirements:
+            problems.append(f"unknown requirement: {identifier}")
+        if found is None:
+            names = ", ".join(str(name) for name in scopes)
+            problems.append(f"unknown scope: {scope}; config.yml has: {names}")
+        if identifier not in requirements or found is None:
+            continue
+        scope_name, scope_config = found
+        file, data, _ = requirements[identifier]
+        tier = str(data.get("type"))
+        tier_config = tiers.get(tier)
+        if not isinstance(tier_config, dict):
+            problems.append(f"{identifier}: tier is not configured: {tier}")
+            continue
+        prefix, token = _id_stem(tier, tier_config, scope_name, scope_config)
+        if re.fullmatch(rf"{re.escape(prefix)}-{re.escape(token)}-\d+", identifier):
+            problems.append(f"{identifier} is already in scope {scope_name}.")
+            continue
+        old_scope = str(data.get("scope", ""))
+        approved = data.get(lifecycle_field(config)) == "approved"
+        lock, default_owner = owner_policy(config, tier, scope_name)
+        if approved and not lock:
+            problems.append(
+                f"{identifier} is approved, and tier {tier} cannot be approved in scope "
+                f"{scope_name} (approval_lock is false). Ask the owner to allow it in "
+                "config.yml, or keep the requirement where it is."
+            )
+            continue
+        new, target = _allocate(root, tier, tier_config, scope_name, scope_config, identifiers)
+        if _id_pattern(config).fullmatch(new) is None:
+            problems.append(
+                f"{new} does not match markers.id_pattern: its markers would not be read."
+            )
+            continue
+        if target.exists() or new in requirements:
+            problems.append(f"requirement ID collision: {new}")
+            continue
+        identifiers.append(new)
+        own = data.get("owner_email")
+        old_owner = str(own) if own else owner_policy(config, tier, old_scope)[1]
+        moves.append(
+            Move(
+                identifier,
+                new,
+                str(data.get("title", "")),
+                old_scope,
+                scope_name,
+                file,
+                target,
+                approved,
+                old_owner,
+                str(own) if own else default_owner,
+            )
+        )
+    return moves, problems
+
+
+def _scan_markers(
+    config: dict[str, Any],
+    project: Path,
+    mapping: dict[str, str],
+) -> tuple[dict[str, tuple[Path, str, list[_Edit]]], list[str]]:
+    """Read every scanned file once: its marker edits, and the new IDs already named."""
+    pattern = _marker_pattern(config)
+    new_ids = set(mapping.values())
+    found: dict[str, tuple[Path, str, list[_Edit]]] = {}
+    named: dict[str, set[str]] = {}
+    for _, _, files, _ in _scanned_directories(config, project):
+        for file in files:
+            real = _real(file)
+            if real in found:
+                continue
+            text = _decode(file.read_bytes())
+            view, positions = _as_scanned(text)
+            edits: list[_Edit] = []
+            for match in pattern.finditer(view):
+                identifier = match["identifier"]
+                if identifier in mapping:
+                    start, end = match.span("identifier")
+                    span = positions[start], positions[end - 1] + 1
+                    edits.append(_Edit(*span, mapping[identifier], authored=False))
+                if identifier in new_ids:
+                    named.setdefault(identifier, set()).add(_shown(file, project))
+            found[real] = (file, text, edits)
+    problems = [
+        f"{new} is already named by markers in {', '.join(sorted(named[new]))}: correct them first."
+        for new in mapping.values()
+        if new in named
+    ]
+    return found, problems
+
+
+def _log_entry(move: Move, also: list[str]) -> list[str]:
+    """Return the lines of the change log entry of one move."""
+    sentence = (
+        f"- Moved {move.old} ({move.title}) from scope {move.old_scope} to {move.new_scope}; "
+        f"it is now {move.new}{', approval kept' if move.approved else ''}."
+    )
+    if move.owner_change:
+        sentence += (
+            f" Its owner was {move.old_owner or 'no owner'} and is now "
+            f"{move.new_owner or 'no owner'}."
+        )
+    if also:
+        sentence += f" Also edited, approval kept: {', '.join(also)}."
+    sentence += " The old number is never reused."
+    # Wrapped at 98 columns; an ID or an address is never cut.
+    lines: list[str] = []
+    for word in sentence.split(" "):
+        if lines and len(lines[-1]) + 1 + len(word) <= 98:
+            lines[-1] += f" {word}"
+        else:
+            lines.append(f"  {word}" if lines else word)
+    return lines
+
+
+def _report(
+    plan: MovePlan,
+    naming: dict[str, bool],
+    markers: dict[str, int],
+    cited: list[tuple[str, int, str]],
+    log_links: int,
+) -> list[str]:
+    lines: list[str] = []
+    for move in plan.moves:
+        kept = ", approval kept" if move.approved else ""
+        lines.append(f"{move.old} -> {move.new} (scope {move.old_scope} -> {move.new_scope}{kept})")
+        lines.append(f"  {_shown(move.old_file, plan.project)}")
+        lines.append(f"  -> {_shown(move.new_file, plan.project)}")
+        if move.owner_change:
+            lines.append(
+                f"  owner: {move.old_owner or 'no owner'} -> {move.new_owner or 'no owner'}"
+            )
+    lines.append(f"Requirements that name it: {len(naming)}")
+    lines.extend(
+        f"  {name}{' (approved, approval kept)' if naming[name] else ''}" for name in sorted(naming)
+    )
+    lines.append(f"Markers: {sum(markers.values())} in {_counted(len(markers), 'file')}")
+    lines.extend(f"  {name}: {markers[name]}" for name in sorted(markers))
+    lines.append(f"Cited elsewhere, not changed: {len(cited)}")
+    lines.extend(f"  {name}:{line}: {identifier}" for name, line, identifier in cited)
+    if log_links:
+        lines.append(
+            f"tiers/log.md keeps {_counted(log_links, 'link')} to the old files; "
+            "okfreq validate reports them as W2 warnings."
+        )
+    return lines
+
+
+def _mapping_target(root: Path, mapping_file: str | os.PathLike[str] | None) -> tuple[Path, str]:
+    """Return the file the mapping goes to and the name the output gives it."""
+    if mapping_file is not None:
+        return Path(os.path.abspath(mapping_file)), os.fspath(mapping_file)
+    today, number = _today(), 1
+    while (path := root / "mappings" / f"move-{today}-{number}.yml").exists():
+        number += 1
+    return path, _shown(path, project_path(root))
+
+
+def _mapping_bytes(path: Path, mapping: dict[str, str]) -> bytes:
+    if path.name.lower().endswith(".json"):
+        return (json.dumps(mapping, indent=2) + "\n").encode("utf-8")
+    buffer = io.StringIO()
+    make_yaml().dump(mapping, buffer)
+    return buffer.getvalue().encode("utf-8")
+
+
+def plan_move(
+    root: Path,
+    requests: Sequence[tuple[str, str]],
+    *,
+    source: str | None = None,
+    mapping_file: str | os.PathLike[str] | None = None,
+) -> MovePlan:
+    """Build every change of a move, reading only.
+
+    .. versionadded:: 0.22.0
+
+    Args:
+        root:
+            The bundle root.
+        requests:
+            ``(requirement ID, target scope)`` pairs, in the order numbers are given.
+        source:
+            The bulk file the requests were read from. Its IDs are never listed as cited.
+        mapping_file:
+            Where to write the mapping instead of ``<root>/mappings/``.
+
+    Returns:
+        The plan, whose ``report`` is the preview.
+
+    Raises:
+        RequirementError:
+            If any request is refused; the message holds every problem, one per line.
+        BundleBoundaryError:
+            If a link under ``tiers/`` leaves the bundle.
+
+    Examples:
+        >>> from tempfile import TemporaryDirectory
+        >>> from okf_schema.okfreq.core import init_requirements
+        >>> with TemporaryDirectory() as directory:
+        ...     root = init_requirements(Path(directory) / "requirements")
+        ...     plan_move(root, [("SwRS-CORE-001", "default")])
+        Traceback (most recent call last):
+        ...
+        okf_schema.okfreq.core.RequirementError: unknown requirement: SwRS-CORE-001
+    """
+    root = Path(os.path.abspath(root))
+    config = load_config(root)
+    if config.get("id_policy") != "scope-prefix-sequence":
+        raise RequirementError(f"unsupported id_policy: {config.get('id_policy')}")
+    if not requests:
+        raise RequirementError(f"{source or 'the request'} names no requirement to move.")
+    project, tiers = project_path(root), tiers_path(root)
+    requirements = load_requirements(root)
+    moves, problems = _allocate_moves(root, config, requirements, requests)
+    mapping_path, mapping_label = _mapping_target(root, mapping_file)
+    mapping_refusal = (
+        [f"{mapping_label} already exists; choose another name."]
+        if mapping_file is not None and os.path.lexists(mapping_path)
+        else []
+    )
+    if not moves:
+        raise RequirementError("\n".join([*problems, *mapping_refusal]))
+    plan = MovePlan(root, project, moves, mapping_path, mapping_label)
+    mapping = plan.mapping
+    pattern = _id_regex(mapping)
+    scanned, marker_problems = _scan_markers(config, project, mapping)
+    problems += marker_problems + mapping_refusal
+    context = _Requirements(
+        root,
+        project,
+        tiers,
+        mapping,
+        pattern,
+        _id_regex(mapping, escapes=True),
+        {_key(move.old_file): (move.old, move.new_file) for move in moves},
+        _tier_schemas(root),
+    )
+    by_id = {move.old: move for move in moves}
+    known: dict[str, _Text] = {}
+    markers: dict[str, int] = {}
+    naming: dict[str, bool] = {}
+    also: dict[str, list[str]] = {move.old: [] for move in moves}
+    # The files to write or remove, to check that none of them leaves the project.
+    written: list[Path] = []
+
+    for identifier, (file, data, _) in requirements.items():
+        move = by_id.get(identifier)
+        new_file = move.new_file if move else file
+        raw = file.read_bytes()
+        text = _decode(raw)
+        # Read with LF for a lone CR, as load_requirements did; the positions are the same.
+        view = _universal(text)
+        _, body = extract_frontmatter(view)
+        body_start = len(view) - len(body)
+        try:
+            relative = _links_span(body)
+        except ProjectionError as exc:
+            problems.append(f"{file}: {exc}")
+            continue
+        links = None if relative is None else tuple(body_start + index for index in relative)
+        edits, _, node = context.frontmatter_edits(view, data, file, new_file)
+        edits += context.body_edits(
+            view, body_start, None if links is None else (links[0], links[1]), file, new_file
+        )
+        if move:
+            edits.append(_scope_edit(view, node, move.new_scope, _newline(text)))
+        stale = links is not None and pattern.search(view, links[0], links[1]) is not None
+        real = _real(file)
+        marker_edits = scanned.get(real, (file, text, []))[2]
+        if marker_edits:
+            markers[_shown(scanned[real][0], project)] = len(marker_edits)
+        known[real] = _Text(text, edits, [], new_file)
+        if not (move or edits or stale):
+            continue
+        result = _encode(_apply(text, edits))
+        plan.projected.append(new_file)
+        written.append(file)
+        if move:
+            written.append(new_file)
+            plan.created[new_file] = (_Change("new", result), file)
+            plan.removed.append(file)
+            continue
+        plan.changes[Path(os.path.realpath(file))] = _Change("requirement", result)
+        cited = frozenset().union(*(edit.olds for edit in edits if edit.authored), frozenset())
+        approved = data.get(lifecycle_field(config)) == "approved"
+        naming[_shown(file, project)] = approved and bool(cited)
+        if approved:
+            for old in cited:
+                also[old].append(identifier)
+
+    config_file = root / "config.yml"
+    log_file = tiers / "log.md"
+    # One planned content per file: these are never rewritten as sources.
+    owned = {_real(config_file), _real(log_file), *known}
+    mappings = _real(root / "mappings")
+    for real, (file, text, edits) in scanned.items():
+        if not edits or real in owned or _within(real, mappings):
+            continue
+        markers[_shown(file, project)] = len(edits)
+        known[real] = _Text(text, edits, [], file)
+        plan.changes[Path(os.path.realpath(file))] = _Change("source", _encode(_apply(text, edits)))
+        written.append(file)
+
+    settings = _config_with_retired(root, list(mapping))
+    if settings is not None:
+        # Read with universal newlines, written with those of the file.
+        settings = settings.replace("\n", _newline(_decode(config_file.read_bytes())))
+        plan.changes[Path(os.path.realpath(config_file))] = _Change(
+            "settings", settings.encode("utf-8")
+        )
+        written.append(config_file)
+
+    log_text = _decode(log_file.read_bytes()) if log_file.is_file() else None
+    log_links = 0
+    if log_text is not None:
+        for _, match, group, _ in _destinations(_universal(log_text)):
+            found = context.path_value(match[group], "link", log_file, log_file)
+            log_links += found is not None and found[1] is not None
+    today = _today()
+    new_log = log_text
+    for move in moves:
+        also_edited = sorted(also[move.old], key=natural_key)
+        new_log = _with_log_entry(new_log, today, _log_entry(move, also_edited))
+    assert new_log is not None
+    log_change = _Change("log", _encode(new_log))
+    if log_text is None:
+        plan.created[log_file] = (log_change, None)
+    else:
+        plan.changes[Path(os.path.realpath(log_file))] = log_change
+    written.append(log_file)
+    plan.created[mapping_path] = (_Change("mapping", _mapping_bytes(mapping_path, mapping)), None)
+    if mapping_file is None:
+        written.append(mapping_path)
+
+    inside = _real(project)
+    problems += [
+        f"{name} leaves the project; it is not changed."
+        for name in sorted(
+            {_shown(path, project) for path in written if not _within(_real(path), inside)}
+        )
+    ]
+    if problems:
+        raise RequirementError("\n".join(problems))
+    inputs = [] if source is None else [Path(source)]
+    cited_elsewhere = _cited(plan, context.escaped, known, inputs)
+    plan.report = _report(plan, naming, markers, cited_elsewhere, log_links)
+    return plan
+
+
+# --- writing --------------------------------------------------------------------------------------
+
+
+def _write(step: str, path: Path, data: bytes) -> None:
+    """Write an existing file in place, so that its mode and the links to it stay.
+
+    *step* names what is written: ``settings``, ``requirement``, ``source``, ``log`` or
+    ``projection``.
+    """
+    path.write_bytes(data)
+
+
+def _create(step: str, path: Path, data: bytes, created: list[Path]) -> None:
+    """Create a file that does not exist: a ``new`` requirement, the ``log`` or the ``mapping``."""
+    with open(path, "xb") as stream:
+        created.append(path)
+        stream.write(data)
+
+
+def _remove(path: Path) -> None:
+    """Remove the file of a moved requirement."""
+    path.unlink()
+
+
+def _put_back(path: Path, copy: Path) -> None:
+    """Give *path* the content of its *copy* again."""
+    if copy.is_symlink():
+        if not path.is_symlink():
+            shutil.copy2(copy, path, follow_symlinks=False)
+    elif not os.path.lexists(path):
+        shutil.copy2(copy, path)
+    elif path.read_bytes() != copy.read_bytes():
+        path.write_bytes(copy.read_bytes())
+
+
+def _restore(
+    project: Path,
+    copies: dict[Path, Path],
+    created: list[Path],
+    folders: list[Path],
+) -> list[str]:
+    """Put the project back and return what could not be, one line per file."""
+    left: list[str] = []
+    main = threading.current_thread() is threading.main_thread()
+    # A second Ctrl-C must not stop the restoring half way.
+    handler = signal.signal(signal.SIGINT, signal.SIG_IGN) if main else None
+    try:
+        for path in reversed(created):
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                left.append(f"Delete {_shown(path, project)}")
+        for path, copy in copies.items():
+            try:
+                _put_back(path, copy)
+            except OSError:
+                left.append(f"Restore {_shown(path, project)} from {copy}")
+        for folder in reversed(folders):
+            with contextlib.suppress(OSError):
+                folder.rmdir()
+    finally:
+        if main:
+            signal.signal(signal.SIGINT, handler if handler is not None else signal.SIG_DFL)
+    return left
+
+
+def _make_folders(folder: Path, made: list[Path]) -> None:
+    missing = []
+    while not folder.exists():
+        missing.append(folder)
+        folder = folder.parent
+    for item in reversed(missing):
+        item.mkdir()
+        made.append(item)
+
+
+def _project_requirements(plan: MovePlan) -> None:
+    """Project again the Links sections and generated fields of the touched requirements."""
+    projector = requirement_projector(plan.root)
+    for path in plan.projected:
+        text = path.read_bytes().decode("utf-8")
+        newline = _newline(text)
+        plain = text.replace("\r\n", "\n").replace("\r", "\n")
+        projected = projector.project(path, plain)
+        if projected == plain:
+            continue
+        _write("projection", path, projected.replace("\n", newline).encode("utf-8"))
+
+
+def _check(plan: MovePlan, before: dict[str, Any]) -> str:
+    """Compare the markers with those of before; return the summary of the comparison."""
+    after = marker_scan(plan.root)["marker_counts"]
+    comparison = compare_traces(before, after, plan.mapping)
+    lines = list(comparison.differences)
+    if lines:
+        lines.append(comparison.summary)
+    requirements = load_requirements(plan.root)
+    lines += [
+        f"{move.old} is still a requirement of the bundle."
+        for move in plan.moves
+        if move.old in requirements
+    ]
+    if lines:
+        raise _CheckFailedError("\n".join(lines))
+    return comparison.summary
+
+
+def apply_move(plan: MovePlan) -> list[str]:
+    """Write a plan, check that no trace evidence was lost, and undo everything on failure.
+
+    .. versionadded:: 0.22.0
+
+    Copies of the files to change go to an ``okfreq-move-*`` folder of the system's
+    temporary folder first. The folder is removed once the project is whole.
+
+    Args:
+        plan:
+            The plan of :func:`plan_move`.
+
+    Returns:
+        The closing lines of the result: the trace check, the mapping file and what to run.
+
+    Raises:
+        MoveFailedError:
+            If a write or the check fails, or the move is interrupted. Every file has its
+            former content again, unless the message lists it with its copy.
+
+    Examples:
+        >>> from tempfile import TemporaryDirectory
+        >>> from okf_schema.okfreq.core import create_requirement, init_requirements
+        >>> with TemporaryDirectory() as directory:
+        ...     root = init_requirements(Path(directory) / "requirements")
+        ...     _ = create_requirement(
+        ...         root, "StRS", "Export", "The tool SHALL export.", project="demo",
+        ...         scope="default", origin="native",
+        ...     )
+        ...     config = root / "config.yml"
+        ...     _ = config.write_text(config.read_text().replace(
+        ...         "scopes:\\n", "scopes:\\n  export: {}\\n"))
+        ...     apply_move(plan_move(root, [("StRS-default-001", "export")]))[1]
+        'Mapping: requirements/mappings/move-...-1.yml'
+    """
+    before = marker_scan(plan.root)["marker_counts"]
+    backup = Path(tempfile.mkdtemp(prefix="okfreq-move-"))
+    copies: dict[Path, Path] = {}
+    created: list[Path] = []
+    folders: list[Path] = []
+    try:
+        for number, path in enumerate([*plan.changes, *plan.removed]):
+            copy = backup / f"{number}-{path.name}"
+            shutil.copy2(path, copy, follow_symlinks=False)
+            copies[path] = copy
+
+        def changes(step: str) -> None:
+            for path, change in plan.changes.items():
+                if change.step == step:
+                    _write(step, path, change.data)
+
+        def creations(step: str) -> None:
+            for path, (change, model) in plan.created.items():
+                if change.step == step:
+                    _make_folders(path.parent, folders)
+                    _create(step, path, change.data, created)
+                    if model is not None:
+                        shutil.copymode(model, path)
+
+        # First the retired IDs, so that no number becomes free.
+        changes("settings")
+        creations("new")
+        changes("requirement")
+        changes("source")
+        for path in plan.removed:
+            _remove(path)
+        changes("log")
+        creations("log")
+        creations("mapping")
+        # Last, because the projection reads the titles of the targets from the disk.
+        _project_requirements(plan)
+        summary = _check(plan, before)
+    except BaseException as exc:
+        left = _restore(plan.project, copies, created, folders)
+        if isinstance(exc, KeyboardInterrupt):
+            reason = "Interrupted."
+        else:
+            reason = str(exc) or type(exc).__name__
+        if left:
+            raise MoveFailedError("\n".join([reason, *left])) from exc
+        shutil.rmtree(backup, ignore_errors=True)
+        raise MoveFailedError(f"{reason}\nNothing was changed.") from exc
+    shutil.rmtree(backup, ignore_errors=True)
+    return [
+        f"Moved {_counted(len(plan.moves), 'requirement')}. Trace check: {summary}",
+        f"Mapping: {plan.mapping_label}",
+        "Run okfreq update-coverage and okfreq lint to refresh generated fields and indexes.",
+    ]

@@ -43,6 +43,7 @@ from okf_schema.okfreq.core import (
     write_report_schema,
 )
 from okf_schema.okfreq.html_report import build_html_reports, check_targets, write_html_reports
+from okf_schema.okfreq.move import UnusableMovesError, apply_move, plan_move, read_moves
 from okf_schema.okfreq.trace_compare import (
     TraceCompareError,
     UnknownOldIdError,
@@ -596,7 +597,7 @@ def _portable(text: str, stream: Literal["stdout", "stderr"]) -> str:
 
 
 class _UnusableInput(click.ClickException):
-    """Input that cannot be compared: exit code 2, never mistaken for differences."""
+    """Input that cannot be read: exit code 2, never mistaken for differences or a refusal."""
 
     exit_code = 2
 
@@ -654,6 +655,79 @@ def trace_compare(
     click.echo(result.summary)
     if result.differences:
         raise click.exceptions.Exit(1)
+
+
+# @implements_req SwRS-OKFSCHEMA-OKFREQ-022
+@okfreq.command("move")
+@click.argument("identifier", required=False, metavar="[ID]")
+@click.option("--scope", help="Target scope of ID, as named in config.yml.")
+@click.option(
+    "--from",
+    "moves_file",
+    type=click.Path(exists=True, dir_okay=False),
+    help="JSON (.json) or YAML file of requirement ID to target scope.",
+)
+@click.option(
+    "--mapping",
+    "mapping_file",
+    type=click.Path(dir_okay=False),
+    help="Write the old-to-new ID mapping there instead of <bundle>/mappings/.",
+)
+@click.option("--path", default=".", type=click.Path())
+@click.option("--yes", is_flag=True, help="Write the changes; without it, only preview them.")
+def move(
+    identifier: str | None,
+    scope: str | None,
+    moves_file: str | None,
+    mapping_file: str | None,
+    path: str,
+    yes: bool,
+) -> None:
+    """Move requirement ID, or those of a file, to another scope.
+
+    .. versionadded:: 0.22.0
+
+    Each requirement gets the next ID of its target scope and keeps its UUID, text,
+    lifecycle and approval. Relations, citations, links and markers follow, the old ID is
+    retired and the trace is checked. Without --yes, the changes are only previewed. Exit
+    code 0 for a preview or a completed move, 1 for a refusal or a failure, 2 for a usage
+    error or an unusable --from file.
+
+    Args:
+        identifier:
+            ID of the one requirement to move, with --scope.
+        scope:
+            Its target scope.
+        moves_file:
+            Bulk mode: a mapping of requirement ID to target scope.
+        mapping_file:
+            Where to write the old-to-new ID mapping.
+        path:
+            Project or bundle folder.
+        yes:
+            Write the changes.
+
+    Examples:
+        Preview, then move one requirement::
+
+            okfreq move SwRS-DEMO-CORE-004 --scope export
+            okfreq move SwRS-DEMO-CORE-004 --scope export --yes
+    """
+    if moves_file is not None:
+        if identifier is not None or scope is not None:
+            raise click.UsageError("--from takes neither ID nor --scope.")
+        try:
+            requests = read_moves(moves_file)
+        except UnusableMovesError as exc:
+            raise _UnusableInput(str(exc)) from exc
+    elif identifier is not None and scope is not None:
+        requests = [(identifier, scope)]
+    else:
+        raise click.UsageError("Give ID with --scope, or --from FILE.")
+    plan = plan_move(_root(path), requests, source=moves_file, mapping_file=mapping_file)
+    closing = apply_move(plan) if yes else ["Nothing was written. Pass --yes to apply."]
+    for line in [*plan.report, *closing]:
+        click.echo(_portable(line, "stdout"))
 
 
 @okfreq.command("in-file")

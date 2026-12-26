@@ -57,7 +57,8 @@ default_owner_email: gaetan@xeberon.net
 
 When a user creates a native requirement, `okfreq` SHALL allocate a collision-safe
 configured ID and UUID, validate its hierarchy, and write the tier-specific StRS
-or SwRS authoring format without changing existing requirements.
+or SwRS authoring format without changing existing requirements. The number of an
+ID that `okfreq move` retired or gave counts like any other.
 
 ### Scenario S1: Create a stakeholder requirement
 
@@ -88,7 +89,8 @@ or SwRS authoring format without changing existing requirements.
 
 - GIVEN requirements of a level and scope whose highest number is N, or a retired ID
   with a higher number recorded in `retired_ids`
-- WHEN a requirement file is deleted and the user runs `okfreq new` for that level and scope
+- WHEN a requirement file is deleted or moved to another scope and the user runs
+  `okfreq new` for that level and scope
 - THEN the new ID uses one more than the highest number among existing and retired IDs,
   so a number freed by deletion is never handed out again
 

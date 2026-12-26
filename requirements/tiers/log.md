@@ -39,6 +39,25 @@
 
 ## 2026-12-26
 
+### Move a requirement to another scope
+
+- Why: an ID holds its scope, so reorganising scopes meant `okfreq new` and
+  `okfreq supersede` for each requirement, which left a retired file behind every time.
+- Added: [SwRS-OKFSCHEMA-OKFREQ-022](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-022.md), proposed,
+  for `okfreq move`.
+- Amended: [SwRS-OKFSCHEMA-OKFREQ-002](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-002.md) and
+  [SwRS-OKFSCHEMA-OKFREQ-011](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-011.md): the number of a
+  moved ID counts and is never given again.
+- Decision: a moved requirement keeps its approval, because only its number changes, and
+  nothing stays at the old ID but `retired_ids` and the mapping file. There is no
+  forwarding requirement.
+- Decision: `okfreq move` is the only way to change an ID. The packaged guideline and
+  skills say so; the default configuration and the schemas are unchanged.
+- Also: `okfreq retire` now shares the `config.yml` write, which adds the ID to
+  `retired_ids` and leaves every other line as written, without folding long values again.
+- Verification: `tests/test_okfreq_move.py`, the `move_requirement` outcome of the
+  showcase and `just preflight`.
+
 ### Compare two traces after renumbering or merging requirements
 
 - Why: moving requirements to other scopes or merging them rewrites markers, and nothing

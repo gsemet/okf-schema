@@ -123,7 +123,9 @@ the warning go away. `lint` and `validate` do not check this entry.
 
 ## Configuration and ownership
 
-The bundle root owns `config.yml` and `guidelines/`; its `tiers/` owns `_schema/`
+The bundle root owns `config.yml`, `guidelines/` and, once a requirement has
+moved, `mappings/` (old to new IDs, written by `okfreq move` and committed; never
+under `tiers/`, not created by `okfreq init`); its `tiers/` owns `_schema/`
 and requirement documents. Source and test scan paths are project-relative,
 whereas tier folders are relative to `tiers/`.
 
@@ -417,6 +419,7 @@ The CLI checks files; it does not render tooltips or find marker lines for edito
 | Inspect scope and hierarchy | `okfreq scope .`, `okfreq graph . --json` |
 | Inspect lifecycle health | `okfreq status .` |
 | Inspect marker evidence | `okfreq trace . --json` |
+| Move to another scope | `okfreq move ID --scope SCOPE`, or `okfreq move --from FILE`; preview, then `--yes`: see [the procedure](#move-a-requirement). |
 | Check evidence after renumbering or merging | `okfreq trace-compare before.json after.json --mapping mapping.yml`, see [the procedure](#check-traces-after-renumbering-or-merging). |
 | Archive explicitly | `okfreq archive ID --path . --yes` sets `deprecated`, never deletes. |
 | Supersede explicitly | `okfreq supersede OLD NEW [NEW2...] --path . --yes` sets `superseded`, writes `superseded_by` (the first NEW, as a `/` path from `tiers/`) and `replaced_by` (the other NEWs, as IDs) and preserves identity; then run `okfreq update-coverage` to refresh `supersedes`. Validation requires a `superseded_by` on every superseded requirement, forbids it and `replaced_by` otherwise, and rejects unknown, self, repeated or cyclic targets. |
@@ -496,18 +499,104 @@ regenerate it. Execute the project's actual tests separately and report their
 results independently from marker percentages. For broad drift audits locate
 the installed `okfreq-gardening` skill by name.
 
+## Move a requirement
+
+The ID of a requirement holds its scope. When a requirement belongs to another
+scope, `okfreq move` is the only way to give it a new ID: never edit an `id`,
+rename a file or rewrite markers by hand, and never recreate it with `new` and
+`supersede`. Move only what the user asked to move.
+
+The moved requirement keeps its UUID, text, lifecycle, `owner_email` and, when
+approved, `approved_by` and `approved_at`. It gets the next number of the target
+scope and the old ID is added to `retired_ids`; nothing else stays at the old ID.
+The tier does not change. The target scope must be in `config.yml`.
+
+1. Preview. Nothing is written without `--yes`:
+
+```bash
+okfreq move ID --scope SCOPE --path .
+okfreq move --from moves.yml --path .    # many at once
+```
+
+The bulk file is one flat mapping of requirement ID to target scope (`.json` is
+read as JSON, any other name as YAML); numbers are given in the order of the file.
+
+```yaml
+SwRS-SHOP-CORE-004: export
+SwRS-SHOP-EXPORT-002: core
+```
+
+2. Read the preview to the user: each old and new ID and file, `owner:` (an
+   approved requirement gets another owner; `no owner` when there is none), the
+   requirements that name a moved one (`approved, approval kept` marks an approved
+   one whose authored text is edited), the markers per file, and `Cited elsewhere,
+   not changed`.
+3. Apply with the same command and `--yes`. It prints the trace check, the path of
+   the mapping file and what to run next.
+4. Run `okfreq update-coverage .` and `okfreq lint .`, then the tests.
+5. Correct each listed citation, and commit the move together with its mapping
+   file, `<bundle>/mappings/move-<date>-<n>.yml`. `--mapping FILE` writes it to a
+   new file elsewhere instead.
+
+What is rewritten: the file (new ID in the folder of the target scope, old file
+removed); the relation fields of every requirement, `superseded_by` paths, other
+frontmatter text (not `external_id` nor `external_url`), bodies and links; markers
+of the three keywords in the configured source and test directories, with their
+`#S<n>` fragments, every other byte kept; `retired_ids`; one entry per requirement
+in `tiers/log.md`, whose history is never rewritten; and the mapping file. An ID
+after an escape such as `\n`, in a double-quoted value or in code, is whole. A
+`[Note]: some words` line that is no Markdown link is text.
+
+What is only listed, with file and line: every other old ID in the project folder,
+such as documents, scripts, a docstring or the second ID of a marker comment,
+authored text of an `index.md`, `report_example` in `config.yml`, and a web
+address. With git these are the files git tracks or does not ignore, else all of
+them outside `.git`, `.venv`, `node_modules` and `__pycache__`. Binary files and
+the log history are not listed. Links of `tiers/log.md` to a moved file become
+`W2` warnings; leave the history as it is.
+
+Refused, with exit code 1 and nothing written, all problems printed together:
+
+| Message | What to do |
+|---|---|
+| `unknown requirement: ID` | Check the ID with `okfreq index .`. |
+| `unknown scope: NAME; config.yml has: ...` | Use a configured scope; adding one is the user's decision. |
+| `ID is already in scope NAME.` | Nothing to move. |
+| `ID is approved, and tier TIER cannot be approved in scope NAME (approval_lock is false). ...` | Ask the owner to allow it in `config.yml`, or keep the requirement where it is. Never drop the approval. |
+| `NEW does not match markers.id_pattern: its markers would not be read.` | Report the `id_token` of the scope or the pattern to the user. |
+| `NEW is already named by markers in FILE, FILE: correct them first.` | Fix the wrong markers, then preview again. |
+| `requirement ID collision: NEW` | A file of that name exists; inspect it. |
+| `FILE leaves the project; it is not changed.` | A file to change is a link that leaves the project. |
+| `FILE already exists; choose another name.` | Give `--mapping` a new file. |
+| `FILE names no requirement to move.` | The bulk file is empty. |
+
+Exit code 2 is a usage error or an unusable `--from` file (one `Error:` line:
+`cannot be read as JSON`, `cannot be read as YAML`, `is not a mapping of
+requirement ID to scope.`, `ID must map to the name of one scope.`, `the ID KEY
+must be a text; put it in quotes.`, `ID is there twice.`). Fix the file.
+
+**Recovery.** A move is all or nothing. If a write or the trace check fails, or it
+is interrupted with Ctrl-C, every file gets its former content back and the message
+ends with `Nothing was changed.`: fix the reason and preview again. If a file
+cannot be put back, the message lists `Restore FILE from COPY` (the copy is kept)
+or `Delete FILE`: do exactly that, or restore from version control, and check that
+the project is clean before anything else. A process killed from outside restores
+nothing and prints nothing: the copies stay in an `okfreq-move-*` folder of the
+system's temporary folder, and version control is the other way back.
+
 ## Check traces after renumbering or merging
 
-Run this check whenever requirements are renumbered, merged or purged: it shows
-that each file and each marker is still there, under its new ID. It does not
-change requirements or markers, and writing the mapping is your job.
+Run this check whenever requirements are merged or purged: it shows that each
+file and each marker is still there, under its new ID. It does not change
+requirements or markers, and writing the mapping is your job. `okfreq move`
+renumbers, writes its own mapping and runs this check itself.
 
 1. Before any change, save the trace: `okfreq trace . --json > before.json`.
    Read its `warnings`: a source or test folder that is missing from both traces
    is not compared, so fix it first.
-2. Renumber or merge the requirements and their markers; new IDs come from
-   `okfreq new`. This check does not allow a renumbering by itself: an existing
-   requirement keeps its ID unless its owner asks for the change.
+2. Merge the requirements and rewrite their markers; new IDs come from
+   `okfreq new`. This check does not allow an ID change by itself: an existing
+   requirement keeps its ID, which only `okfreq move` changes, on request.
 3. Save the trace again: `okfreq trace . --json > after.json`.
 4. Write the mapping of old ID to new ID, then compare:
 

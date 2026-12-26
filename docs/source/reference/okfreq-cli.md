@@ -17,9 +17,12 @@ okfreq COMMAND --help
 | `okfreq new swrs TITLE --description TEXT --project TEXT --derives-from ID [--derives-from ID]... [--scope NAME] [--origin NAME] [--lifecycle draft\|proposed] [--path PATH]` | Create a software requirement derived from one or more configured parent requirements. `--user-need` is rejected for derived tiers. `--lifecycle` works as for StRS. In mode `linked-swrs-and-acceptance-paths` the body gets numbered `### Scenario S<n>:` headings and a pre-filled `scenarios:`. |
 | `okfreq import SOURCE [--path PATH]` | Merge configuration while preserving destination values on conflicts and preserving unknown keys. |
 | `okfreq config-merge SOURCE [--path PATH]` | Explicit spelling of the same conflict-preserving configuration merge. |
+| `okfreq move ID --scope SCOPE [--mapping FILE] [--path PATH] [--yes]` or `okfreq move --from FILE ...` | Move requirements to another scope under new IDs; see {ref}`move a requirement <okfreq-move>`. |
 
 The configured `id_policy` controls allocation. The current implementation
-supports `scope-prefix-sequence`; it never renumbers existing documents.
+supports `scope-prefix-sequence`. An existing ID changes only through
+{ref}`okfreq move <okfreq-move>`, on request; no other command renumbers a
+requirement.
 
 ## Inspect and validate
 
@@ -66,7 +69,7 @@ A symbolic link, to a file or to a directory, or a Windows junction inside
 `tiers/` whose target is outside `tiers/` (`_schema/` included) is refused by
 every command that loads the requirements: `validate`, `lint`, `index`, `search`,
 `trace`, `status`, `graph`, `update-coverage`, `generate-report`, `new strs`,
-`new swrs`, `archive`, `retire` and `supersede`. The command prints on standard
+`new swrs`, `archive`, `retire`, `supersede` and `move`. The command prints on standard
 error:
 
 ```text
@@ -149,14 +152,15 @@ unavailable. A missing stem in a known bundle is `E10`. Warnings do not make `ok
 
 ## Compare traces after renumbering or merging
 
-Renumbering or merging requirements means rewriting their markers by hand or by
-script. `trace-compare` shows that every file and every marker is still there,
-under its new ID. Save a trace before the change and one after it, write which
+{ref}`okfreq move <okfreq-move>` renumbers a requirement, rewrites its markers and
+runs this check itself. Merging requirements means rewriting their markers by hand
+or by script: `trace-compare` shows that every file and every marker is still
+there, under its new ID. Save a trace before the change and one after it, write which
 old ID became which new ID, then compare:
 
 ```bash
 okfreq trace --json > before.json
-# renumber or merge the requirements and their markers
+# merge the requirements and rewrite their markers
 okfreq trace --json > after.json
 okfreq trace-compare before.json after.json --mapping mapping.yml
 ```
@@ -441,6 +445,202 @@ $ okfreq new swrs "Palette filters" … --scope palette   # SwRS-…-PALETTE-141
 Deleting a file by hand records nothing: a number freed below the highest is
 still skipped, but the highest one would be allocated again. Use `retire`.
 `okfreq validate` reports an error for a requirement whose ID is in `retired_ids`.
+
+(okfreq-move)=
+
+## Move a requirement
+
+```bash
+okfreq move ID --scope SCOPE [--mapping FILE] [--path PATH] [--yes]
+okfreq move --from FILE [--mapping FILE] [--path PATH] [--yes]
+```
+
+The ID of a requirement holds its scope. `okfreq move` gives it the next ID of
+another scope, and it stays the same requirement: same UUID, text, lifecycle and
+`owner_email`, and, when it is approved, the same `approved_by` and `approved_at`.
+Everything that okfreq reads follows it, the old ID is retired and never given
+again, and a file records which old ID became which new one. A requirement of any
+lifecycle can be moved. This is the only way to change an ID.
+
+Give `ID` with `--scope`, or `--from` alone; any other combination is a usage
+error. The scope is matched without regard to case and must be in `config.yml`.
+The tier does not change.
+
+The new ID is `<tier prefix>-<scope token>-<number>`, numbered as by
+`okfreq new`: one more than the highest number that an existing or retired ID of
+that tier and scope has.
+
+### Move many at once
+
+The bulk file is one flat mapping of requirement ID to the name of the target
+scope. A name that ends in `.json` is read as JSON, any other name as YAML, in the
+encodings of the {ref}`mapping file <okfreq-trace-compare>`.
+
+```yaml
+SwRS-SHOP-CORE-004: export
+SwRS-SHOP-CORE-007: export
+SwRS-SHOP-EXPORT-002: core
+```
+
+All moves happen in one run: numbers are given in the order of the file, and
+requirements may go in both directions and cite one another.
+
+### Preview, then apply
+
+Without `--yes`, the command writes nothing and prints what it would do:
+
+```text
+SwRS-SHOP-CORE-004 -> SwRS-SHOP-EXPORT-001 (scope core -> export, approval kept)
+  requirements/tiers/swrs/core/SwRS-SHOP-CORE-004.md
+  -> requirements/tiers/swrs/export/SwRS-SHOP-EXPORT-001.md
+  owner: alice@example.org -> bob@example.org
+Requirements that name it: 2
+  requirements/tiers/strs/core/StRS-SHOP-CORE-001.md
+  requirements/tiers/swrs/core/SwRS-SHOP-CORE-006.md (approved, approval kept)
+Markers: 5 in 2 files
+  src/export.py: 1
+  tests/test_export.py: 4
+Cited elsewhere, not changed: 2
+  docs/export.md:12: SwRS-SHOP-CORE-004
+  requirements/config.yml:31: SwRS-SHOP-CORE-004
+Nothing was written. Pass --yes to apply.
+```
+
+`Requirements that name it` lists the other requirements that the move edits.
+`(approved, approval kept)` marks an approved one whose authored text cites a
+moved requirement: its ID references change, its approval does not.
+
+With `--yes`, the command builds the plan again from the files, so the IDs are
+those of the preview if nothing changed in between. It prints the same report,
+then:
+
+```text
+Moved 1 requirement. Trace check: OK: 41 requirements before, 41 after, 1 mapped; files, marker counts and scenario fragments are the same.
+Mapping: requirements/mappings/move-2026-12-26-1.yml
+Run okfreq update-coverage and okfreq lint to refresh generated fields and indexes.
+```
+
+Run those two commands, correct the citations that were only listed, and commit
+the move with its mapping file.
+
+### What is rewritten
+
+| Where | Change |
+|---|---|
+| Moved requirement | A new file `<tier folder>/<scope folder>/<new ID>.md`; the old file is removed. `id` and `scope` change. Unknown fields, comments and text stay. |
+| Relation fields of every requirement | `derives_from`, `depends_on`, `relates_to`, `replaced_by`, `derived_by`, `supersedes`: old ID to new ID. |
+| `superseded_by` | A path to a moved file becomes the new path, and a relative path of a moved file is rewritten, both from `tiers/` in the `/` form. |
+| Free frontmatter text and bodies of every requirement | Each whole old ID becomes the new one, in code blocks too; `#S<n>` stays. `external_id` and `external_url` are left alone. |
+| Links in requirement bodies | A link to a moved file points to its new path. Relative links of a moved file, and relative paths that the project's schema resolves from the document, are computed again from the new folder. |
+| Generated Links section | Projected again in every requirement the move touches. |
+| Markers | In the configured source and test directories, each marker line that names an old ID gets the new one, for the three keywords. Every other byte of the file stays: line endings, byte order mark, characters that are not UTF-8, file mode and symbolic links. |
+| `config.yml` | The old IDs are added to `retired_ids`; comments and layout stay. |
+| `tiers/log.md` | One entry per moved requirement under today's heading. The history is not rewritten. |
+| Mapping file | `<bundle>/mappings/move-<date>-<n>.yml`, old ID to new ID, for this run; `<n>` is the first free number of the day. `--mapping FILE` writes it elsewhere instead, as JSON for a `.json` name, and refuses an existing file. |
+
+Only whole IDs are replaced: `SwRS-A-001` is not found in `SwRS-A-0010`. All
+replacements happen at once, so a new ID is never replaced in turn. A web address
+that holds an old ID is not changed; it is listed. In a double-quoted
+frontmatter value and in code, an ID right after an escape such as `\n` is a whole
+one.
+
+A link is an inline link or a reference definition as Markdown reads them. A line
+such as `[Note]: values are rounded`, or a `[TODO]: <old ID>` that names no path,
+is text: its old IDs are replaced and nothing else changes.
+
+The log entry names both IDs and scopes:
+
+```markdown
+- Moved SwRS-SHOP-CORE-004 (Export rows) from scope core to export; it is now
+  SwRS-SHOP-EXPORT-001, approval kept. Its owner was alice@example.org and is now
+  bob@example.org. Also edited, approval kept: SwRS-SHOP-CORE-006. The old number is never reused.
+```
+
+"Also edited" names the approved requirements that cite a moved one and do not
+move themselves.
+
+### What is only listed
+
+`Cited elsewhere, not changed` lists, with file, line and old ID, every old ID that
+the move leaves in place in the project folder: in documents, scripts, sources and
+tests outside a marker (a docstring, or the second ID of a marker comment),
+authored text of an `index.md`, and settings of `config.yml` such as
+`report_example`. With git, the files are those git tracks or does not ignore.
+Without a repository, without the `git` program, or when `git` fails, every file
+outside `.git`, `.venv`, `node_modules` and `__pycache__` is read. Binary files are
+skipped, and the list is never cut. The log history, the mapping files and the
+bulk file are not listed. When links of `tiers/log.md` point to a file that moves,
+one line says how many: `okfreq validate` reports them as `W2` warnings.
+
+### Owner
+
+The owner of a requirement is its `owner_email`, else the default of its tier and
+scope. A requirement with its own `owner_email` never changes owner by moving. When
+an approved requirement gets another owner, its approval is kept, and the preview
+and the log entry name the former and the new owner (`no owner` when there is
+none).
+
+### Refusals and exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | A preview, or a completed move. |
+| 1 | A refusal or a failure. |
+| 2 | A usage error, or an unusable or missing `--from` file. |
+
+These refusals are checked before anything is written, in the preview too. All the
+problems of a run are printed together.
+
+| Message | Cause and remedy |
+|---|---|
+| `unknown requirement: ID` | No requirement has this ID. |
+| `unknown scope: NAME; config.yml has: core, export` | Use a configured scope, or add it to `config.yml` first. |
+| `ID is already in scope NAME.` | The ID already has the prefix and token of the target scope. |
+| `ID is approved, and tier TIER cannot be approved in scope NAME (approval_lock is false). Ask the owner to allow it in config.yml, or keep the requirement where it is.` | An approved requirement cannot go where its tier is not lockable. |
+| `NEW does not match markers.id_pattern: its markers would not be read.` | Correct the scope's `id_token` or `markers.id_pattern`. |
+| `NEW is already named by markers in FILE, FILE: correct them first.` | A marker names the ID that the move would give. |
+| `requirement ID collision: NEW` | The target file already exists. |
+| `FILE leaves the project; it is not changed.` | A file to change is a link that leaves the project. |
+| `FILE already exists; choose another name.` | The `--mapping` file exists. |
+| `FILE names no requirement to move.` | The bulk file is empty, or `{}`. |
+
+A requirement whose ID does not fit its scope, because the `id_token` changed or
+the `scope` field was edited by hand, is not "already in" that scope: moving it
+there gives it a new number.
+
+An unusable bulk file ends with exit code 2, one `Error:` line on standard error
+and nothing on standard output:
+
+| Message | Cause |
+|---|---|
+| `FILE cannot be read as JSON: DETAIL` (or `as YAML`) | The file does not parse. |
+| `FILE is not a mapping of requirement ID to scope.` | It is not one mapping. |
+| `FILE: ID must map to the name of one scope.` | A value is not a text, or is `null`. |
+| `FILE: the ID KEY must be a text; put it in quotes.` | A key is not a text. |
+| `FILE: ID is there twice.` | An ID is written twice. |
+
+### When a move fails
+
+A move is all or nothing. Before the first write, a copy of every file to change or
+remove goes to an `okfreq-move-*` folder of the system's temporary folder. After
+writing, the markers are scanned again and compared as by
+{ref}`trace-compare <okfreq-trace-compare>`, and no old ID may still be a
+requirement. If a write or this check fails, or you press Ctrl-C, every file gets
+its former content back, created files and folders are removed, and the message
+ends with `Nothing was changed.`
+
+When a file cannot be put back, the others are, the copy is kept, and the message
+lists each such file: `Restore FILE from COPY`, or `Delete FILE` for a file the
+move created. Do what it says, or restore the files from version control.
+
+### Limits
+
+- A process killed from outside restores nothing and prints nothing. The copies
+  stay in the `okfreq-move-*` folder; version control is the other way back.
+- A move changes a scope, not a tier. It does not merge or split requirements,
+  choose a number, move source or test files, or renumber scenarios.
+- Only the files okfreq reads are rewritten. IDs in other documents, scripts,
+  repositories or tools are yours to correct, from the list and the mapping file.
 
 ## See also
 

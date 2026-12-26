@@ -23,6 +23,7 @@ requirements/
 ├── config.yml                 # tiers, scopes, marker keywords, coverage mode
 ├── guidelines/
 │   └── requirements.guidelines.md
+├── mappings/                  # old to new IDs, written by okfreq move
 └── tiers/                     # this folder is the OKF bundle
     ├── index.md
     ├── log.md
@@ -31,7 +32,8 @@ requirements/
     └── swrs/                  # SwRS-<scope>-<number>.md
 ```
 
-`okfreq init requirements` creates it. The source and test folders that the markers are read
+`okfreq init requirements` creates it, except `mappings/`: `okfreq move` writes it when
+requirements move, and you commit it. The source and test folders that the markers are read
 from are set per scope in `config.yml`; a new project reads `src` and `tests`.
 
 The complete rules are in the
@@ -112,8 +114,9 @@ The service SHALL write the selected rows as CSV.
 ```
 
 You create files like these with `okfreq new strs` and `okfreq new swrs`, which choose the ID and
-the UUID. An ID has the form `<prefix>-<scope>-<number>`, and it is never renumbered or reused, even
-after the requirement is retired. Leave out `annotation_exemption` and `okfreq validate` refuses the
+the UUID. An ID has the form `<prefix>-<scope>-<number>`. It changes only through `okfreq move`,
+which moves the requirement to another scope and keeps its UUID, and an old ID is never reused, even
+after the requirement is retired or moved. Leave out `annotation_exemption` and `okfreq validate` refuses the
 file:
 
 <!-- invalid: swrs-without-exemption file=requirements/tiers/swrs/SwRS-demo-002.md expect=error message="'annotation_exemption' is a required property" -->

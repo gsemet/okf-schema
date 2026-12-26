@@ -195,7 +195,9 @@ uv run okfreq new swrs "The export returns the selected rows as CSV" --path requ
 The commands print the created file paths. In this empty bundle the IDs are
 `StRS-default-001` and `SwRS-default-001`. If using an existing bundle, use the
 actual allocated IDs in every later command and marker. IDs and UUIDs remain
-stable when wording changes; do not renumber them to rearrange files.
+stable when wording changes; never renumber them by hand. When a requirement
+belongs to another scope, [`okfreq move`](../reference/okfreq-cli.md) is the
+only way to give it a new ID; it keeps the UUID and rewrites the references.
 
 The statements use EARS-style wording: a condition or trigger, followed by one
 observable `SHALL` response. The generated headings repeat the frontmatter titles.

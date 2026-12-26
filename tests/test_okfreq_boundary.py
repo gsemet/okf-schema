@@ -56,6 +56,10 @@ LINK_MAKERS: dict[str, Callable[[Path, Path], None]] = {
 
 def _requirements(tmp_path: Path) -> Path:
     root = init_requirements(tmp_path)
+    # A second scope, so that ``move`` has somewhere to go.
+    config = root / "config.yml"
+    text = config.read_text(encoding="utf-8").replace("scopes:\n", "scopes:\n  export: {}\n")
+    config.write_text(text, encoding="utf-8")
     create_requirement(
         root, "StRS", "Export", "The tool SHALL export.", user_need="Export.", **COMMON
     )
@@ -128,7 +132,7 @@ def _invoke(root: Path, args: list[str]):
 
 NEW_REQUIREMENT = ["--description", "The tool SHALL second.", "--project", "demo"]
 
-# The 14 commands that load the requirements, then the same ones with their options.
+# The 15 commands that load the requirements, then the same ones with their options.
 OKFREQ_COMMANDS = {
     "validate": ["validate", "{r}"],
     "lint": ["lint", "{r}"],
@@ -153,6 +157,7 @@ OKFREQ_COMMANDS = {
     "archive": ["archive", "SwRS-default-001", "--path", "{r}", "--yes"],
     "retire": ["retire", "SwRS-default-002", "--path", "{r}", "--yes"],
     "supersede": ["supersede", "SwRS-default-001", "SwRS-default-002", "--path", "{r}", "--yes"],
+    "move": ["move", "SwRS-default-001", "--scope", "export", "--path", "{r}"],
     "validate-json": ["validate", "{r}", "--json"],
     "lint-check": ["lint", "{r}", "--check"],
     "lint-diff": ["lint", "{r}", "--diff"],

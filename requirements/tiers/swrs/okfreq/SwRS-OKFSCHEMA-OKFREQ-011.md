@@ -53,6 +53,9 @@ default_owner_email: gaetan@xeberon.net
 
 When a confirmed retire operation targets an unreferenced draft requirement, okfreq SHALL delete the requirement, record its ID as retired, and SHALL NOT allocate that number again.
 
+`okfreq move` records the former ID of a moved requirement in `retired_ids` in the same
+way, whatever its lifecycle; that number is not allocated again either.
+
 ### Scenario S1: Retire a draft
 
 - GIVEN a draft requirement that no other requirement or source or test marker references

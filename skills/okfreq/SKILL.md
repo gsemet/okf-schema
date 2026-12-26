@@ -151,7 +151,8 @@ satisfied. It is not an issue title, design choice, code comment, or task.
 | Implement a software requirement | Change code and focused tests together, add source/test markers near the evidence, run tests, then refresh coverage explicitly. |
 | Place a new requirement | Read `okfreq scope .`: each scope may carry a `title` and a `description` saying what it holds. Pick the scope whose description fits, and say so when none does instead of inventing one. A scope with `follows` implements a published standard: require only what the product adds or changes, and write each difference in `known_deviation` (`W008` warns when the scope follows no standard); see [references/operations.md](references/operations.md#standards-and-known-deviations). |
 | Inspect gaps or change impact | Use `trace`, `graph`, `status`, validation, and reports without mutating authored content. |
-| Renumber, merge or purge requirements, when the owner asks | Save `okfreq trace . --json` before and after, then run `okfreq trace-compare` with a mapping of old ID to new ID: follow [the procedure](references/operations.md#check-traces-after-renumbering-or-merging). |
+| Move a requirement to another scope, when the user asks | Run `okfreq move`, the only way to change an ID: preview, then `--yes`; follow [the procedure](references/operations.md#move-a-requirement). |
+| Merge or purge requirements, when the owner asks | Save `okfreq trace . --json` before and after, then run `okfreq trace-compare` with a mapping of old ID to new ID: follow [the procedure](references/operations.md#check-traces-after-renumbering-or-merging). |
 | Embed or restyle the HTML report in another site | Run `generate-report --html-chunks`, then follow `references/embedding.md`: format-number check, names, recipes, checks. Use case diagrams are drawn at generation (needs `okf-schema[diagrams]` and Chromium; `--require-diagrams` fails without). |
 | Audit or reconcile a brownfield bundle | Use `okfreq-gardening`, which extends this skill with an explicit maintenance workflow. |
 | Troubleshoot generic OKF structure or schemas | Use `okf-schema`. |
@@ -340,8 +341,10 @@ format, not a generic document heading.
    comments, Markdown bodies, and authored relationships.
 2. Never invent stakeholder intent, evidence, verification results, approval,
    exemptions, or lifecycle transitions.
-3. Never renumber an existing requirement. Allocate new identities through
-   `okfreq new` under the configured ID policy.
+3. Never change the ID of an existing requirement by hand. It changes only through
+   `okfreq move`, on the user's request
+   ([procedure](references/operations.md#move-a-requirement)). Allocate new
+   identities through `okfreq new` under the configured ID policy.
 4. Never treat generated `derived_by`, `supersedes`, `implemented_in_files`,
    `tested_in_files`, `accepted_in_files` or `default_owner_email` as authored
    truth.

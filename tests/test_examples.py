@@ -37,11 +37,12 @@ def test_okfreq_showcase_runs_in_an_empty_project(tmp_path: Path) -> None:
     script = Path(__file__).parents[1] / "examples/okfreq-examples/showcase.py"
     namespace = runpy.run_path(str(script))
     outcomes = namespace["run_showcase"](tmp_path / "shipping")
-    assert len(outcomes) == 18
+    assert len(outcomes) == 19
     assert "missing_markers" in outcomes
     assert "trace_compare" in outcomes
     assert "known_deviations" in outcomes
     assert "wording_rules" in outcomes
+    assert "move_requirement" in outcomes
     assert "acceptance_paths" in outcomes
     assert "okf_projection" in outcomes
     assert (tmp_path / "shipping/dist/requirements-report.json").is_file()

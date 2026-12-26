@@ -10,7 +10,7 @@ notes. Unknown properties are allowed and must be preserved.
 | Field | Required | Ownership | Meaning |
 |---|---:|---|---|
 | `type` | yes | authored | Configured tier, such as `StRS` or `SwRS`. |
-| `id` | yes | authored | Stable human-readable identifier. Never renumber an existing ID. |
+| `id` | yes | authored | Stable human-readable identifier. Never change an ID by hand: `okfreq move` is the only way. A move gives a new ID in another scope and keeps `uuid`, lifecycle, `approved_by` and `approved_at` (see {ref}`okfreq-move`). |
 | `uuid` | yes | authored | Globally unique identity. Native requirements receive a generated UUID; imported requirements must provide one. |
 | `title` | yes | authored | Short human-readable name: present tense, no imperative, no final period. |
 | `description` | yes | authored | The requirement statement. It should describe observable, bounded behavior or intent. |
