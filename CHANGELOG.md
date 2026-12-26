@@ -1,5 +1,9 @@
 ## Unreleased
 
+### Feat
+
+- **okfreq**: warn on a requirement in force with no marker
+
 ### Fix
 
 - **okfreq**: refuse a junction that leaves the bundle, with exit 2
