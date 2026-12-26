@@ -46,7 +46,7 @@ For the boundary between marker linkage and executed test-result evidence, see
    [Acceptance paths](../reference/okfreq-acceptance-paths.md) and
    [Why `okfreq` measures acceptance paths](../explanation/okfreq-acceptance-paths.md)).
 4. Create a stakeholder requirement:
-   `okfreq new strs "Export report" --description "When report export is requested, the reporting capability SHALL make a portable report available." --user-need "Users need a portable report for offline review." --project demo`.
+   `okfreq new strs "A user exports a portable report" --description "When report export is requested, the reporting capability SHALL make a portable report available." --user-need "Users need a portable report for offline review." --project demo`.
    This creates a draft `StRS` with a generated UUID and stable ID such as
    `StRS-default-001`. A `draft` is a proposal not implemented yet: when the
    requirement describes code that already exists, add `--lifecycle proposed`.
@@ -55,7 +55,7 @@ For the boundary between marker linkage and executed test-result evidence, see
    behavior, the preserved user need, and rationale/constraints. It does not
    contain software scenarios or verification notes.
 5. Create a software requirement with its parent:
-   `okfreq new swrs "Write CSV" --description "When export is requested, the service SHALL write the selected rows as UTF-8 CSV." --project demo --derives-from StRS-default-001`.
+   `okfreq new swrs "The export writes the selected rows as CSV" --description "When export is requested, the service SHALL write the selected rows as UTF-8 CSV." --project demo --derives-from StRS-default-001`.
    Native `SwRS` documents must derive from at least one `StRS`. Keep the
    `derives_from` relationship authored; reverse `derived_by` links are computed.
    Fill both generated GIVEN-WHEN-THEN scenarios and the verification notes.
@@ -123,8 +123,12 @@ by marker pairs; one SwRS is one observable behaviour with a scenario for each
 refusal and boundary; a rule shared by many features is written once and cited
 with `depends_on`; IDs are created by `okfreq new`, never reused (a draft that
 was never published is discarded with `okfreq retire`), and published
-requirements are archived or superseded rather than deleted. A project may
-override these rules only in its own guideline section.
+requirements are archived or superseded rather than deleted. It also gives the
+form of a requirement per tier (a present-tense title and one EARS statement with
+one `SHALL`), defines a scope as a capability of the product rather than a test
+group or a process, and asks to specify only what the product adds to a published
+standard it relies on, or where it deviates from it. A project may override these
+rules only in its own guideline section.
 
 For an existing or brownfield requirements base, use the `okfreq-gardening`
 skill from the repository's `skills/okfreq-gardening/SKILL.md` package to audit

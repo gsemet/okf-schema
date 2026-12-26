@@ -264,7 +264,7 @@ Initialize and validate a requirements bundle with:
 
 ```bash
 okfreq init my-requirements
-okfreq new strs "Export report" \
+okfreq new strs "A user exports a portable report" \
   --description "When export is requested, the reporting capability SHALL make a portable report available." \
   --user-need "Users need a portable report for offline review." \
   --project demo

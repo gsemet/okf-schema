@@ -11,10 +11,10 @@ From the target project's root:
 
 ```bash
 okfreq init .
-okfreq new strs "Export reports" --path . --project demo \
+okfreq new strs "A user exports portable reports" --path . --project demo \
   --description "The reporting capability SHALL provide portable reports." \
   --user-need "Users need to review reports offline."
-okfreq new swrs "Write CSV" --path . --project demo \
+okfreq new swrs "The export returns CSV" --path . --project demo \
   --description "When export is requested, the service SHALL return CSV." \
   --derives-from StRS-default-001
 ```

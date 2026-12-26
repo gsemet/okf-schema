@@ -21,6 +21,7 @@ implemented_in_files:
 - src/okf_schema/okfreq/core.py
 tested_in_files:
 - tests/test_okfreq.py
+- tests/test_skill_resources.py
 owner: okf-schema maintainers
 verification_method: test
 verification_criteria: Focused regression tests and the complete project
@@ -45,6 +46,8 @@ scenarios:
   title: Identify a requirement when reading its body
 - id: S4
   title: Never reuse a requirement number
+- id: S5
+  title: Guide the form of a requirement
 default_owner_email: gaetan@xeberon.net
 ---
 
@@ -88,6 +91,15 @@ or SwRS authoring format without changing existing requirements.
 - WHEN a requirement file is deleted and the user runs `okfreq new` for that level and scope
 - THEN the new ID uses one more than the highest number among existing and retired IDs,
   so a number freed by deletion is never handed out again
+
+### Scenario S5: Guide the form of a requirement
+
+- GIVEN the guideline that `okfreq init` installs
+- WHEN an author reads it before writing or editing a requirement
+- THEN it states the form of a requirement for each tier: title, statement, user
+  need and rationale
+- AND it states what a scope is and how to treat a published standard that the
+  product relies on
 
 ### Verification notes
 

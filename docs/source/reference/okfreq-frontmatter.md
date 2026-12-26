@@ -12,7 +12,7 @@ notes. Unknown properties are allowed and must be preserved.
 | `type` | yes | authored | Configured tier, such as `StRS` or `SwRS`. |
 | `id` | yes | authored | Stable human-readable identifier. Never renumber an existing ID. |
 | `uuid` | yes | authored | Globally unique identity. Native requirements receive a generated UUID; imported requirements must provide one. |
-| `title` | yes | authored | Short human-readable name. |
+| `title` | yes | authored | Short human-readable name: present tense, no imperative, no final period. |
 | `description` | yes | authored | The requirement statement. It should describe observable, bounded behavior or intent. |
 | `project` | yes | authored | Project or product owning the requirement. |
 | `scope` | yes | authored | Scope used for ownership, allocation, and scan mapping. Choose it from the scope's `description` in `config.yml` (`okfreq scope .` prints it); the reports match a description to a requirement by the exact name, letter case included. See {ref}`describe the scopes <okfreq-scope-descriptions>`. |
