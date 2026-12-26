@@ -2199,7 +2199,14 @@ def marker_scan(root: Path) -> dict[str, Any]:
         known ID to the files of its ``@accepts_req`` markers, and ``scenario_markers``
         lists every test or acceptance marker with its optional ``#S<n>`` fragment and
         first line. ``validation_tests`` stays the raw files of ``@tests_req`` markers
-        on a stakeholder requirement.
+        on a stakeholder requirement. ``marker_counts``, the last key, holds one
+        entry for each requirement of the bundle, in every tier: for ``implements``,
+        ``tests`` and ``accepts``, ``files`` maps each file to its number of markers
+        and ``fragments`` maps each ``S<n>`` to the number of markers that carry it
+        (always empty for ``implements``, whose fragment is not read).
+
+    .. versionchanged:: 0.22.0
+        Add ``marker_counts``, which counts every marker, the repeated ones too.
 
     Raises:
         BundleBoundaryError:
@@ -2224,8 +2231,8 @@ def marker_scan(root: Path) -> dict[str, Any]:
         >>> with TemporaryDirectory() as directory:
         ...     root = init_requirements(Path(directory) / "requirements")
         ...     sorted(marker_scan(root))
-        ['accepted', 'duplicates', 'implemented', 'missing_ids', 'non_leaf',
-         'scenario_markers', 'tested', 'validation_tests', 'warnings']
+        ['accepted', 'duplicates', 'implemented', 'marker_counts', 'missing_ids',
+         'non_leaf', 'scenario_markers', 'tested', 'validation_tests', 'warnings']
     """
     # @implements_req SwRS-OKFSCHEMA-OKFREQ-003
     config = load_config(root)
@@ -2266,6 +2273,15 @@ def marker_scan(root: Path) -> dict[str, Any]:
     }
     requirements = load_requirements(root)
     leaf_levels = _leaf_levels(config)
+    # @implements_req SwRS-OKFSCHEMA-OKFREQ-003
+    counts: dict[str, dict[str, dict[str, dict[str, int]]]] = {
+        identifier: {
+            verb: {"files": {}, "fragments": {}} for verb in ("implements", "tests", "accepts")
+        }
+        for identifier in requirements
+    }
+    result["marker_counts"] = counts
+    verbs = {"implemented": "implements", "tested": "tests", "accepted": "accepts"}
     seen_markers: set[tuple[str, str, str]] = set()
     seen_scenario_markers: set[tuple[str, str, str | None, str]] = set()
     scanned_files: set[tuple[str, Path]] = set()
@@ -2319,6 +2335,15 @@ def marker_scan(root: Path) -> dict[str, Any]:
                         # Requirement reports use portable project-relative paths
                         # regardless of the host platform.
                         relative = file.relative_to(project).as_posix()
+                        # Counted before the repeated markers are dropped below.
+                        if identifier in requirements:
+                            count = counts[identifier][verbs[target]]
+                            count["files"][relative] = count["files"].get(relative, 0) + 1
+                            fragment = match.group("fragment")
+                            if fragment and target != "implemented":
+                                count["fragments"][fragment] = (
+                                    count["fragments"].get(fragment, 0) + 1
+                                )
                         if target != "implemented":
                             line = text.count("\n", 0, match.start("marker")) + 1
                             scenario_key = (target, identifier, match.group("fragment"), relative)

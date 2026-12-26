@@ -336,6 +336,7 @@ The CLI checks files; it does not render tooltips or find marker lines for edito
 | Inspect scope and hierarchy | `okfreq scope .`, `okfreq graph . --json` |
 | Inspect lifecycle health | `okfreq status .` |
 | Inspect marker evidence | `okfreq trace . --json` |
+| Check evidence after renumbering or merging | `okfreq trace-compare before.json after.json --mapping mapping.yml`, see [the procedure](#check-traces-after-renumbering-or-merging). |
 | Archive explicitly | `okfreq archive ID --path . --yes` sets `deprecated`, never deletes. |
 | Supersede explicitly | `okfreq supersede OLD NEW [NEW2...] --path . --yes` sets `superseded`, writes `superseded_by` (the first NEW, as a `/` path from `tiers/`) and `replaced_by` (the other NEWs, as IDs) and preserves identity; then run `okfreq update-coverage` to refresh `supersedes`. Validation requires a `superseded_by` on every superseded requirement, forbids it and `replaced_by` otherwise, and rejects unknown, self, repeated or cyclic targets. |
 | Discard a never-published draft | `okfreq retire ID --path . --reason TEXT --yes` deletes it, lists the ID in `retired_ids` of `config.yml` and logs it in `tiers/log.md`. It refuses a non-draft, a requirement referenced by `derives_from`, `depends_on`, `relates_to`, `superseded_by`, `replaced_by` or a `@implements_req`, `@tests_req` or `@accepts_req` marker, and a missing `--yes`; resolve the reference first. Afterwards run `update-coverage` and `lint`. |
@@ -405,6 +406,65 @@ informational and does not fail validation. For stale coverage preview and
 regenerate it. Execute the project's actual tests separately and report their
 results independently from marker percentages. For broad drift audits locate
 the installed `okfreq-gardening` skill by name.
+
+## Check traces after renumbering or merging
+
+Run this check whenever requirements are renumbered, merged or purged: it shows
+that each file and each marker is still there, under its new ID. It does not
+change requirements or markers, and writing the mapping is your job.
+
+1. Before any change, save the trace: `okfreq trace . --json > before.json`.
+   Read its `warnings`: a source or test folder that is missing from both traces
+   is not compared, so fix it first.
+2. Renumber or merge the requirements and their markers; new IDs come from
+   `okfreq new`. This check does not allow a renumbering by itself: an existing
+   requirement keeps its ID unless its owner asks for the change.
+3. Save the trace again: `okfreq trace . --json > after.json`.
+4. Write the mapping of old ID to new ID, then compare:
+
+```bash
+okfreq trace-compare before.json after.json --mapping mapping.yml
+```
+
+```yaml
+SwRS-SHOP-CORE-004: SwRS-SHOP-PAY-001   # renumbered
+SwRS-SHOP-CORE-005: SwRS-SHOP-PAY-001   # merged into the same requirement
+SwRS-SHOP-CORE-007: null                # purged with no replacement, had no marker
+```
+
+The mapping is one flat mapping; a name ending in `.json` is read as JSON, any
+other as YAML. An ID it does not name keeps its ID (`{}` compares traces that
+should be the same). Entries apply all at once, so `A: B` with `B: A` swaps.
+A new ID may already exist: its own evidence is added to what joins it. An old
+ID may stay in the bundle once no marker names it. Refused: a key that is not a
+text, a value that is neither a text nor `null` (quote a number), an empty ID, an
+old ID written twice, and an old ID that `before.json` does not hold.
+
+Compared for each requirement under its new ID: the set of files of the
+implementation, test and acceptance markers, the number of markers of each of
+the three, and the number of each `#S<n>` fragment of test and acceptance
+markers. A requirement with no marker may not disappear or appear unmapped.
+
+Exit code 0 prints `OK: ...` with the counts: nothing was lost or gained. Exit
+code 2 is unusable input (one `Error:` line naming the file, nothing on standard
+output). Exit code 1 lists the differences; fix the project or the mapping, save
+`after.json` again and compare again:
+
+| Line | What to do |
+|---|---|
+| `file lost`, `N markers before, fewer after` | A marker was dropped: put it back in that file, under the new ID. |
+| `file added`, `N markers before, more after` | A marker was added or given the wrong ID: move it back. Add tests in a separate change. |
+| `#S<n>: ... before, ... after` | Restore the scenario fragment. When a merge had to renumber scenarios on purpose, report each such line with its reason. |
+| `not in the after file` | Create the new requirement, or correct the new ID in the mapping. |
+| `disappeared` or `appeared, and the mapping does not name it` | Add the missing mapping entry only when that renaming is intended; otherwise undo the deletion or creation. |
+| `mapped to null but had N markers` | That requirement had evidence: map it to the requirement that takes it over, or ask before dropping the evidence. |
+| `but still has N markers` | Rewrite the markers that still name the old ID. |
+
+Never edit a saved trace, and never write a mapping entry only to silence a
+line. Traces compare links, not test results: run the tests too. Markers naming
+an unknown ID (`missing_ids`) are not compared; read that list of `after.json`,
+which must hold nothing new. A trace without `marker_counts` comes from an older
+`okfreq`: check out the earlier commit and trace it again with this version.
 
 ## Navigation and authored change history
 

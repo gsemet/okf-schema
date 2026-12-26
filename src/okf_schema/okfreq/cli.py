@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import click
 
@@ -43,6 +43,13 @@ from okf_schema.okfreq.core import (
     write_report_schema,
 )
 from okf_schema.okfreq.html_report import build_html_reports, check_targets, write_html_reports
+from okf_schema.okfreq.trace_compare import (
+    TraceCompareError,
+    UnknownOldIdError,
+    compare_traces,
+    read_mapping,
+    read_trace,
+)
 from okf_schema.skill_cli import _register_install_skills
 
 
@@ -514,6 +521,10 @@ def search(query: str, path: str) -> None:
 def trace(path: str, as_json: bool) -> None:
     """Scan configured source and test directories for markers.
 
+    .. versionchanged:: 0.22.0
+        ``--json`` gains ``marker_counts``, the last key: the number of markers of each
+        verb, file and fragment, for every requirement. ``trace-compare`` reads it.
+
     .. versionchanged:: 0.18.0
         Also reads ``@accepts_req`` and the ``#S<n>`` fragment of test markers; the
         summary gains ``accepted: N`` and ``--json`` gains ``accepted`` and
@@ -536,6 +547,79 @@ def trace(path: str, as_json: bool) -> None:
         f"missing IDs: {len(result['missing_ids'])}"
     )
     click.echo(json.dumps(result, indent=2) if as_json else summary)
+
+
+def _portable(text: str, stream: Literal["stdout", "stderr"]) -> str:
+    """Return *text* on one line that the encoding of *stream* can write, escaped if need be.
+
+    A redirected Windows output is often cp1252, which has no character for many paths.
+    ``errors=None`` makes Click return the stream that ``echo`` writes to; with its
+    ``strict`` default it may wrap a redirected output anew, in UTF-8.
+    """
+    encoding = click.get_text_stream(stream, errors=None).encoding or "utf-8"
+    line = "\\n".join(text.splitlines())
+    return line.encode(encoding, "backslashreplace").decode(encoding)
+
+
+class _UnusableInput(click.ClickException):
+    """Input that cannot be compared: exit code 2, never mistaken for differences."""
+
+    exit_code = 2
+
+    def __init__(self, message: str) -> None:
+        """Keep the message on one line that standard error can write."""
+        super().__init__(_portable(message, "stderr"))
+
+
+# @implements_req SwRS-OKFSCHEMA-OKFREQ-021
+@okfreq.command("trace-compare")
+@click.argument("before", type=click.Path(exists=True, dir_okay=False))
+@click.argument("after", type=click.Path(exists=True, dir_okay=False))
+@click.option(
+    "--mapping",
+    "mapping_file",
+    required=True,
+    type=click.Path(exists=True, dir_okay=False),
+    help="JSON (.json) or YAML file of old requirement ID to new ID, or null.",
+)
+def trace_compare(
+    before: str,
+    after: str,
+    mapping_file: str,
+) -> None:
+    """Check that two `okfreq trace --json` outputs hold the same evidence.
+
+    .. versionadded:: 0.22.0
+
+    BEFORE and AFTER are the saved traces; the mapping says which old requirement ID
+    became which new ID. Exit code 0 when the files, marker counts and scenario
+    fragments are the same, 1 when there are differences, 2 for unusable input.
+    Only the three files are read, and no file is written.
+
+    Args:
+        before:
+            Trace saved before the requirements were renumbered or merged.
+        after:
+            Trace saved afterwards.
+        mapping_file:
+            Mapping of old ID to new ID.
+
+    Examples:
+        Compare after a renumbering::
+
+            okfreq trace-compare before.json after.json --mapping mapping.yml
+    """
+    try:
+        result = compare_traces(read_trace(before), read_trace(after), read_mapping(mapping_file))
+    except UnknownOldIdError as exc:
+        raise _UnusableInput(f"{mapping_file}: {exc}") from exc
+    except TraceCompareError as exc:
+        raise _UnusableInput(str(exc)) from exc
+    for line in result.differences:
+        click.echo(_portable(line, "stdout"))
+    click.echo(result.summary)
+    if result.differences:
+        raise click.exceptions.Exit(1)
 
 
 @okfreq.command("in-file")

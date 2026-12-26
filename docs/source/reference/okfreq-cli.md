@@ -33,11 +33,13 @@ supports `scope-prefix-sequence`; it never renumbers existing documents.
 | `okfreq scope [PATH]` | Print configured scope-to-source/test mappings as JSON, with the `title`, `description` and `apart` of each scope that has them: the place to read what a scope holds before choosing one for a requirement. |
 | `okfreq graph [PATH] [--json]` | Show computed `derived_by` links; `--json` adds authored `derives_from`, `relates_to`, computed `supersedes`, `superseded_by` as one requirement ID (`null` when none) and `replaced_by` as a list of IDs. Exit non-zero for broken targets. |
 | `okfreq trace [PATH] [--json]` | Scan configured source, test and acceptance markers (`@implements_req`, `@tests_req`, `@accepts_req`). |
+| `okfreq trace-compare BEFORE AFTER --mapping FILE` | Check that no marker evidence was lost when requirements were renumbered or merged; see {ref}`compare traces <okfreq-trace-compare>`. |
 | `okfreq status [PATH]` | Print lifecycle counts and structural health. |
 
 `trace` separates valid leaf coverage, unknown IDs, non-leaf markers, and scan
 warnings. The same ID may be marked several times in one file, for example beside
-distinct tests; the file is listed once. The `duplicates` key remains in the JSON
+distinct tests; the file is listed once, and `marker_counts` (see
+{ref}`compare traces <okfreq-trace-compare>`) says how many markers it holds. The `duplicates` key remains in the JSON
 reports for compatibility and is always empty. Marker spellings and the ID regular
 expression come from `config.yml`.
 
@@ -83,8 +85,8 @@ writes nothing.
   message and exit code.
 - From Python, the functions that load the requirements raise `BundleBoundaryError`,
   a `FileNotFoundError`.
-- `init`, `scope`, `import`, `config-merge`, `in-file` and `install-skills` do not
-  load the requirements and are not concerned.
+- `init`, `scope`, `import`, `config-merge`, `in-file`, `trace-compare` and
+  `install-skills` do not load the requirements and are not concerned.
 - Limit: a link whose name starts with a dot, or that sits in a directory whose
   name starts with a dot, is not checked, and okfreq can read what is behind it.
 
@@ -142,6 +144,129 @@ stems; source and test evidence uses exact project-relative paths. `E10` reports
 malformed annotations, missing exact files, root escapes, and ambiguous stems.
 `W15` reports a skipped check when a required root or filename-stem workspace is
 unavailable. A missing stem in a known bundle is `E10`. Warnings do not make `okfreq lint` fail on their own.
+
+(okfreq-trace-compare)=
+
+## Compare traces after renumbering or merging
+
+Renumbering or merging requirements means rewriting their markers by hand or by
+script. `trace-compare` shows that every file and every marker is still there,
+under its new ID. Save a trace before the change and one after it, write which
+old ID became which new ID, then compare:
+
+```bash
+okfreq trace --json > before.json
+# renumber or merge the requirements and their markers
+okfreq trace --json > after.json
+okfreq trace-compare before.json after.json --mapping mapping.yml
+```
+
+```text
+OK: 41 requirements before, 40 after, 2 mapped; files, marker counts and scenario fragments are the same.
+```
+
+The command reads these three files and nothing else (no bundle, no source), and
+writes no file.
+
+### The mapping file
+
+One flat mapping of old ID to new ID. A name that ends in `.json` is read as
+JSON, any other name as YAML.
+
+```yaml
+SwRS-SHOP-CORE-004: SwRS-SHOP-PAY-001   # renumbered
+SwRS-SHOP-CORE-005: SwRS-SHOP-PAY-001   # merged into the same requirement
+SwRS-SHOP-CORE-007: null                # purged with no replacement
+```
+
+- An ID that the file does not name keeps its ID; `{}` compares two traces that
+  should be the same.
+- The entries apply all at once, not one after the other: `A: B` with `B: A`
+  swaps two requirements.
+- A new ID may exist before the change. Unless it is renamed itself, its own
+  evidence is added to what joins it.
+- `null` is for a requirement that has no marker: one that had markers is a
+  difference.
+- An old ID may stay in the bundle (a `superseded` requirement, for example) once
+  no marker names it.
+- Refused: a file that is not one mapping, a key that is not a text, a value
+  that is neither a text nor `null` (put a number in quotes), an empty ID, an old
+  ID written twice, and an old ID that the before trace does not hold.
+
+### What is compared
+
+Each requirement of the before trace is carried to its new ID. There, the after
+trace must hold the same set of files for implementation, test and acceptance
+markers, the same total number of markers of each of the three, and the same
+number of each `#S<n>` fragment of test and acceptance markers. A gain is a
+difference, as much as a loss. A requirement with no marker is compared too: it
+may not disappear or appear without the mapping saying so.
+
+Each difference is one line, in the natural order of the IDs. `(from ...)` names
+the old IDs carried to the new one.
+
+```text
+SwRS-SHOP-PAY-001 (from SwRS-SHOP-CORE-004, SwRS-SHOP-CORE-005): tests: file lost: tests/test_pay.py
+SwRS-SHOP-PAY-001 (from SwRS-SHOP-CORE-004, SwRS-SHOP-CORE-005): tests: 5 markers before, 4 after
+SwRS-SHOP-PAY-001 (from SwRS-SHOP-CORE-004, SwRS-SHOP-CORE-005): tests #S2: 2 markers before, 1 after
+```
+
+| Line | Meaning |
+|---|---|
+| `NEW: implements: file lost: PATH` (or `file added`) | The set of files of a verb changed. |
+| `NEW: tests: 5 markers before, 4 after` | The number of markers of a verb changed. |
+| `NEW: tests #S2: 2 markers before, 1 after` | The number of markers of one scenario changed. |
+| `NEW (from OLD): not in the after file` | The new ID is not a requirement of the after trace. |
+| `OLD: disappeared, and the mapping does not name it` | A requirement is gone. |
+| `NEW: appeared, and the mapping does not name it` | A requirement is new and nothing is mapped to it. |
+| `OLD: mapped to null but had 3 markers (implements 1, tests 2)` | A purged requirement had evidence. |
+| `OLD: mapped to NEW but still has 2 markers` | Markers still name the old ID (`mapped to null` likewise). |
+
+### Exit codes
+
+| Code | Meaning | Output |
+|---|---|---|
+| 0 | Nothing lost or gained. | The `OK:` line; `mapped` counts the entries of the mapping. |
+| 1 | Differences. | The lines, then `3 differences in 2 requirements.` |
+| 2 | Unusable input, or a missing file or option. | One `Error:` line on standard error that names the file; nothing on standard output. |
+
+A character that the encoding of the output cannot write (a redirected Windows
+output, for example) is printed escaped, such as `\u2192`.
+
+The three files may be in UTF-8, with or without a byte order mark, or in UTF-16
+with one, which is what `>` writes in Windows PowerShell 5.1.
+
+### The `marker_counts` key
+
+`okfreq trace --json` ends with `marker_counts`: one entry per requirement of the
+bundle, in every tier, with or without markers.
+
+```json
+"marker_counts": {
+  "SwRS-SHOP-CORE-004": {
+    "implements": {"files": {"src/pay.py": 1}, "fragments": {}},
+    "tests": {"files": {"tests/test_pay.py": 3}, "fragments": {"S1": 2}},
+    "accepts": {"files": {}, "fragments": {}}
+  }
+}
+```
+
+Every marker is counted, repeated ones too, and as written in the files, in every
+coverage mode. A marker with no fragment counts in `files` only, and the fragment
+of an implementation marker is not read, so `implements.fragments` is empty. An ID
+that no requirement has stays in `missing_ids` only. The other keys, the summary
+line of `trace` and the reports of `generate-report` do not change.
+
+### Limits
+
+- Links are compared, not test results: run the tests too.
+- The before trace must carry `marker_counts`. For a trace made by an older
+  `okfreq`, check out the earlier commit and trace it again.
+- Markers that name an unknown ID (`missing_ids`) are not compared.
+- A folder missing from both scans is not seen: read `warnings` of both traces
+  first.
+- Scenario numbers are expected to stay the same, so a merge that renumbers
+  scenarios shows differences.
 
 ## Generated coverage and reports
 

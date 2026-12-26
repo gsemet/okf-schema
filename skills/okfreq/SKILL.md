@@ -149,6 +149,7 @@ satisfied. It is not an issue title, design choice, code comment, or task.
 | Implement a software requirement | Change code and focused tests together, add source/test markers near the evidence, run tests, then refresh coverage explicitly. |
 | Place a new requirement | Read `okfreq scope .`: each scope may carry a `title` and a `description` saying what it holds. Pick the scope whose description fits, and say so when none does instead of inventing one. |
 | Inspect gaps or change impact | Use `trace`, `graph`, `status`, validation, and reports without mutating authored content. |
+| Renumber, merge or purge requirements, when the owner asks | Save `okfreq trace . --json` before and after, then run `okfreq trace-compare` with a mapping of old ID to new ID: follow [the procedure](references/operations.md#check-traces-after-renumbering-or-merging). |
 | Embed or restyle the HTML report in another site | Run `generate-report --html-chunks`, then follow `references/embedding.md`: format-number check, names, recipes, checks. Use case diagrams are drawn at generation (needs `okf-schema[diagrams]` and Chromium; `--require-diagrams` fails without). |
 | Audit or reconcile a brownfield bundle | Use `okfreq-gardening`, which extends this skill with an explicit maintenance workflow. |
 | Troubleshoot generic OKF structure or schemas | Use `okf-schema`. |

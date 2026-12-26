@@ -258,6 +258,7 @@ def test_marker_scan_keys_dedupes_and_skips_accepts_in_source(tmp_path: Path) ->
         "accepted",
         "duplicates",
         "implemented",
+        "marker_counts",
         "missing_ids",
         "non_leaf",
         "scenario_markers",
