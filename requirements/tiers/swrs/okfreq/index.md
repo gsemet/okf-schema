@@ -27,5 +27,6 @@
 - [SwRS-OKFSCHEMA-OKFREQ-022 — Move a requirement to another scope](SwRS-OKFSCHEMA-OKFREQ-022.md) — When okfreq move is run with --yes for one requirement or a mapping of requirements to scopes, okfreq SHALL give each the next ID of its target scope, carry every reference and marker to it, retire the old ID, and leave the project unchanged on any failure.
 - [SwRS-OKFSCHEMA-OKFREQ-023 — Report the standard a scope follows and its known deviations](SwRS-OKFSCHEMA-OKFREQ-023.md) — When config.yml gives a scope a follows entry, okfreq SHALL report that standard with the known_deviation of each requirement of the scope that is not retired in every report format.
 - [SwRS-OKFSCHEMA-OKFREQ-024 — okfreq checks requirement wording, one level per rule](SwRS-OKFSCHEMA-OKFREQ-024.md) — When the configuration of a bundle turns a wording rule on, okfreq SHALL report each requirement that breaks the rule, at the level set for that rule.
+- [SwRS-OKFSCHEMA-OKFREQ-025 — Purge retired requirements](SwRS-OKFSCHEMA-OKFREQ-025.md) — When okfreq purge is run with --yes, okfreq SHALL delete every superseded or deprecated requirement of the chosen scopes that no staying requirement and no marker cites, retire their IDs, record what replaces each one, and leave the project unchanged on any refusal or failure.
 
 <!-- okfreq:index:end -->

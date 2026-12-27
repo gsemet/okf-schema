@@ -40,7 +40,8 @@ unrelated implementation task.
    as a fallback. Never prefer `.github/` over an existing `.agents/` directory,
    and do not create both locations for the same configuration.
 - Treat the bundle as split. The bundle root owns `config.yml`, `guidelines/`,
-   `mappings/` (old to new IDs, written by `okfreq move`) and generated reports;
+   `mappings/` (old to new IDs, written by `okfreq move` and `okfreq purge`) and
+   generated reports;
    `<bundle>/tiers/` owns `_schema/`, `index.md`,
    `log.md`, and the tier folders. Read `config.yml` and every file in
    `<bundle>/tiers/_schema/` before editing anything.
@@ -273,6 +274,7 @@ explicit and confirmed:
 ```console
 okfreq archive REQUIREMENT-ID --yes
 okfreq supersede OLD-ID REPLACEMENT-ID [REPLACEMENT-ID...] --yes
+okfreq purge            # preview only; --yes deletes, on the user's request
 ```
 
 Archive never deletes. Supersession requires at least one real replacement
@@ -280,7 +282,10 @@ target; the first is written to `superseded_by` (one path) and the others to the
 `replaced_by` list. A draft
 that was never published may be discarded with `okfreq retire ID --yes`, which
 records the ID in `retired_ids` so the number is never reused; do not delete
-requirement files by hand. Do not
+requirement files by hand. Superseded and deprecated requirements stay until
+`okfreq purge` deletes them, which only the user decides: report how many there
+are, and follow "Purge retired requirements" in the `okfreq` skill's
+`references/operations.md` when asked. Do not
 mutate lifecycle state merely because prose, coverage, or indexes changed.
 
 ## Phase 6b — Simplify and restructure
@@ -297,8 +302,9 @@ approval, report the proposal and stop this phase. A requirement in the wrong
 scope is moved with `okfreq move` once the user has approved the mapping: preview,
 then `--yes`, following "Move a requirement" in the `okfreq` skill's
 `references/operations.md`. Never delete a published
-requirement; supersede or archive it. Use `okfreq retire` only for drafts that
-were never published.
+requirement as part of restructuring; supersede or archive it. Deleting the
+retired ones with `okfreq purge` is a later, separate step that the user asks
+for. Use `okfreq retire` only for drafts that were never published.
 
 ## Phase 7 — Reports and final validation
 

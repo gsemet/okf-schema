@@ -88,7 +88,7 @@ requirements/
     _schema/swrs.schema.yaml
     strs/                              # one folder for each tier
     swrs/
-  mappings/                            # old to new IDs, written by okfreq move
+  mappings/                            # old to new IDs, written by okfreq move and purge
 ```
 
 1. A requirement MUST be a Markdown file under `tiers/`, in the folder of its tier.
@@ -100,8 +100,8 @@ requirements/
    replaces them.
 5. `tiers/index.md`, the scope indexes and the reports are generated. They SHOULD be regenerated with
    `okfreq index`, never edited.
-6. `mappings/` is written by `okfreq` when requirements move: one file for each run, old ID to new ID.
-   It SHOULD be committed with the move. It is never under `tiers/`, and `okfreq init` does not
+6. `mappings/` is written by `okfreq` when requirements move or are purged: one file for each run,
+   old ID to new ID or `null`. It SHOULD be committed with the change. It is never under `tiers/`, and `okfreq init` does not
    create it.
 
 ## Identity
@@ -238,8 +238,8 @@ never infers it.
 | `draft` | `draft` | A proposal, not implemented. | Free. `okfreq retire` can delete it. |
 | `proposed` | `stable` | In force, not frozen. | Through the usual plan and review. |
 | `approved` | `stable` | Frozen by the owner. | A change of meaning needs the explicit agreement of the owner, recorded in `approved_by` and `approved_at`. Only where `approval_lock` is true. |
-| `deprecated` | `deprecated` | No longer in force, no replacement (`okfreq archive`). | Kept, its ID is never reused. |
-| `superseded` | `deprecated` | Replaced (`okfreq supersede`). | Kept, with `superseded_by`. |
+| `deprecated` | `deprecated` | No longer in force, no replacement (`okfreq archive`). | Kept until purged, its ID is never reused. |
+| `superseded` | `deprecated` | Replaced (`okfreq supersede`). | Kept until purged, with `superseded_by`. |
 
 1. An `approved` requirement MUST have `approved_by` and `approved_at`, and its tier and scope MUST be
    lockable.
@@ -296,7 +296,7 @@ not match it (`run okfreq update-coverage`), and the lifecycle is invalid. It al
 
 ## Replacement
 
-A superseded requirement keeps its file, its ID and its UUID.
+A superseded requirement keeps its file, its ID and its UUID until it is purged.
 
 1. `superseded_by` is one path, to the main replacement, and is required when `req_lifecycle` is
    `superseded`. It MUST be absent in any other state.
@@ -308,6 +308,11 @@ A superseded requirement keeps its file, its ID and its UUID.
 5. `okfreq supersede OLD NEW [NEW...] --yes` writes the two fields and the state in one step. The first
    replacement is the main one.
 6. `okfreq retire` MUST refuse a requirement that another one names in either field.
+7. `okfreq purge` deletes the `superseded` and `deprecated` requirements, and no other. It MUST refuse
+   to delete one that a requirement that stays cites, in its frontmatter or its body, or that a marker
+   names. The generated fields and Links section cite nothing.
+8. `okfreq purge` MUST add each purged ID to `retired_ids` and MUST record it in a mapping file with
+   the requirement in force at the end of its `superseded_by` chain, or `null`.
 
 This is the result of `okfreq supersede SwRS-demo-001 SwRS-demo-002 SwRS-demo-003 --yes`, then
 `okfreq update-coverage`:
@@ -476,7 +481,7 @@ included.
 
 | Command | With such a link |
 |---|---|
-| `okfreq validate`, `lint`, `index`, `search`, `trace`, `status`, `graph`, `update-coverage`, `generate-report`, `new strs`, `new swrs`, `archive`, `retire`, `supersede`, `move` | Refuses and exits with 2, whatever the options and beside any other error. Reads nothing behind the link and writes nothing. |
+| `okfreq validate`, `lint`, `index`, `search`, `trace`, `status`, `graph`, `update-coverage`, `generate-report`, `new strs`, `new swrs`, `archive`, `retire`, `supersede`, `move`, `purge` | Refuses and exits with 2, whatever the options and beside any other error. Reads nothing behind the link and writes nothing. |
 
 The message is `Error: TIERS: Concept path is outside the bundle: PATH (bundle: TIERS). Copy the content into the bundle, or remove the link.`, where `TIERS` is the `tiers/` folder and `PATH` is the link as seen from it. It goes to standard error.
 
@@ -831,6 +836,7 @@ site to embed (`--html-chunks`). The manifest has `manifest_format: okfreq-repor
 | Write the reports | `okfreq generate-report requirements` |
 | Replace, retire or archive | `okfreq supersede`, `okfreq retire`, `okfreq archive` |
 | Move to another scope | `okfreq move` |
+| Delete the superseded and deprecated requirements | `okfreq purge` |
 
 ## Conformance checklist
 

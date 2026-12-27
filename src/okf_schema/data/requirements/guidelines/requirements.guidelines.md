@@ -152,7 +152,15 @@ requirement and the rule.
   A number freed by deleting a file is therefore not handed out again, and
   `okfreq validate` rejects a requirement whose ID is listed as retired.
 - Retire published requirements with `okfreq archive` or `okfreq supersede`,
-  never by deleting the file.
+  never by deleting the file by hand. A retired requirement stays in the bundle
+  until `okfreq purge` removes it.
+- `okfreq purge` deletes the superseded and deprecated requirements in bulk, and
+  is the only way to delete a published one; `archived` ones are not purged. Run
+  it only on the user's request: preview first (`okfreq purge`, or with
+  `--scope <scope>`), correct what blocks (a current requirement or a marker that
+  cites one), then `--yes`, then `okfreq update-coverage` and `okfreq lint`. It
+  records the IDs in `retired_ids` and writes each old ID and its replacement to a
+  mapping file in `mappings/`: commit that file with the purge.
 - Discard a draft that was never published (for example one merged into another
   requirement) with `okfreq retire <ID> --yes`, not with `rm` or `git rm`. It
   deletes the file, records the ID in `retired_ids` and appends an entry to
@@ -160,7 +168,8 @@ requirement and the rule.
   requirement (`derives_from`, `depends_on`, `relates_to`, `superseded_by`, `replaced_by`) or a
   marker still references: fix those first. Then run `okfreq update-coverage` and `okfreq lint`.
 - Deleting a requirement file by hand skips the record: the number stays free
-  if it was the highest one. Never delete a file without `okfreq retire`.
+  if it was the highest one. Never delete a requirement file other than
+  with `okfreq retire`, `okfreq move` or `okfreq purge`.
 
 ## While editing
 

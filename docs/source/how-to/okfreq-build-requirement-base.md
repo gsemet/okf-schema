@@ -144,7 +144,8 @@ by marker pairs; one SwRS is one observable behaviour with a scenario for each
 refusal and boundary; a rule shared by many features is written once and cited
 with `depends_on`; IDs are created by `okfreq new`, never reused (a draft that
 was never published is discarded with `okfreq retire`), and published
-requirements are archived or superseded rather than deleted. It also gives the
+requirements are archived or superseded rather than deleted (and
+[`okfreq purge`](../reference/okfreq-cli.md) can delete those later). It also gives the
 form of a requirement per tier (a present-tense title and one EARS statement with
 one `SHALL`), defines a scope as a capability of the product rather than a test
 group or a process, and asks to specify only what the product adds to a published

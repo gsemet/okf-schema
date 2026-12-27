@@ -2,6 +2,20 @@
 
 ## 2026-12-27
 
+### Purge retired requirements
+
+- Why: a superseded or deprecated requirement could only be deleted one at a time, so a
+  bundle kept growing with requirements that are no longer in force (CR-129).
+- Added: [SwRS-OKFSCHEMA-OKFREQ-025](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-025.md), derived from
+  StRS-OKFSCHEMA-OKFREQ-001 and related to OKFREQ-007 and OKFREQ-011: `okfreq purge`.
+  Lifecycle `proposed`.
+- Decision: a purge is refused while a requirement that stays or a marker cites a retired
+  one; it never corrects a citation for the user.
+- Decision: the mapping holds the end of the `superseded_by` chain, and `replaced_by` is
+  shown only.
+- Limit: the purged text stays only in version control, and a killed process restores
+  nothing; a second purge finishes it.
+
 ### Optional wording checks, one level for each rule
 
 - Why: the shipped guideline says how a requirement is written, and no command checked it

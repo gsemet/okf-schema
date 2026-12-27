@@ -38,9 +38,10 @@ the files of counting markers are generated into `tested_in_files` and
 [Why `okfreq` measures acceptance paths](okfreq-acceptance-paths.md).
 `okfreq` only interoperates through stable IDs and preserved metadata.
 Lifecycle changes are explicit so a draft cannot silently become approved,
-and archive operations never delete a document. Only `okfreq retire` deletes a
-requirement, and only a never-published draft; it records the ID so its number is
-never allocated again.
+and archive operations never delete a document. Only two commands delete a
+requirement, when a person asks for it: `okfreq retire` a never-published draft,
+and `okfreq purge` the superseded and deprecated ones that nothing cites any more.
+Both record the ID so its number is never allocated again.
 
 `okfreq move` removes a file without deleting the requirement: it writes it under
 a new ID in another scope, with the same UUID, and records the old ID as retired.
