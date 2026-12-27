@@ -2,6 +2,12 @@
 
 ### Feat
 
+- **validate**: warn about four breaks of OKF 0.3 that passed silently
+
+## v0.22.0 (2026-12-27)
+
+### Feat
+
 - **okfreq**: purge retired requirements without reusing their numbers
 - **okfreq**: move a requirement to another scope without losing it
 - **okfreq**: check requirement wording, one level per rule
