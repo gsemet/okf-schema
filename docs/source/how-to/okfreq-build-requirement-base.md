@@ -166,6 +166,30 @@ which StRS is missing, and whether a StRS reads well. A large bundle is audited
 one scope at a time, with a shared brief description and a synthesis at the end.
 An `approved` StRS is only reported: its fix needs the owner.
 
+## Check how requirements are written
+
+A project made by `okfreq init` starts with the ten {ref}`wording rules <okfreq-wording>` as
+warnings. A bundle that exists has none. Adopt them one at a time, so that each new finding is
+one you can act on:
+
+1. Turn one rule on as a warning, at the top level of `config.yml`:
+
+   ```yaml
+   wording: {one_shall: {level: warning}}
+   ```
+
+2. Run `okfreq validate .`, then read each requirement that `W007` names and correct its text. A
+   requirement with two statements may be two behaviours: split it, or move the second one to a
+   scenario. Do not reword blindly, and do not remove a detail that is the requirement itself. An
+   `approved` requirement needs its owner's agreement.
+3. When no finding is left, set the level to `error`, so that the bundle cannot regress.
+4. Add the next rule.
+
+`subject` and `actors` report nothing until you list the `names` your documents use. The checks
+read the form of a text, not its meaning, so a requirement without a finding can still be bad:
+they do not replace a review. The verbs of `title_imperative` are English, and `SHALL` is the
+only keyword read.
+
 ## Maintain navigation and record changes
 
 After authoring or moving requirements, run `okfreq lint <bundle>`. It generates

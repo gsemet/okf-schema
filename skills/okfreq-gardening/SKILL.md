@@ -113,6 +113,10 @@ When every requirement is reported, check the folders of the scopes first (key
 and tests in one pass, plan the large-bundle audit (check 7 of the
 [meaning audit](references/audit.md)) before any change.
 
+Read the `W007` findings (wording rules of `config.yml`) with the other warnings and report
+them by rule, with counts and example IDs. A campaign to reword requirements is the
+project's decision, not part of an audit; never lower a level or remove a rule.
+
 ## Phase 3 — Repair structural and graph issues
 
 1. Identify malformed frontmatter, missing required fields, invalid UUIDs, invalid

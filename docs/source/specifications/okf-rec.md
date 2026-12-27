@@ -51,7 +51,7 @@ does, in terms a test can check, and points to the stakeholder requirement it se
 type: StRS
 id: StRS-demo-001
 uuid: 11111111-1111-4111-8111-111111111111
-title: Export reports
+title: A user exports reports
 description: The tool SHALL export reports.
 project: demo
 scope: default
@@ -63,7 +63,15 @@ derives_from: []
 user_need: Users review the figures offline.
 ---
 
-## Export reports
+## A user exports reports
+
+### Normative behavior
+
+The tool SHALL export reports.
+
+## User Need
+
+Users review the figures offline.
 ```
 
 A software requirement that derives from it:
@@ -75,7 +83,7 @@ A software requirement that derives from it:
 type: SwRS
 id: SwRS-demo-002
 uuid: 22222222-2222-4222-8222-222222222222
-title: Write CSV
+title: The export writes CSV
 description: The service SHALL write the selected rows as CSV.
 project: demo
 scope: default
@@ -87,7 +95,20 @@ derives_from: [StRS-demo-001]
 annotation_exemption: false
 ---
 
-## Write CSV
+## The export writes CSV
+
+### Normative behavior
+
+The service SHALL write the selected rows as CSV.
+
+### Scenario (nominal): Two rows are selected
+
+- WHEN the user exports them
+- THEN the file holds both rows
+
+### Verification notes
+
+- Method: test
 ```
 
 You create files like these with `okfreq new strs` and `okfreq new swrs`, which choose the ID and
@@ -102,7 +123,7 @@ file:
 type: SwRS
 id: SwRS-demo-002
 uuid: 22222222-2222-4222-8222-222222222222
-title: Write CSV
+title: The export writes CSV
 description: The service SHALL write the selected rows as CSV.
 project: demo
 scope: default
@@ -113,7 +134,20 @@ tier: SwRS
 derives_from: [StRS-demo-001]
 ---
 
-## Write CSV
+## The export writes CSV
+
+### Normative behavior
+
+The service SHALL write the selected rows as CSV.
+
+### Scenario (nominal): Two rows are selected
+
+- WHEN the user exports them
+- THEN the file holds both rows
+
+### Verification notes
+
+- Method: test
 ```
 
 ## Who writes what
@@ -143,7 +177,7 @@ requirement reads:
 type: SwRS
 id: SwRS-demo-001
 uuid: 33333333-3333-4333-8333-333333333331
-title: Write text
+title: The export writes text
 description: The service SHALL write the selected rows as text.
 project: demo
 scope: default
@@ -157,7 +191,7 @@ superseded_by: /swrs/SwRS-demo-002.md
 replaced_by: [SwRS-demo-003]
 ---
 
-## Write text
+## The export writes text
 ```
 
 <!-- valid: replacement file=requirements/tiers/swrs/SwRS-demo-002.md -->
@@ -167,7 +201,7 @@ replaced_by: [SwRS-demo-003]
 type: SwRS
 id: SwRS-demo-002
 uuid: 33333333-3333-4333-8333-333333333332
-title: Write CSV
+title: The export writes CSV
 description: The service SHALL write the selected rows as CSV.
 project: demo
 scope: default
@@ -180,7 +214,20 @@ annotation_exemption: false
 supersedes: [SwRS-demo-001]
 ---
 
-## Write CSV
+## The export writes CSV
+
+### Normative behavior
+
+The service SHALL write the selected rows as CSV.
+
+### Scenario (nominal): Two rows are selected
+
+- WHEN the user exports them
+- THEN the file holds both rows
+
+### Verification notes
+
+- Method: test
 ```
 
 <!-- valid: replacement file=requirements/tiers/swrs/SwRS-demo-003.md -->
@@ -190,7 +237,7 @@ supersedes: [SwRS-demo-001]
 type: SwRS
 id: SwRS-demo-003
 uuid: 33333333-3333-4333-8333-333333333333
-title: Write JSON
+title: The export writes JSON
 description: The service SHALL write the selected rows as JSON.
 project: demo
 scope: default
@@ -203,7 +250,20 @@ annotation_exemption: false
 supersedes: [SwRS-demo-001]
 ---
 
-## Write JSON
+## The export writes JSON
+
+### Normative behavior
+
+The service SHALL write the selected rows as JSON.
+
+### Scenario (nominal): Two rows are selected
+
+- WHEN the user exports them
+- THEN the file holds both rows
+
+### Verification notes
+
+- Method: test
 ```
 
 `supersedes` on the new requirements is generated. `okfreq retire` refuses to delete a requirement
@@ -216,6 +276,16 @@ requirements helps nobody. A scope names it instead, in `follows` of `config.yml
 says where its behaviour differs, in `known_deviation`. The reports list those differences for each
 scope. They are what the project wrote: `okfreq` does not check conformance, so an empty list is not a
 proof of it.
+
+## Check the wording
+
+A new project checks how its requirements are written: the `wording` key of `config.yml` lists ten
+rules, all as warnings. A requirement that breaks one gets the warning `W007`, or an error when the
+level of the rule is `error`. A project that has no `wording` key has no rule. The requirements of
+this page break none: a title in the present tense, one `SHALL` in the description, the sections of
+their tier and a kind on each scenario heading. The checks read the form of a text, not its meaning.
+The rules and their settings are in the
+[configuration reference](../reference/okfreq-configuration.md).
 
 ## Keep notes out of `tiers/`
 
@@ -275,6 +345,10 @@ The tool SHALL export the rows of a report as CSV.
 1. The user opens a report.
 2. The user asks for a CSV export.
 3. The user opens the file in a spreadsheet and sees the same rows.
+
+## User Need
+
+Users review the figures in a spreadsheet.
 ```
 
 Then the software requirement that derives from it. It declares one scenario, `S1`:
@@ -286,7 +360,7 @@ Then the software requirement that derives from it. It declares one scenario, `S
 type: SwRS
 id: SwRS-default-001
 uuid: 7fc5095c-829b-4966-8cfa-890df3608fff
-title: Write CSV
+title: The export writes CSV
 description: The service SHALL write the selected rows as CSV.
 project: demo
 scope: default
@@ -302,17 +376,21 @@ scenarios:
   title: Selected rows are written
 ---
 
-## Write CSV
+## The export writes CSV
 
 ### Normative behavior
 
 The service SHALL write the selected rows as CSV.
 
-### Scenario S1: Selected rows are written
+### Scenario S1 (nominal): Selected rows are written
 
 - GIVEN a report with three rows
 - WHEN the service writes the rows
 - THEN the output holds one CSV line per row
+
+### Verification notes
+
+- Method: test
 ```
 
 The source file says which software requirement it implements. A marker starts its line, after an

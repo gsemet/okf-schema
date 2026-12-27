@@ -38,7 +38,7 @@ Every example is written in a new project that `okfreq init` creates, and given 
 A file shown as `fixture` is written beside every example of this page. The examples that are marked
 `valid` give exit code 0. The examples marked `invalid` give exactly the number of errors they name:
 the test counts one `error` for each line that starts with `Error:`. Warnings are named by their code
-(`W003`, `W004`, `W006`).
+(`W003`, `W004`, `W006`, `W007`).
 
 The fixture is a StRS that the software requirements derive from:
 
@@ -49,7 +49,7 @@ The fixture is a StRS that the software requirements derive from:
 type: StRS
 id: StRS-demo-001
 uuid: 11111111-1111-4111-8111-111111111111
-title: Export reports
+title: A user exports reports
 description: The tool SHALL export reports.
 project: demo
 scope: default
@@ -61,7 +61,15 @@ derives_from: []
 user_need: Users review the figures offline.
 ---
 
-## Export reports
+## A user exports reports
+
+### Normative behavior
+
+The tool SHALL export reports.
+
+## User Need
+
+Users review the figures offline.
 ```
 
 ## Layout
@@ -150,7 +158,7 @@ is refused.
 type: SwRS
 id: SwRS-demo-002
 uuid: 22222222-2222-4222-8222-222222222222
-title: Write CSV
+title: The export writes CSV
 description: The service SHALL write the selected rows as CSV.
 project: demo
 scope: default
@@ -162,7 +170,20 @@ derives_from: [StRS-demo-001]
 annotation_exemption: false
 ---
 
-## Write CSV
+## The export writes CSV
+
+### Normative behavior
+
+The service SHALL write the selected rows as CSV.
+
+### Scenario (nominal): Two rows are selected
+
+- WHEN the user exports them
+- THEN the file holds both rows
+
+### Verification notes
+
+- Method: test
 ```
 
 <!-- invalid: swrs-without-exemption file=tiers/swrs/SwRS-demo-002.md expect=error message="'annotation_exemption' is a required property" -->
@@ -172,7 +193,7 @@ annotation_exemption: false
 type: SwRS
 id: SwRS-demo-002
 uuid: 22222222-2222-4222-8222-222222222222
-title: Write CSV
+title: The export writes CSV
 description: The service SHALL write the selected rows as CSV.
 project: demo
 scope: default
@@ -183,7 +204,20 @@ tier: SwRS
 derives_from: [StRS-demo-001]
 ---
 
-## Write CSV
+## The export writes CSV
+
+### Normative behavior
+
+The service SHALL write the selected rows as CSV.
+
+### Scenario (nominal): Two rows are selected
+
+- WHEN the user exports them
+- THEN the file holds both rows
+
+### Verification notes
+
+- Method: test
 ```
 
 The error names the file and the missing property, and `okfreq validate` exits with 1.
@@ -221,7 +255,7 @@ first example with `req_lifecycle: finished`:
 type: SwRS
 id: SwRS-demo-002
 uuid: 22222222-2222-4222-8222-222222222222
-title: Write CSV
+title: The export writes CSV
 description: The service SHALL write the selected rows as CSV.
 project: demo
 scope: default
@@ -233,7 +267,20 @@ derives_from: [StRS-demo-001]
 annotation_exemption: false
 ---
 
-## Write CSV
+## The export writes CSV
+
+### Normative behavior
+
+The service SHALL write the selected rows as CSV.
+
+### Scenario (nominal): Two rows are selected
+
+- WHEN the user exports them
+- THEN the file holds both rows
+
+### Verification notes
+
+- Method: test
 ```
 
 `okfreq validate` prints three errors and exits with 1: the value is not one of the five, `status` does
@@ -266,7 +313,7 @@ This is the result of `okfreq supersede SwRS-demo-001 SwRS-demo-002 SwRS-demo-00
 type: SwRS
 id: SwRS-demo-001
 uuid: 33333333-3333-4333-8333-333333333331
-title: Write text
+title: The export writes text
 description: The service SHALL write the selected rows as text.
 project: demo
 scope: default
@@ -280,7 +327,7 @@ superseded_by: /swrs/SwRS-demo-002.md
 replaced_by: [SwRS-demo-003]
 ---
 
-## Write text
+## The export writes text
 ```
 
 <!-- valid: replacement file=tiers/swrs/SwRS-demo-002.md -->
@@ -290,7 +337,7 @@ replaced_by: [SwRS-demo-003]
 type: SwRS
 id: SwRS-demo-002
 uuid: 33333333-3333-4333-8333-333333333332
-title: Write CSV
+title: The export writes CSV
 description: The service SHALL write the selected rows as CSV.
 project: demo
 scope: default
@@ -303,7 +350,20 @@ annotation_exemption: false
 supersedes: [SwRS-demo-001]
 ---
 
-## Write CSV
+## The export writes CSV
+
+### Normative behavior
+
+The service SHALL write the selected rows as CSV.
+
+### Scenario (nominal): Two rows are selected
+
+- WHEN the user exports them
+- THEN the file holds both rows
+
+### Verification notes
+
+- Method: test
 ```
 
 <!-- valid: replacement file=tiers/swrs/SwRS-demo-003.md -->
@@ -313,7 +373,7 @@ supersedes: [SwRS-demo-001]
 type: SwRS
 id: SwRS-demo-003
 uuid: 33333333-3333-4333-8333-333333333333
-title: Write JSON
+title: The export writes JSON
 description: The service SHALL write the selected rows as JSON.
 project: demo
 scope: default
@@ -326,7 +386,20 @@ annotation_exemption: false
 supersedes: [SwRS-demo-001]
 ---
 
-## Write JSON
+## The export writes JSON
+
+### Normative behavior
+
+The service SHALL write the selected rows as JSON.
+
+### Scenario (nominal): Two rows are selected
+
+- WHEN the user exports them
+- THEN the file holds both rows
+
+### Verification notes
+
+- Method: test
 ```
 
 A requirement that is `superseded` and has no `superseded_by` is refused:
@@ -338,7 +411,7 @@ A requirement that is `superseded` and has no `superseded_by` is refused:
 type: SwRS
 id: SwRS-demo-001
 uuid: 33333333-3333-4333-8333-333333333331
-title: Write text
+title: The export writes text
 description: The service SHALL write the selected rows as text.
 project: demo
 scope: default
@@ -350,7 +423,7 @@ derives_from: [StRS-demo-001]
 annotation_exemption: false
 ---
 
-## Write text
+## The export writes text
 ```
 
 The old text of `superseded_by` (a list, or an ID) is no longer read: the error shows what to write.
@@ -458,7 +531,7 @@ This SwRS is in force, and the project has no source or test file that names it:
 type: SwRS
 id: SwRS-demo-002
 uuid: 22222222-2222-4222-8222-222222222222
-title: Write CSV
+title: The export writes CSV
 description: The service SHALL write the selected rows as CSV.
 project: demo
 scope: default
@@ -470,7 +543,20 @@ derives_from: [StRS-demo-001]
 annotation_exemption: false
 ---
 
-## Write CSV
+## The export writes CSV
+
+### Normative behavior
+
+The service SHALL write the selected rows as CSV.
+
+### Scenario (nominal): Two rows are selected
+
+- WHEN the user exports them
+- THEN the file holds both rows
+
+### Verification notes
+
+- Method: test
 ```
 
 `okfreq validate` prints the warning `W006` and exits with 0. The same requirement, in a project whose
@@ -493,7 +579,7 @@ missing_markers: error
 type: SwRS
 id: SwRS-demo-002
 uuid: 22222222-2222-4222-8222-222222222222
-title: Write CSV
+title: The export writes CSV
 description: The service SHALL write the selected rows as CSV.
 project: demo
 scope: default
@@ -505,7 +591,20 @@ derives_from: [StRS-demo-001]
 annotation_exemption: false
 ---
 
-## Write CSV
+## The export writes CSV
+
+### Normative behavior
+
+The service SHALL write the selected rows as CSV.
+
+### Scenario (nominal): Two rows are selected
+
+- WHEN the user exports them
+- THEN the file holds both rows
+
+### Verification notes
+
+- Method: test
 ```
 
 `okfreq validate` prints one error and exits with 1, and `okfreq lint` then writes nothing. A value
@@ -524,6 +623,78 @@ A marker is a link, not a proof that the test passes or that the code is right. 
 is reported, look first at the folders of the scopes: `okfreq trace --json` lists a missing folder
 under `warnings`.
 
+## Wording rules
+
+The optional `wording` key of `config.yml` lists checks of how requirements are written. Each rule
+has a `level`:
+
+| `level` | Finding | Exit code |
+|---|---|---|
+| `off`, or the rule is not listed | None. | Not changed. |
+| `warning` | `W007` | Not changed by it. |
+| `error` | An error without a code, ending in `(wording.<rule>.level: error)`. | 1 |
+
+`okfreq init` writes the ten rules as warnings in a new `config.yml`. A project whose `config.yml`
+has no `wording` key has no rule. `okfreq validate` and `okfreq lint` report each requirement that
+is not `deprecated` or `superseded`, once for each rule that it breaks:
+
+| Rule | A requirement breaks it when | Setting and default |
+|---|---|---|
+| `one_shall` | its `description` does not hold exactly one `SHALL`; `SHALL NOT` counts as one | none |
+| `description_length` | its `description` has too many words | `max_words`: 60 |
+| `implementation_detail` | its `title` or `description` holds inline code, or a number with a unit | `units`: `px`, `ms` |
+| `title_length` | its `title` has too many characters | `max_characters`: 70 |
+| `title_imperative` | its `title` starts with one of the verbs | `verbs`: a list of English verbs |
+| `subject` | the words before `SHALL`, back to a comma or `then`, are not a listed name | `names`: empty, which reports nothing |
+| `actors` | the `title` of a StRS names no listed actor | `names`: empty, which reports nothing |
+| `sections` | a mandatory section of its tier is missing or out of order | `tiers`: the lists of section names |
+| `scenario_kind` | a `###` heading whose first word is `Scenario`, in any letter case, has no kind in parentheses before its title, or an unknown one | `kinds`: `nominal`, `boundary`, `refusal`, `failure` |
+| `use_case_diagram` | a SwRS has a `### Use case diagram` section | none |
+
+A rule that does not exist, a `level` that is missing or not one of the three, a setting that the
+rule does not have and a value of the wrong form refuse the configuration. The checks read the form
+of a text, not its meaning: a requirement without a finding can still be wrong. The verbs are
+English, and `SHALL` is the only keyword read.
+
+This SwRS has two statements:
+
+<!-- invalid: wording-one-shall file=tiers/swrs/SwRS-demo-002.md expect=W007 message="breaks wording rule one_shall: the description holds 2 SHALL, expected 1" -->
+
+```markdown
+---
+type: SwRS
+id: SwRS-demo-002
+uuid: 22222222-2222-4222-8222-222222222222
+title: The export writes CSV
+description: The service SHALL write the selected rows as CSV and SHALL close the file.
+project: demo
+scope: default
+req_lifecycle: draft
+status: draft
+origin: native
+tier: SwRS
+derives_from: [StRS-demo-001]
+annotation_exemption: false
+---
+
+## The export writes CSV
+
+### Normative behavior
+
+The service SHALL write the selected rows as CSV.
+
+### Scenario (nominal): Two rows are selected
+
+- WHEN the user exports them
+- THEN the file holds both rows
+
+### Verification notes
+
+- Method: test
+```
+
+`okfreq validate` prints the warning `W007` and exits with 0.
+
 ## Scenarios
 
 `scenarios:` lists, in the frontmatter, the main paths of a StRS or the transition scenarios of a SwRS.
@@ -535,6 +706,12 @@ under `warnings`.
 3. The body SHOULD have a heading for each entry (`#### Path S1: Title` on a StRS,
    `### Scenario S1: Title` on a SwRS).
 4. `okfreq update-coverage` never writes `scenarios:`.
+5. A SwRS scenario heading MAY name its kind: `### Scenario S1 (nominal): Title`, or
+   `### Scenario (nominal): Title` without an id. The kinds are `nominal` (the expected behaviour on
+   valid input), `boundary` (a limit or an edge of the accepted input), `refusal` (a request the
+   software turns down) and `failure` (something goes wrong while the software acts). The kind is not
+   part of the title in `scenarios:`. It is required only where the `scenario_kind` rule is on; while
+   that rule holds `nominal` and `boundary`, `okfreq new swrs` writes them.
 
 ## Coverage modes
 

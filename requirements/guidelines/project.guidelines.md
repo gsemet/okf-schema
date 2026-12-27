@@ -33,6 +33,9 @@ never touched. Our paths, scopes and checks follow; where they specialize the ba
   `annotation_exemption`.
 - Keep core `okf-schema`, knowledge-base `okfkb`, and requirements `okfreq`
   concerns in their configured scopes rather than combining unrelated claims.
+- Four wording rules of `requirements/config.yml` are on, as warnings:
+  `implementation_detail`, `title_length`, `sections` and `use_case_diagram`. Correct the
+  text a `W007` finding names. A rule is added to `wording` when the bundle meets it.
 - This project sets `missing_markers: error`: a SwRS in force and not exempt
   needs both markers, or `okfreq validate` and `okfreq lint` fail. A SwRS written
   before its code stays `draft` until the markers exist.

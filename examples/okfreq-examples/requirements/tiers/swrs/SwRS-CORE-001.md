@@ -2,7 +2,7 @@
 type: SwRS
 id: SwRS-CORE-001
 uuid: 00000000-0000-4000-8000-000000000002
-title: Write CSV output
+title: The export writes CSV output
 description: When export is requested, the service SHALL write the report as CSV
   output.
 project: OKFREQXMP
@@ -30,19 +30,19 @@ tested_in_files:
 - tests/test_export.py
 ---
 
-## Write CSV output
+## The export writes CSV output
 
 ### Normative behavior
 
 When export is requested, the service SHALL write the report as CSV output.
 
-### Scenario S1: Export selected rows
+### Scenario S1 (nominal): Export selected rows
 
 - GIVEN a report containing selected rows
 - WHEN CSV export is requested
 - THEN the service returns UTF-8 CSV with one record per selected row, each ended by LF
 
-### Scenario S2: Export an empty selection
+### Scenario S2 (boundary): Export an empty selection
 
 - GIVEN a report with no selected rows
 - WHEN CSV export is requested
@@ -62,7 +62,7 @@ When export is requested, the service SHALL write the report as CSV output.
 <!-- Generated from the frontmatter relations; edit them instead. -->
 
 - Derives from:
-  - [StRS-CORE-001](../strs/StRS-CORE-001.md): Export a report
+  - [StRS-CORE-001](../strs/StRS-CORE-001.md): A user exports a report
 - Supersedes:
-  - [SwRS-CORE-003](SwRS-CORE-003.md): Write TSV output
+  - [SwRS-CORE-003](SwRS-CORE-003.md): The export writes TSV output
 <!-- okf:links:end -->

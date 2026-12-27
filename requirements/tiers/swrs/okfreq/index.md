@@ -25,5 +25,6 @@
 - [SwRS-OKFSCHEMA-OKFREQ-020 — Draw use case diagrams at generation](SwRS-OKFSCHEMA-OKFREQ-020.md) — When okfreq generate-report writes a report of a bundle whose use cases carry a Mermaid diagram, okfreq SHALL draw each diagram as an SVG at generation, with its colours as themable CSS variables, so that every report shows the drawing without a script in the reader's browser.
 - [SwRS-OKFSCHEMA-OKFREQ-021 — Compare two traces under a mapping](SwRS-OKFSCHEMA-OKFREQ-021.md) — When okfreq trace-compare is given two outputs of okfreq trace --json and a mapping of old requirement ID to new ID, okfreq SHALL report whether the files, the marker counts and the scenario fragments of every requirement are preserved under that mapping.
 - [SwRS-OKFSCHEMA-OKFREQ-023 — Report the standard a scope follows and its known deviations](SwRS-OKFSCHEMA-OKFREQ-023.md) — When config.yml gives a scope a follows entry, okfreq SHALL report that standard with the known_deviation of each requirement of the scope that is not retired in every report format.
+- [SwRS-OKFSCHEMA-OKFREQ-024 — okfreq checks requirement wording, one level per rule](SwRS-OKFSCHEMA-OKFREQ-024.md) — When the configuration of a bundle turns a wording rule on, okfreq SHALL report each requirement that breaks the rule, at the level set for that rule.
 
 <!-- okfreq:index:end -->

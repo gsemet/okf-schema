@@ -107,6 +107,16 @@ guideline may specialise each rule (names of subjects, limits, extra sections).
   `tiers/log.md` entry that names the SwRS. Do not add a rationale section to a
   SwRS.
 
+`okfreq` can check these rules. The `wording` block of `config.yml` states one
+level per rule (`off`, `warning` or `error`), and a finding names the
+requirement and the rule.
+
+- A finding is a reason to read the text again, not to reword it blindly: the
+  checks read the form of a text, not its meaning. A text with no finding can
+  still be a poor requirement.
+- A detail that is the requirement itself stays, whatever the
+  `implementation_detail` rule says about it.
+
 ## Standards the product relies on
 
 - When a library or platform implements a published standard for the product,
@@ -327,6 +337,13 @@ declare.
   or stakeholder-constraints section. In mode `linked-swrs-and-acceptance-paths`,
   number the scenarios (`### Scenario S1: <title>`) and declare them in
   `scenarios:` the same way.
+- A scenario heading may state its kind:
+  `### Scenario S<n> (<kind>): <title>`, or `### Scenario (<kind>): <title>` in a
+  mode that does not number scenarios. The kinds are `nominal` (the expected
+  behaviour on valid input), `boundary` (a limit or an edge of the accepted
+  input), `refusal` (a request the software turns down) and `failure` (something
+  goes wrong while the software acts). A kind is needed only where the project
+  turns the `scenario_kind` rule on. The title in `scenarios:` has no kind.
 - Cover nominal behavior and relevant refusal, failure or boundary cases.
   Group equivalent inputs and outcomes in a scenario table. Split unrelated
   behaviors rather than growing an unbounded scenario list in one SwRS.

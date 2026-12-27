@@ -1183,19 +1183,24 @@ def test_generated_okfreq_schemas_and_link_check_preserve_requirement_semantics(
 
     (root / "tiers" / "strs" / "StRS-default-001.md").write_text(
         "---\ntype: StRS\nid: StRS-default-001\nuuid: "
-        "00000000-0000-4000-8000-000000000001\ntitle: Parent\ndescription: Parent\n"
+        "00000000-0000-4000-8000-000000000001\ntitle: Parent\n"
+        "description: The parent SHALL exist.\n"
         "project: demo\nscope: default\nreq_lifecycle: draft\norigin: native\ntier: StRS\n"
-        "user_need: Need\nexternal_id: EXT-1\n---\n\nThe parent SHALL exist.\n",
+        "user_need: Need\nexternal_id: EXT-1\n---\n\n"
+        "## Parent\n\n## Normative behavior\n\nThe parent SHALL exist.\n\n## User Need\n\nNeed\n",
         encoding="utf-8",
     )
     swrs = root / "tiers" / "swrs" / "SwRS-default-001.md"
     swrs.write_text(
         "---\ntype: SwRS\nid: SwRS-default-001\nuuid: "
-        "00000000-0000-4000-8000-000000000002\ntitle: Child\ndescription: Child\n"
+        "00000000-0000-4000-8000-000000000002\ntitle: Child\n"
+        "description: The child SHALL exist.\n"
         "project: demo\nscope: default\nreq_lifecycle: draft\norigin: native\ntier: SwRS\n"
         "derives_from: [StRS-default-001]\nannotation_exemption: false\n"
         "implemented_in_files: [src/feature.py]\ntested_in_files: [tests/test_feature.py]\n"
-        "external_id: EXT-2\n---\n\nThe child SHALL exist.\n",
+        "external_id: EXT-2\n---\n\n"
+        "## Child\n\n## Normative behavior\n\nThe child SHALL exist.\n\n"
+        "### Scenario (nominal): The child is read\n\n## Verification notes\n\nBy test.\n",
         encoding="utf-8",
     )
     (tmp_path / "src").mkdir()

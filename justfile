@@ -162,25 +162,25 @@ refresh-okfreq-examples:
     {{ uv_run }} okfreq init --force examples/okfreq-examples/requirements/
     {{ uv_run }} python -c 'from pathlib import Path; p=Path("examples/okfreq-examples/requirements/config.yml"); t=p.read_text(encoding="utf-8"); core="  Core:\n    title: Report export\n    description: Selecting rows and writing them as a *CSV* report for offline review.\n    follows:\n      name: RFC 4180\n      version: \"October 2005\"\n      url: https://www.rfc-editor.org/rfc/rfc4180\n    id_token: CORE\n    source_dirs: [src]\n    test_dirs: [tests]"; t=t.replace("  default: {source_dirs: [src], test_dirs: [tests]}", core); assert core in t and "    title: Report export\n" in t; t=t.replace("strs_test_coverage_mode: linked-swrs\n", "strs_test_coverage_mode: linked-swrs-and-acceptance-paths\n"); assert "strs_test_coverage_mode: linked-swrs-and-acceptance-paths" in t; p.write_text(t, encoding="utf-8")'
     test -f examples/okfreq-examples/requirements/tiers/strs/StRS-CORE-001.md || \
-        {{ uv_run }} okfreq new strs "Export a report" --path examples/okfreq-examples/ \
+        {{ uv_run }} okfreq new strs "A user exports a report" --path examples/okfreq-examples/ \
             --scope Core --lifecycle proposed \
             --description "When export is requested, the reporting capability SHALL provide a portable report." \
             --user-need "Users need a portable report for offline review." \
             --project OKFREQXMP
     test -f examples/okfreq-examples/requirements/tiers/swrs/SwRS-CORE-001.md || \
-        {{ uv_run }} okfreq new swrs "Write CSV output" --path examples/okfreq-examples/ \
+        {{ uv_run }} okfreq new swrs "The export writes CSV output" --path examples/okfreq-examples/ \
             --scope Core --lifecycle proposed \
             --description "When export is requested, the service SHALL write the report as CSV output." \
             --project OKFREQXMP \
             --derives-from "StRS-CORE-001"
     test -f examples/okfreq-examples/requirements/tiers/swrs/SwRS-CORE-002.md || \
-        {{ uv_run }} okfreq new swrs "Format Rust CSV rows" --path examples/okfreq-examples/ \
+        {{ uv_run }} okfreq new swrs "The Rust export formats CSV rows" --path examples/okfreq-examples/ \
             --scope Core --lifecycle proposed \
             --description "When Rust export is requested, the service SHALL return the selected row as a newline-terminated CSV record." \
             --project OKFREQXMP \
             --derives-from "StRS-CORE-001"
     test -f examples/okfreq-examples/requirements/tiers/swrs/SwRS-CORE-003.md || \
-        {{ uv_run }} okfreq new swrs "Write TSV output" --path examples/okfreq-examples/ \
+        {{ uv_run }} okfreq new swrs "The export writes TSV output" --path examples/okfreq-examples/ \
             --scope Core --lifecycle proposed \
             --description "When export is requested, the service SHALL write the report as tab-separated output." \
             --project OKFREQXMP \

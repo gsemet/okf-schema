@@ -2,7 +2,7 @@
 type: StRS
 id: StRS-CORE-001
 uuid: 00000000-0000-4000-8000-000000000001
-title: Export a report
+title: A user exports a report
 description: When export is requested, the reporting capability SHALL provide a
   portable report.
 project: OKFREQXMP
@@ -26,7 +26,7 @@ accepted_in_files:
 - tests/test_acceptance_export.py
 ---
 
-## Export a report
+## A user exports a report
 
 ### Normative behavior
 
@@ -67,7 +67,7 @@ flowchart LR
 <!-- Generated from the frontmatter relations; edit them instead. -->
 
 - Derived by:
-  - [SwRS-CORE-001](../swrs/SwRS-CORE-001.md): Write CSV output
-  - [SwRS-CORE-002](../swrs/SwRS-CORE-002.md): Format Rust CSV rows
-  - [SwRS-CORE-003](../swrs/SwRS-CORE-003.md): Write TSV output
+  - [SwRS-CORE-001](../swrs/SwRS-CORE-001.md): The export writes CSV output
+  - [SwRS-CORE-002](../swrs/SwRS-CORE-002.md): The Rust export formats CSV rows
+  - [SwRS-CORE-003](../swrs/SwRS-CORE-003.md): The export writes TSV output
 <!-- okf:links:end -->

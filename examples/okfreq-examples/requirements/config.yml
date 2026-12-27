@@ -14,6 +14,21 @@ markers:
 generated_fields: [derived_by, supersedes, implemented_in_files, tested_in_files,
   accepted_in_files, default_owner_email, status, verified]
 retired_ids: []
+wording:
+  one_shall: {level: warning}
+  description_length: {level: warning, max_words: 60}
+  implementation_detail: {level: warning}
+  title_length: {level: warning, max_characters: 70}
+  title_imperative: {level: warning}
+  subject: {level: warning, names: []}
+  actors: {level: warning, names: []}
+  sections:
+    level: warning
+    tiers:
+      StRS: [Normative behavior, User Need]
+      SwRS: [Normative behavior, Scenario, Verification notes]
+  scenario_kind: {level: warning}
+  use_case_diagram: {level: warning}
 scopes:
   Core:
     title: Report export

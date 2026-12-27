@@ -100,9 +100,9 @@ def make_project(tmp_path: Path, mode: str = NEW_MODE) -> Path:
     """Return a bundle root with the four requirements documented above, in ``mode``."""
     root = init_requirements(tmp_path)
     assert isinstance(root, Path)
-    strs_1 = _new(root, "StRS", "Export")
+    strs_1 = _new(root, "StRS", "Report export")
     strs_2 = _new(root, "StRS", "Share")
-    swrs_1 = _new(root, "SwRS", "Write", [STRS_1])
+    swrs_1 = _new(root, "SwRS", "CSV output", [STRS_1])
     swrs_2 = _new(root, "SwRS", "Send", [STRS_2])
     _set_fields(strs_1, scenarios=_scenarios("S1", "S2"))
     _set_fields(swrs_1, scenarios=_scenarios("S1", "S2"))
@@ -671,8 +671,8 @@ def test_okfreq_new_scaffold_depends_on_the_mode(tmp_path: Path) -> None:
     old_strs = _new(old_root, "StRS", "Old strs")
     old_text = old_swrs.read_text(encoding="utf-8")
     assert (
-        "### Scenario: <nominal behavior>" in old_text
-        and "### Scenario: <boundary or failure behavior>" in old_text
+        "### Scenario (nominal): <nominal behavior>" in old_text
+        and "### Scenario (boundary): <boundary or failure behavior>" in old_text
     )
     assert "scenarios" not in _frontmatter(old_swrs) and "scenarios" not in _frontmatter(old_strs)
     assert (
@@ -682,8 +682,8 @@ def test_okfreq_new_scaffold_depends_on_the_mode(tmp_path: Path) -> None:
     new_swrs = _new(new_root, "SwRS", "New swrs", [STRS_1])
     new_strs = _new(new_root, "StRS", "New strs")
     swrs_text = new_swrs.read_text(encoding="utf-8")
-    assert "### Scenario S1: <nominal behavior>" in swrs_text
-    assert "### Scenario S2: <boundary or failure behavior>" in swrs_text
+    assert "### Scenario S1 (nominal): <nominal behavior>" in swrs_text
+    assert "### Scenario S2 (boundary): <boundary or failure behavior>" in swrs_text
     assert _frontmatter(new_swrs)["scenarios"] == [
         {"id": "S1", "title": "<nominal behavior>"},
         {"id": "S2", "title": "<boundary or failure behavior>"},

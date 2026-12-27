@@ -113,8 +113,8 @@ def _bundle_with(tmp_path: Path, scopes: str, *, requirement_scope: str | None =
         create_requirement(
             root,
             "StRS",
-            "Export",
-            "A user can export a report.",
+            "Report export",
+            "A user SHALL be able to export a report.",
             project="demo",
             scope=requirement_scope,
             origin="native",
@@ -337,8 +337,8 @@ def _one_swrs(tmp_path: Path) -> tuple[Path, Path]:
     """Return a new project with a draft StRS and one proposed SwRS that no file names."""
     root = init_requirements(tmp_path)
     assert isinstance(root, Path)
-    _new(root, "StRS", "Export")
-    swrs = _new(root, "SwRS", "Write", ["StRS-default-001"])
+    _new(root, "StRS", "Report export")
+    swrs = _new(root, "SwRS", "CSV output", ["StRS-default-001"])
     _set_fields(swrs, req_lifecycle="proposed")
     return root, swrs
 

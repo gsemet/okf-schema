@@ -112,7 +112,7 @@
       "known_deviations": [
         {
           "id": "SwRS-CORE-001",
-          "title": "Write CSV output",
+          "title": "The export writes CSV output",
           "text": "RFC 4180, section 2: records end with LF, where the standard asks for CRLF.",
           "text_html": "RFC 4180, section 2: records end with LF, where the standard asks for CRLF."
         }
@@ -160,7 +160,7 @@
       "path": "Core/StRS-CORE-001",
       "level": "use-case",
       "id": "StRS-CORE-001",
-      "title": "Export a report",
+      "title": "A user exports a report",
       "description": "Users need a portable report for offline review.",
       "scope": "Core",
       "colour": "#c2410c",
@@ -185,7 +185,7 @@
       "path": "Core/SwRS-CORE-001",
       "level": "behaviour",
       "id": "SwRS-CORE-001",
-      "title": "Write CSV output",
+      "title": "The export writes CSV output",
       "description": "When export is requested, the service SHALL write the report as CSV output.",
       "scope": "Core",
       "colour": "#c2410c",
@@ -213,7 +213,7 @@
       "path": "Core/SwRS-CORE-002",
       "level": "behaviour",
       "id": "SwRS-CORE-002",
-      "title": "Format Rust CSV rows",
+      "title": "The Rust export formats CSV rows",
       "description": "When Rust export is requested, the service SHALL return the selected row as a newline-terminated CSV record.",
       "scope": "Core",
       "colour": "#c2410c",
