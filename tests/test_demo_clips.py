@@ -1,4 +1,4 @@
-"""Tests of the demo clips of the README and the documentation.
+"""Tests of the demo clips of the documentation.
 
 Nothing is rendered and no Chromium is needed: the preparation and the typed commands of each script
 of ``scripts/demo_clips/`` run in a temporary folder, and the refusals run on prepared texts and
@@ -22,7 +22,6 @@ import pytest
 from parametrization import Parametrization
 
 ROOT = Path(__file__).resolve().parents[1]
-DOCS_URL = "https://okf-schema.readthedocs.io/en/latest/_static/demo/"
 LFS_POINTER = b"version https://git-lfs"
 
 
@@ -44,23 +43,20 @@ def _load_render() -> ModuleType:
 
 render = _load_render()
 
-# The clip, its length, the README heading and tutorial that show it, the steps its alt text names.
+# The clip, its length, the tutorial that shows it, the steps its alt text names.
 CLIPS = {
     "okf-schema": (
         10,
-        "### Use Case 1",
         "getting-started.md",
         ["okf-schema validate", "lint", "corrects", "conformant"],
     ),
     "okfkb": (
         15,
-        "### Use Case 2",
         "okfkb-workflow.md",
         ["okfkb init", "okfkb new-finding", "okfkb search"],
     ),
     "okfreq": (
         25,
-        "### Use Case 3",
         "okfreq-traceability.md",
         ["okfreq new", "marker comments", "okfreq trace", "okfreq generate-report", "browser"],
     ),
@@ -99,18 +95,6 @@ def _gif(durations: list[int], width: int = 960) -> bytes:
         data, format="GIF", save_all=True, append_images=frames[1:], duration=durations, loop=0
     )
     return data.getvalue()
-
-
-def _readme_images() -> list[tuple[str, str, str]]:
-    """Return ``(heading, alt, url)`` for every image of a clip in the README."""
-    heading, images = "", []
-    for line in (ROOT / "README.md").read_text(encoding="utf-8").splitlines():
-        if line.startswith("### "):
-            heading = line
-        found = re.match(r"!\[(.*)\]\((\S*\.gif)\)$", line)
-        if found:
-            images.append((heading, found.group(1), found.group(2)))
-    return images
 
 
 # ----------------------------------------------------------------------------- the three stories
@@ -442,26 +426,18 @@ def test_missing_chromium_is_reported_with_the_setup_command(
         pass
 
 
-# --------------------------------------------------------------- links, alt texts and the files
-def test_readme_shows_one_clip_in_each_tool_section() -> None:
-    images = _readme_images()
-
-    assert [url for _, _, url in images] == [f"{DOCS_URL}{clip}.gif" for clip in CLIPS]
-    for (heading, _, _), (_, section, _, _) in zip(images, CLIPS.values(), strict=True):
-        assert heading.startswith(section)
-
-
+# ---------------------------------------------------------------------- alt texts and the files
 @Parametrization.autodetect_parameters()
 @Parametrization.case("okf_schema", clip="okf-schema")
 @Parametrization.case("okfkb", clip="okfkb")
 @Parametrization.case("okfreq", clip="okfreq")
-def test_alt_text_tells_the_steps_and_is_shared_with_the_tutorial(clip: str) -> None:
-    _, _, tutorial, steps = CLIPS[clip]
-    (alt,) = [alt for _, alt, url in _readme_images() if url.endswith(f"/{clip}.gif")]
+def test_the_tutorial_shows_the_clip_and_its_alt_text_tells_the_steps(clip: str) -> None:
+    _, tutorial, steps = CLIPS[clip]
     page = (ROOT / "docs" / "source" / "tutorials" / tutorial).read_text(encoding="utf-8")
 
+    block = rf"```\{{image\}} \.\./_static/demo/{clip}\.gif\n:alt: (.+)\n:width: 100%\n```"
+    (alt,) = re.findall(block, page)
     assert all(step in alt for step in steps)
-    assert f"```{{image}} ../_static/demo/{clip}.gif\n:alt: {alt}\n:width: 100%\n```" in page
 
 
 @Parametrization.autodetect_parameters()

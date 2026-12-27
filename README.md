@@ -188,8 +188,6 @@ workflow.
 
 Create and manage complete OKF bundles with folder structure, schemas, index files, and integrity checks.
 
-![okf-schema validate reports a maturity value the schema refuses and a block-style list, lint rewrites the list and prints the remaining error, a command corrects the value, and validate reports a conformant bundle](https://okf-schema.readthedocs.io/en/latest/_static/demo/okf-schema.gif)
-
 **Quick Start:**
 
 ```bash
@@ -217,8 +215,6 @@ More information in the documentation: [OKF-Schema CLI](https://okf-schema.readt
 ### Use Case 2: Knowledge-base subset (`okfkb`)
 
 Record empirical findings, hypotheses, and concepts using a stratified knowledge model with structured types and validation.
-
-![okfkb init creates a knowledge base, okfkb new-finding records that retry storms follow a cold cache after deploys, and okfkb search finds that finding with its tier, confidence and path](https://okf-schema.readthedocs.io/en/latest/_static/demo/okfkb.gif)
 
 ![generic-vs-okfkb-kb](docs/source/_static/generic-vs-okfkb-kb.svg)
 
@@ -263,8 +259,6 @@ the `okfkb` knowledge tiers. It provides:
   [acceptance paths](https://okf-schema.readthedocs.io/en/stable/reference/okfreq-acceptance-paths.html)
   and [why `okfreq` measures them](https://okf-schema.readthedocs.io/en/stable/explanation/okfreq-acceptance-paths.html)); and
 - validation, coverage, graph, report (JSON, Markdown and HTML, including page bodies another site can embed and restyle: see the [embedding guide](https://okf-schema.readthedocs.io/en/stable/how-to/okfreq-embed-report.html) and the [report formats](https://okf-schema.readthedocs.io/en/stable/reference/okfreq-report-formats.html)), archive, supersession, draft-retirement, `okfreq move` (another scope: new ID, same UUID and approval) and `okfreq purge` (delete the superseded and deprecated requirements that nothing cites) commands.
-
-![okfreq new writes a software requirement, marker comments link it to the code and its test, okfreq trace counts both links, okfreq generate-report writes the HTML site, and the browser shows its home page and then the requirement with its source and test files](https://okf-schema.readthedocs.io/en/latest/_static/demo/okfreq.gif)
 
 Initialize and validate a requirements bundle with:
 
