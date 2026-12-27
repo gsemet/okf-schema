@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **okfreq**: purge retired requirements without reusing their numbers
 - **okfreq**: move a requirement to another scope without losing it
 - **okfreq**: check requirement wording, one level per rule
 - **okfreq**: report the standard a scope follows and its deviations
