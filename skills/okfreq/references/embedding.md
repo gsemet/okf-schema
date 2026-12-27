@@ -31,7 +31,8 @@ Two contracts have a number. The embeddable report is `format_version` of `manif
 3. For each entry of `pages`, read the file `body` (relative to the manifest) and put it in the
    host's `<main>`. Take the host's title from `title`, the description from `description`, the
    breadcrumb from `breadcrumb` (`target` is the `path` of another page, `null` for the
-   current one). Escape every value but `scopes[].description_html`, which is safe HTML.
+   current one). Escape every value but `scopes[].description_html` and
+   `scopes[].known_deviations[].text_html`, which are safe HTML.
 4. Copy `viewer.css`, `viewer.js` and `search-index.js` to the host, link `viewer.css` before the
    host's own stylesheet (any order works), and load `search-index.js` then `viewer.js` as
    classic scripts at the end of the page.
@@ -55,7 +56,10 @@ requirements by lifecycle), `retired` (`total` and `by_lifecycle`, the count by 
 `assets` (`stylesheet`, `script`, `search_index`: file names relative to the manifest),
 `scopes` (each `id`, `title`, `description` as inline Markdown or `null`, `description_html` as
 safe HTML or `null`, `apart`, `colour`, `path`, and `figures`: the same keys as the top-level
-`figures`, counted on that scope), `pages` (each `path`, `level` of `home`,
+`figures`, counted on that scope; a scope that follows a standard (`follows` in `config.yml`)
+also has `follows` (`name`, and `version` and `url` when given) and `known_deviations` (each
+`id`, `title`, `text` as inline Markdown and `text_html` as safe HTML; empty when there is
+none), and no other scope has these two keys), `pages` (each `path`, `level` of `home`,
 `scope`, `use-case`, `behaviour` or `other`, `id`, `title`, `description`, `scope`, `colour`,
 `breadcrumb`, `body`, and `diagram` only on a use case that has one), and `requirements` (every
 requirement by identifier, with `scope`, `path` and `active`; a retired one has `active: false`

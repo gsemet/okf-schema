@@ -22,6 +22,10 @@ scopes:
     description: 'Validating OKF bundles against their schemas, formatting them without losing comments, and the `okf-schema` command line and Python API.'
     id_token: CORE
     folder: core
+    follows:
+      name: OKF
+      version: '0.3'
+      url: https://github.com/open-knowledge-format/open-knowledge-format/blob/527e81aff55992be21507e97004286789126f88c/SPEC.md
     source_dirs: [src/okf_schema/__init__.py, src/okf_schema/_internal,
         src/okf_schema/api.py, src/okf_schema/cli.py,
         src/okf_schema/file_links.py, src/okf_schema/formatter.py,
@@ -68,6 +72,7 @@ scopes:
         tests/test_okfreq_html_report.py, tests/test_okfreq_html_metro.py,
         tests/test_okfreq_html_cli.py, tests/test_shipped_files.py,
         tests/test_okfreq_format_names.py, tests/test_okfreq_html_stylesheet.py,
+        tests/test_okfreq_conformance.py, tests/test_project_contract.py,
         tests/test_okfreq_embeddable_example.py, tests/test_okfreq_html_example.py,
         tests/test_okfreq_html_example_colours.py,
         tests/test_okfreq_manifest_contract.py, tests/test_okfreq_page_to_copy.py,

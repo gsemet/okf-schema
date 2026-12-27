@@ -43,7 +43,9 @@ okfreq report manifest: format 2 is not supported by this site (supported: 1).
 Read `pages[]`. For each entry, read the file named by `body` (relative to the manifest) and put
 it in your page's main area. Take your page's title from `title`, its description from
 `description` and its breadcrumb from `breadcrumb` (`target` is the `path` of another page, `null`
-for the current one). Escape every value, except `scopes[].description_html`, which is safe HTML.
+for the current one). Escape every value, except `scopes[].description_html` and
+`scopes[].known_deviations[].text_html`, which are safe HTML. The last one is on a scope that
+follows a standard, with `follows` naming it.
 
 The manifest also holds what your own home page needs, so you do not read the bodies for it:
 `figures` (the overall counts and percentages, such as `fully_traceable_percent`, `paths`,

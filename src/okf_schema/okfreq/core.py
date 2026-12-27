@@ -102,6 +102,11 @@ STATUS_PROJECTION = {
     "deprecated": "deprecated",
     "superseded": "deprecated",
 }
+# Lifecycles of a requirement that is no longer in force: the HTML reports count it apart and
+# no report lists its known deviation. A draft is not one of them.
+RETIRED_LIFECYCLES = frozenset({"superseded", "deprecated", "archived"})
+# The addresses a standard can link to.
+_STANDARD_URL = re.compile(r"https?://[^\s<>\"]+", re.IGNORECASE)
 LINK_PROJECTION_LABELS = {
     "derives_from": "Derives from",
     "derived_by": "Derived by",
@@ -120,10 +125,10 @@ LIFECYCLE_DESCRIPTION = """Explicit, human-controlled lifecycle state.
 - approved: frozen by its owner. Any significant change (normative statement,
   scenarios, criteria, deprecation or supersession) needs the owner's explicit,
   justified agreement, recorded in approved_by and approved_at. An edit that only
-  adds scenarios: to the frontmatter leaves approved_by and approved_at unchanged
-  unless the owner gives a new approval; log it in tiers/log.md naming the
-  agreement. Allowed only where approval_lock is true for the requirement's tier
-  and scope.
+  adds scenarios: to the frontmatter, or only adds known_deviation: and leaves the
+  body intact, leaves approved_by and approved_at unchanged unless the owner gives
+  a new approval; log it in tiers/log.md naming the agreement. Allowed only where
+  approval_lock is true for the requirement's tier and scope.
 - deprecated: no longer in force and not replaced; kept for history.
 - superseded: replaced by the requirement at superseded_by (the main replacement),
   and by those in replaced_by when there are several; kept for history.
@@ -624,6 +629,16 @@ def initialize_bundle(path: Path, force: bool = False) -> tuple[Path, str]:
                 "tier": {
                     "type": "string",
                     "description": "Requirement tier; must match the document's directory profile.",
+                },
+                "known_deviation": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": (
+                        "Where the behaviour deviates from the standard its scope follows "
+                        "(scopes.<scope>.follows in config.yml): the section or example "
+                        "concerned, and what the product does instead, in one or two sentences "
+                        "of inline Markdown. Absent when there is no known deviation."
+                    ),
                 },
                 "derives_from": {
                     "type": "array",
@@ -1350,6 +1365,182 @@ def _scope_description_findings(
             f"W005 config.yml: scopes.{name} is described but no requirement has this scope{hint}"
         )
     return findings
+
+
+def _one_line(text: str) -> str:
+    """Return ``text`` on one line: each line break, with the spaces around it, is one space."""
+    return re.sub(r"\s*[\r\n]+\s*", " ", text.strip())
+
+
+def _plain_text(value: Any) -> str | None:
+    """Return a non-empty text with single spaces, or ``None`` for anything else."""
+    return " ".join(value.split()) if isinstance(value, str) and value.strip() else None
+
+
+# @implements_req SwRS-OKFSCHEMA-OKFREQ-023
+def _read_standards(root: Path) -> tuple[dict[str, dict[str, str]], dict[str, list[str]]]:
+    """Read the ``follows`` of each scope from ``config.yml``.
+
+    The file is read without :func:`load_config`, which turns dates into text: an
+    unquoted ``version`` is refused instead of being shown as YAML changed it.
+
+    Args:
+        root:
+            Bundle root whose ``config.yml`` :func:`load_config` has accepted.
+
+    Returns:
+        The standard of each scope with a usable ``follows.name`` (``name``, then
+        ``version`` and ``url`` when they are usable), and the errors of each scope
+        whose ``follows`` is wrong.
+    """
+    raw = make_yaml().load((root / "config.yml").read_text(encoding="utf-8"))
+    scopes = raw.get("scopes") if isinstance(raw, dict) else None
+    standards: dict[str, dict[str, str]] = {}
+    findings: dict[str, list[str]] = {}
+    for key, value in scopes.items() if isinstance(scopes, dict) else []:
+        follows = value.get("follows") if isinstance(value, dict) else None
+        if follows is None:
+            continue
+        scope = str(key)
+        at = f"config.yml: scopes.{scope}.follows"
+        if not isinstance(follows, dict):
+            findings[scope] = [
+                f"{at} must be a mapping with a name, and optionally a version and a url"
+            ]
+            continue
+        problems: list[str] = []
+        standard: dict[str, str] = {}
+        name = _plain_text(follows.get("name"))
+        if name is None:
+            problems.append(f"{at}.name must be a non-empty text")
+        else:
+            standard["name"] = name
+        if follows.get("version") is not None:
+            number = _plain_text(follows["version"])
+            if number is None:
+                problems.append(
+                    f"{at}.version must be a non-empty text; put it between quotes, as in '0.29'"
+                )
+            else:
+                standard["version"] = number
+        url = follows.get("url")
+        if url is not None:
+            if isinstance(url, str) and _STANDARD_URL.fullmatch(url.strip()):
+                standard["url"] = url.strip()
+            else:
+                problems.append(f"{at}.url must be an http:// or https:// address")
+        if name is not None:
+            standards[scope] = standard
+        if problems:
+            findings[scope] = problems
+    return standards, findings
+
+
+# @implements_req SwRS-OKFSCHEMA-OKFREQ-023
+def _known_deviation(data: Mapping[str, Any], text: str) -> str | None:
+    """Return the ``known_deviation`` of a requirement on one line.
+
+    Args:
+        data:
+            The frontmatter as :func:`load_requirements` returned it.
+        text:
+            The whole requirement file, read again to tell a text from an unquoted
+            date, which *data* already holds as text.
+
+    Returns:
+        ``None`` when the field is absent or is not a non-empty text.
+    """
+    value = data.get("known_deviation")
+    if not isinstance(value, str) or not value.strip():
+        return None
+    frontmatter, _ = extract_frontmatter(text)
+    written = make_yaml().load(frontmatter or "")["known_deviation"]
+    return _one_line(value) if isinstance(written, str) else None
+
+
+# @implements_req SwRS-OKFSCHEMA-OKFREQ-023
+def _deviation_findings(
+    file: Path,
+    identifier: str,
+    data: Mapping[str, Any],
+    text: str,
+    lifecycle_key: str,
+    followed: set[str],
+) -> list[str]:
+    """Return the error of a wrong ``known_deviation`` and the ``W008`` warning.
+
+    ``W008`` names a deviation whose scope is not among *followed*, the scopes that
+    ``config.yml`` gives a ``follows``: a wrong ``follows`` has its own error. It is
+    silent for a retired requirement.
+    """
+    if "known_deviation" not in data:
+        return []
+    findings: list[str] = []
+    if _known_deviation(data, text) is None:
+        findings.append(f"{file}: known_deviation must be a non-empty text")
+    scope = str(data.get("scope") or "")
+    if not scope or scope in followed or str(data.get(lifecycle_key)) in RETIRED_LIFECYCLES:
+        return findings
+    near = sorted(
+        (other for other in followed if other.casefold() == scope.casefold()),
+        key=lambda other: (natural_key(other), other),
+    )
+    hint = (
+        f" config.yml gives follows to {', '.join(near)}: correct the letter case." if near else ""
+    )
+    findings.append(
+        f"W008 {file}: {identifier} has a known_deviation, but its scope {scope} follows no "
+        f"standard. Name the standard in scopes.{scope}.follows of config.yml, or remove the "
+        f"field.{hint}"
+    )
+    return findings
+
+
+# @implements_req SwRS-OKFSCHEMA-OKFREQ-023
+def _conformance(
+    root: Path,
+    config: dict[str, Any],
+    requirements: Mapping[str, tuple[Path, dict[str, Any], str]],
+) -> list[dict[str, Any]]:
+    """Return, for each scope that follows a standard, the standard and its known deviations.
+
+    A scope needs at least one requirement, a retired one included, to be listed; the
+    deviations of retired requirements are left out. Scopes are in :func:`scope_order`,
+    requirements in the natural order of their IDs.
+    """
+    standards, _ = _read_standards(root)
+    lifecycle_key = lifecycle_field(config)
+    members: dict[str, list[str]] = {}
+    for identifier, (_, data, _) in requirements.items():
+        members.setdefault(str(data.get("scope", "")), []).append(identifier)
+    entries: list[dict[str, Any]] = []
+    for scope in scope_order(config, [name for name in standards if name in members]):
+        deviations: list[dict[str, str]] = []
+        for identifier in sorted(members[scope], key=lambda item: (natural_key(item), item)):
+            _, data, text = requirements[identifier]
+            if str(data.get(lifecycle_key)) in RETIRED_LIFECYCLES:
+                continue
+            deviation = _known_deviation(data, text)
+            if deviation is None:
+                continue
+            title = _plain_text(str(data.get("title") or "")) or identifier
+            deviations.append({"id": identifier, "title": title, "text": deviation})
+        entries.append({"scope": scope, **standards[scope], "known_deviations": deviations})
+    return entries
+
+
+def deviation_count(count: int) -> str:
+    """Return the words of the reports for ``count`` known deviations.
+
+    .. versionadded:: 0.22.0
+
+    Examples:
+        >>> [deviation_count(n) for n in (0, 1, 2)]
+        ['no known deviation', '1 known deviation', '2 known deviations']
+    """
+    if count == 0:
+        return "no known deviation"
+    return f"{count} known deviation{'' if count == 1 else 's'}"
 
 
 def _ownership_config_findings(config: dict[str, Any]) -> list[str]:
@@ -3089,7 +3280,8 @@ def validate_requirements(
     .. versionchanged:: 0.22.0
        A link under ``tiers/`` that leaves the bundle raises
        :class:`~okf_schema._internal.utils.BundleBoundaryError` instead of being returned as
-       a finding.
+       a finding. Checks the ``follows`` of each scope and each ``known_deviation``, and
+       reports ``W008`` for a deviation in a scope that follows no standard.
 
     .. versionchanged:: 0.22.0
        Scans the markers in every mode and reports each requirement of a leaf tier that is
@@ -3131,6 +3323,9 @@ def validate_requirements(
     requirements = load_requirements(root)
     errors: list[str] = _ownership_config_findings(config)
     errors.extend(_scope_description_findings(config, requirements))
+    standards, flawed_standards = _read_standards(root)
+    errors.extend(finding for found in flawed_standards.values() for finding in found)
+    followed = {*standards, *flawed_standards}
     lifecycle_key = lifecycle_field(config)
     accepted_lifecycles = lifecycle_values(root, config)
     fields = (
@@ -3254,6 +3449,7 @@ def validate_requirements(
         if data.get(lifecycle_key) not in accepted_lifecycles:
             errors.append(f"{file}: invalid {lifecycle_key}")
         errors.extend(_approval_findings(file, data, config, lifecycle_key))
+        errors.extend(_deviation_findings(file, identifier, data, text, lifecycle_key, followed))
         if data.get("type") not in config_tiers(config):
             errors.append(f"{file}: unconfigured tier {data.get('type')}")
         if data.get("annotation_exemption") is True and not data.get("exemption_reason"):
@@ -3543,7 +3739,8 @@ def report(root: Path) -> dict[str, Any]:
     .. versionchanged:: 0.22.0
        A link under ``tiers/`` that leaves the bundle raises
        :class:`~okf_schema._internal.utils.BundleBoundaryError` before anything behind it
-       is read.
+       is read. ``conformance`` lists each scope that follows a standard, with its known
+       deviations; the key is left out when no scope follows one.
 
     Args:
         root:
@@ -3757,6 +3954,7 @@ def report(root: Path) -> dict[str, Any]:
         values["test_coverage_percent"] = percentage(values["tested"], total)
         values["combined_coverage_percent"] = percentage(values["fully_traceable"], total)
 
+    conformance = _conformance(root, config, requirements)
     total = len(coverage_targets)
     try:
         package_version = version("okf-schema")
@@ -3820,6 +4018,7 @@ def report(root: Path) -> dict[str, Any]:
             ),
         },
         "scopes": scopes,
+        **({"conformance": conformance} if conformance else {}),
         "requirements": requirement_records,
         # Keep the original aggregate section stable for callers that consumed
         # the pre-v1 report while exposing the richer v1 fields above.
@@ -3946,6 +4145,9 @@ def report_schema() -> dict[str, Any]:
        lifecycle key ``req_lifecycle`` (none required), and ``scan.source_and_test_directories``.
        The format number stays 3, since nothing is removed or renamed.
 
+    .. versionchanged:: 0.22.0
+       Describes the optional ``conformance`` list.
+
     Returns:
         A JSON Schema mapping describing the detailed report format.
     """
@@ -4060,6 +4262,14 @@ def report_schema() -> dict[str, Any]:
                 },
             },
             "scopes": {"type": "object", "additionalProperties": {"$ref": "#/$defs/scope"}},
+            "conformance": {
+                "type": "array",
+                "description": (
+                    "Each scope that follows a standard, with its known deviations; left out "
+                    "when no scope follows one."
+                ),
+                "items": {"$ref": "#/$defs/conformance"},
+            },
             "requirements": {"type": "array", "items": {"$ref": "#/$defs/requirement"}},
         },
         "additionalProperties": True,
@@ -4087,6 +4297,28 @@ def report_schema() -> dict[str, Any]:
                     "source_coverage_percent": {"type": "number", "minimum": 0, "maximum": 100},
                     "test_coverage_percent": {"type": "number", "minimum": 0, "maximum": 100},
                     "combined_coverage_percent": {"type": "number", "minimum": 0, "maximum": 100},
+                },
+            },
+            "conformance": {
+                "type": "object",
+                "required": ["scope", "name", "known_deviations"],
+                "properties": {
+                    "scope": {"type": "string"},
+                    "name": {"type": "string", "minLength": 1},
+                    "version": {"type": "string", "minLength": 1},
+                    "url": {"type": "string", "minLength": 1},
+                    "known_deviations": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "required": ["id", "title", "text"],
+                            "properties": {
+                                "id": {"type": "string"},
+                                "title": {"type": "string"},
+                                "text": {"type": "string", "minLength": 1},
+                            },
+                        },
+                    },
                 },
             },
             "requirement": {
@@ -4241,6 +4473,39 @@ def _markdown_title(text: object) -> str:
     return _markdown_cell(re.sub(r"([\\`*_\[\]<>&#!~])", r"\\\1", str(text)))
 
 
+def _markdown_url(url: str) -> str:
+    """Return ``url`` as the target of a Markdown link that it cannot break out of."""
+    if not set("()\\") & set(url):
+        return url
+    return f"<{url.replace(chr(92), '%5C')}>"
+
+
+# @implements_req SwRS-OKFSCHEMA-OKFREQ-023
+def _markdown_standards(config: dict[str, Any], conformance: list[dict[str, Any]]) -> list[str]:
+    """Return the lines of the "Standards followed" section, or none without a standard."""
+    if not conformance:
+        return []
+    described = scope_descriptions(config)
+    lines = ["", "## Standards followed"]
+    for entry in conformance:
+        name = _markdown_title(entry["name"])
+        if "url" in entry:
+            name = f"[{name}]({_markdown_url(entry['url'])})"
+        if "version" in entry:
+            name = f"{name} {_markdown_title(entry['version'])}"
+        deviations = entry["known_deviations"]
+        title = described.get(entry["scope"], {}).get("title", entry["scope"])
+        sentence = f"Follows {name}: {deviation_count(len(deviations))}"
+        lines.extend(["", f"### {_markdown_title(title)}", "", sentence])
+        if deviations:
+            lines.append("")
+            lines.extend(
+                f"- {item['id']} {_markdown_title(item['title'])}: {item['text']}"
+                for item in deviations
+            )
+    return lines
+
+
 def write_markdown_report(root: Path, destination: Path) -> None:
     """Write the concise human summary corresponding to :func:`report`.
 
@@ -4251,7 +4516,8 @@ def write_markdown_report(root: Path, destination: Path) -> None:
     .. versionchanged:: 0.22.0
         A link under ``tiers/`` that leaves the bundle raises
         :class:`~okf_schema._internal.utils.BundleBoundaryError` before anything behind it
-        is read.
+        is read. "Standards followed" lists the scopes that follow a standard, after
+        "By scope".
 
     Args:
         root:
@@ -4339,6 +4605,7 @@ def write_markdown_report(root: Path, destination: Path) -> None:
     stakeholder_requirements = [
         requirement for requirement in requirements if requirement["tier"] == "StRS"
     ]
+    lines.extend(_markdown_standards(config, data.get("conformance", [])))
     lines.extend(
         [
             "",

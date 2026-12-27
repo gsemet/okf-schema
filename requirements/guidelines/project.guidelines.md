@@ -36,6 +36,11 @@ never touched. Our paths, scopes and checks follow; where they specialize the ba
 - This project sets `missing_markers: error`: a SwRS in force and not exempt
   needs both markers, or `okfreq validate` and `okfreq lint` fail. A SwRS written
   before its code stays `draft` until the markers exist.
+- The scope `core` follows OKF (`follows` in `requirements/config.yml`), and the
+  differences we keep on purpose are the `known_deviation` of its requirements. A
+  change of OKF version, or of a kept difference, updates
+  `docs/source/reference/okf-schema-vs-spec.md`, `follows` and `known_deviation`
+  together.
 
 ## After editing
 

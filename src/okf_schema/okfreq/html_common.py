@@ -10,8 +10,11 @@ from __future__ import annotations
 import html
 import posixpath
 import re
+from collections.abc import Mapping
+from typing import Any
 from urllib.parse import quote
 
+from .core import deviation_count
 from .html_model import Model, Req, Scenario, Transition
 
 _KIND_CLASS = {"nominal": "nom", "boundary": "bnd", "refusal": "ref", "failure": "ref"}
@@ -319,6 +322,42 @@ def description_text(text: str) -> str:
         'Pay now, see source_dirs and docs.'
     """
     return _convert(_one_line(text), as_html=False)
+
+
+# ------------------------------------------------------------- the standard a scope follows
+DEVIATIONS_HINT = "Deviations written by the project; okfreq does not check conformance."
+
+
+# @implements_req SwRS-OKFSCHEMA-OKFREQ-023
+def standard_name_html(standard: Mapping[str, Any]) -> str:
+    """Return the name of a standard, linked to its address, and its version.
+
+    .. versionadded:: 0.22.0
+
+    Examples:
+        >>> standard_name_html({"name": "GFM", "version": "0.29"})
+        'GFM 0.29'
+        >>> standard_name_html({"name": "<b>", "url": "https://example.org"})
+        '<a href="https://example.org" rel="noopener noreferrer">&lt;b&gt;</a>'
+    """
+    name = esc(standard["name"])
+    if "url" in standard:
+        name = f'<a href="{esc(standard["url"])}" rel="noopener noreferrer">{name}</a>'
+    return f"{name} {esc(standard['version'])}" if "version" in standard else name
+
+
+# @implements_req SwRS-OKFSCHEMA-OKFREQ-023
+def follows_sentence_html(standard: Mapping[str, Any]) -> str:
+    """Return "Follows NAME VERSION: N known deviations" as HTML.
+
+    .. versionadded:: 0.22.0
+
+    Examples:
+        >>> follows_sentence_html({"name": "GFM", "known_deviations": []})
+        'Follows GFM: no known deviation'
+    """
+    count = deviation_count(len(standard["known_deviations"]))
+    return f"Follows {standard_name_html(standard)}: {count}"
 
 
 def _one_line(text: str) -> str:

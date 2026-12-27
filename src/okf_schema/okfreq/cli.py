@@ -289,6 +289,11 @@ def validate(
         A Windows junction is refused like a symbolic link, and the refusal is
         reported alone, even when the requirements have other errors.
 
+    .. versionchanged:: 0.22.0
+        A wrong ``scopes.<scope>.follows`` of ``config.yml`` or a wrong
+        ``known_deviation`` is an error, and a deviation in a scope that follows no
+        standard is the warning ``W008``.
+
     .. versionchanged:: 0.20.0
         Runs the OKF 0.3 checks of ``okf-schema validate`` on ``tiers/``, prints each
         error, and exits 2 for a link that leaves the bundle. A wrong ``title``,
@@ -439,6 +444,8 @@ def lint(
     .. versionchanged:: 0.22.0
         Reports ``W006`` for a requirement in force without a marker, which ``--check``
         does not count as a failure; ``missing_markers: error`` makes it an error.
+        Reports the same findings as ``validate`` for ``follows`` and ``known_deviation``,
+        ``W008`` included, which ``--check`` does not count as a failure.
 
     Args:
         path:
@@ -680,6 +687,9 @@ def scope(path: str) -> None:
     .. versionchanged:: 0.20.0
         Prints the ``title``, ``description`` and ``apart`` of a scope that has them.
 
+    .. versionchanged:: 0.22.0
+        Prints the ``follows`` of a scope that has one.
+
     Args:
         path:
             Project or requirements-bundle path.
@@ -891,6 +901,10 @@ def generate_report(
     .. versionchanged:: 0.22.0
         A link under ``tiers/`` that leaves the bundle is refused with exit code 2 and
         nothing is written, instead of being counted as an error in the reports.
+
+    .. versionchanged:: 0.22.0
+        The reports state, for each scope that follows a standard, the standard and the
+        known deviations of its requirements that are not retired.
 
     Args:
         path:

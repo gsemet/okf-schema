@@ -12,6 +12,7 @@ req_lifecycle: proposed
 status: stable
 origin: native
 tier: SwRS
+known_deviation: '§3.2: a link that leaves the bundle stops the commands that walk the bundle, with exit code 2. OKF only says not to follow it.'
 derives_from:
 - StRS-OKFSCHEMA-CORE-002
 annotation_exemption: false

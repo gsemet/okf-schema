@@ -51,7 +51,20 @@
         "apart",
         "colour",
         "path",
-        "figures"
+        "figures",
+        "follows",
+        "known_deviations"
+      ],
+      "follows": [
+        "name",
+        "version",
+        "url"
+      ],
+      "known_deviation": [
+        "id",
+        "title",
+        "text",
+        "text_html"
       ],
       "page": [
         "path",
@@ -371,6 +384,15 @@
       "stakeholder_test_coverage.coverage_percent",
       "stakeholder_test_coverage.paths",
       "scopes",
+      "conformance",
+      "#conformance.scope",
+      "#conformance.name",
+      "#conformance.version",
+      "#conformance.url",
+      "#conformance.known_deviations",
+      "#conformance.known_deviations[].id",
+      "#conformance.known_deviations[].title",
+      "#conformance.known_deviations[].text",
       "requirements",
       "#scope.requirements",
       "#scope.implemented",

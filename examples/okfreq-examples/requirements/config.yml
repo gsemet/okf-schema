@@ -18,6 +18,10 @@ scopes:
   Core:
     title: Report export
     description: Selecting rows and writing them as a *CSV* report for offline review.
+    follows:
+      name: RFC 4180
+      version: "October 2005"
+      url: https://www.rfc-editor.org/rfc/rfc4180
     id_token: CORE
     source_dirs: [src]
     test_dirs: [tests]

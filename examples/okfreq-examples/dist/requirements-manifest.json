@@ -103,7 +103,20 @@
           }
         },
         "known_issues": 0
-      }
+      },
+      "follows": {
+        "name": "RFC 4180",
+        "version": "October 2005",
+        "url": "https://www.rfc-editor.org/rfc/rfc4180"
+      },
+      "known_deviations": [
+        {
+          "id": "SwRS-CORE-001",
+          "title": "Write CSV output",
+          "text": "RFC 4180, section 2: records end with LF, where the standard asks for CRLF.",
+          "text_html": "RFC 4180, section 2: records end with LF, where the standard asks for CRLF."
+        }
+      ]
     }
   ],
   "pages": [

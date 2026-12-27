@@ -600,6 +600,37 @@ def run_showcase(project: Path) -> dict[str, str]:
         "title, description and apart reach every report; W005 for an unused description"
     )
 
+    # A standard the scope follows, and where a requirement differs from it.
+    identifier, path = next(
+        (key, value[0])
+        for key, value in load_requirements(root).items()
+        if value[1]["scope"] == "delivery"
+        and value[1]["tier"] == "SwRS"
+        and value[1]["req_lifecycle"] == "proposed"
+    )
+    edit(path, {"known_deviation": "RFC 4180, section 2: records end with LF, not CRLF."})
+    assert "W008" in command("validate", str(root))  # a warning: the scope names no standard
+    scopes["delivery"]["follows"] = {
+        "name": "RFC 4180",
+        "version": "October 2005",
+        "url": "https://www.rfc-editor.org/rfc/rfc4180",
+    }
+    config_path.write_text(dump_yaml(config), encoding="utf-8")
+    assert "W008" not in command("validate", str(root))
+    command(
+        "generate-report",
+        str(root),
+        *("--output-json", str(scope_report), "--output-summary-md", str(scope_markdown)),
+    )
+    (followed,) = json.loads(scope_report.read_text(encoding="utf-8"))["conformance"]
+    assert [item["id"] for item in followed["known_deviations"]] == [identifier]
+    assert (
+        "Follows [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180) October 2005: 1 known deviation"
+    ) in scope_markdown.read_text(encoding="utf-8")
+    outcomes["known_deviations"] = (
+        "W008 without a standard; the standard and the deviation reach the reports"
+    )
+
     broken = root / "tiers/strs/broken.md"
     broken.write_text("---\ntype: StRS\n---\nNo ID\n", encoding="utf-8")
     assert "broken.md" in command("validate", str(root), expected=1)

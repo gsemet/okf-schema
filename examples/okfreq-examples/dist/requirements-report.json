@@ -12,6 +12,11 @@
       "Core": {
         "title": "Report export",
         "description": "Selecting rows and writing them as a *CSV* report for offline review.",
+        "follows": {
+          "name": "RFC 4180",
+          "version": "October 2005",
+          "url": "https://www.rfc-editor.org/rfc/rfc4180"
+        },
         "id_token": "CORE",
         "source_dirs": [
           "src"
@@ -70,6 +75,21 @@
       "combined_coverage_percent": 66.67
     }
   },
+  "conformance": [
+    {
+      "scope": "Core",
+      "name": "RFC 4180",
+      "version": "October 2005",
+      "url": "https://www.rfc-editor.org/rfc/rfc4180",
+      "known_deviations": [
+        {
+          "id": "SwRS-CORE-001",
+          "title": "Write CSV output",
+          "text": "RFC 4180, section 2: records end with LF, where the standard asks for CRLF."
+        }
+      ]
+    }
+  ],
   "requirements": [
     {
       "id": "StRS-CORE-001",
@@ -185,7 +205,7 @@
     {
       "id": "SwRS-CORE-001",
       "path": "requirements/tiers/swrs/SwRS-CORE-001.md",
-      "text": "---\ntype: SwRS\nid: SwRS-CORE-001\nuuid: 00000000-0000-4000-8000-000000000002\ntitle: Write CSV output\ndescription: When export is requested, the service SHALL write the report as CSV\n  output.\nproject: OKFREQXMP\nscope: Core\nreq_lifecycle: proposed\nstatus: stable\norigin: native\ntier: SwRS\nderives_from:\n- StRS-CORE-001\nannotation_exemption: false\nexemption_reason:\nscenarios:\n- id: S1\n  title: Export selected rows\n- id: S2\n  title: Export an empty selection\nderived_by: []\nsupersedes:\n- SwRS-CORE-003\nimplemented_in_files:\n- src/export.py\ntested_in_files:\n- tests/test_export.py\n---\n\n## Write CSV output\n\n### Normative behavior\n\nWhen export is requested, the service SHALL write the report as CSV output.\n\n### Scenario S1: Export selected rows\n\n- GIVEN a report containing selected rows\n- WHEN CSV export is requested\n- THEN the service returns UTF-8 CSV with one record per selected row\n\n### Scenario S2: Export an empty selection\n\n- GIVEN a report with no selected rows\n- WHEN CSV export is requested\n- THEN the service returns an empty CSV document without failing\n\n### Verification notes\n\n<!-- Name the verification method, evidence, and boundaries. Do not claim\n     coverage until implementation and test markers exist. -->\n\n- Method: test\n- Criteria: Automated tests compare exact CSV output for populated and empty inputs.\n\n<!-- okf:links:start -->\n### Links\n\n<!-- Generated from the frontmatter relations; edit them instead. -->\n\n- Derives from:\n  - [StRS-CORE-001](../strs/StRS-CORE-001.md): Export a report\n- Supersedes:\n  - [SwRS-CORE-003](SwRS-CORE-003.md): Write TSV output\n<!-- okf:links:end -->\n",
+      "text": "---\ntype: SwRS\nid: SwRS-CORE-001\nuuid: 00000000-0000-4000-8000-000000000002\ntitle: Write CSV output\ndescription: When export is requested, the service SHALL write the report as CSV\n  output.\nproject: OKFREQXMP\nscope: Core\nreq_lifecycle: proposed\nstatus: stable\norigin: native\ntier: SwRS\nknown_deviation: \"RFC 4180, section 2: records end with LF, where the standard asks for CRLF.\"\nderives_from:\n- StRS-CORE-001\nannotation_exemption: false\nexemption_reason:\nscenarios:\n- id: S1\n  title: Export selected rows\n- id: S2\n  title: Export an empty selection\nderived_by: []\nsupersedes:\n- SwRS-CORE-003\nimplemented_in_files:\n- src/export.py\ntested_in_files:\n- tests/test_export.py\n---\n\n## Write CSV output\n\n### Normative behavior\n\nWhen export is requested, the service SHALL write the report as CSV output.\n\n### Scenario S1: Export selected rows\n\n- GIVEN a report containing selected rows\n- WHEN CSV export is requested\n- THEN the service returns UTF-8 CSV with one record per selected row, each ended by LF\n\n### Scenario S2: Export an empty selection\n\n- GIVEN a report with no selected rows\n- WHEN CSV export is requested\n- THEN the service returns an empty CSV document without failing\n\n### Verification notes\n\n<!-- Name the verification method, evidence, and boundaries. Do not claim\n     coverage until implementation and test markers exist. -->\n\n- Method: test\n- Criteria: Automated tests compare exact CSV output for populated and empty inputs.\n\n<!-- okf:links:start -->\n### Links\n\n<!-- Generated from the frontmatter relations; edit them instead. -->\n\n- Derives from:\n  - [StRS-CORE-001](../strs/StRS-CORE-001.md): Export a report\n- Supersedes:\n  - [SwRS-CORE-003](SwRS-CORE-003.md): Write TSV output\n<!-- okf:links:end -->\n",
       "frontmatter": {
         "type": "SwRS",
         "id": "SwRS-CORE-001",
@@ -198,6 +218,7 @@
         "status": "stable",
         "origin": "native",
         "tier": "SwRS",
+        "known_deviation": "RFC 4180, section 2: records end with LF, where the standard asks for CRLF.",
         "derives_from": [
           "StRS-CORE-001"
         ],

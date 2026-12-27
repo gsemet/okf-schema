@@ -25,6 +25,7 @@ from typing import Any
 from urllib.parse import quote
 
 from .core import (
+    RETIRED_LIFECYCLES,
     RequirementError,
     _id_pattern,
     _leaf_levels,
@@ -39,7 +40,6 @@ from .core import (
     scope_order,
 )
 
-RETIRED_LIFECYCLES = frozenset({"superseded", "deprecated", "archived"})
 USE_CASE_TIER = "StRS"
 BEHAVIOUR_TIER = "SwRS"
 ACCEPTANCE_MODE = "linked-swrs-and-acceptance-paths"
@@ -513,7 +513,12 @@ class Req:
 
 @dataclass
 class Area:
-    """A scope: a page, a colour, and counts of its active requirements."""
+    """A scope: a page, a colour, and counts of its active requirements.
+
+    .. versionchanged:: 0.22.0
+        ``standard`` holds the entry of ``conformance`` of :func:`~.core.report` for a
+        scope that follows a standard, and ``None`` for the others.
+    """
 
     id: str
     colour: str
@@ -524,6 +529,7 @@ class Area:
     behaviours: int = 0
     targets: int = 0
     traceable: int = 0
+    standard: dict[str, Any] | None = None
 
 
 @dataclass
@@ -915,6 +921,9 @@ def build_model(root: Path) -> Model:
             )
         )
     by_area = {a.id: a for a in areas}
+    for entry in data.get("conformance", []):
+        if entry["scope"] in by_area:
+            by_area[entry["scope"]].standard = entry
     stats = _figures(active_list, retired_list, by_area, records, scan, config)
     named = {p for p in (_text(r["frontmatter"].get("project")) for r in records) if p}
     title = named.pop() if len(named) == 1 else project.resolve().name

@@ -44,6 +44,7 @@ derived_by:
 - SwRS-OKFSCHEMA-OKFREQ-019
 - SwRS-OKFSCHEMA-OKFREQ-020
 - SwRS-OKFSCHEMA-OKFREQ-021
+- SwRS-OKFSCHEMA-OKFREQ-023
 default_owner_email: gaetan@xeberon.net
 tested_in_files:
 - tests/test_examples.py
@@ -138,4 +139,5 @@ visible before delivery decisions are made.
   - [SwRS-OKFSCHEMA-OKFREQ-019](../../swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-019.md): Let a host site restyle the embedded report
   - [SwRS-OKFSCHEMA-OKFREQ-020](../../swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-020.md): Draw use case diagrams at generation
   - [SwRS-OKFSCHEMA-OKFREQ-021](../../swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-021.md): Compare two traces under a mapping
+  - [SwRS-OKFSCHEMA-OKFREQ-023](../../swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-023.md): Report the standard a scope follows and its known deviations
 <!-- okf:links:end -->

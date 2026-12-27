@@ -396,6 +396,9 @@ left out of the relations of the bundle.
 The duplicate `sources` id (E8), the link to the outside and the warning W19 are
 explained in [Rules stricter than OKF 0.3](#vs-spec-stricter).
 
+This project's [requirements report](requirements-report.md) shows these differences of
+`okf-schema` under the scope `core`, which follows OKF 0.3.
+
 ## Summary of differences
 
 | Aspect | OKF Spec | OKF-Schema |

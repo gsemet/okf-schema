@@ -9,7 +9,15 @@ from __future__ import annotations
 
 import math
 
-from .html_common import description_html, esc, percent, plural, ratio
+from .html_common import (
+    DEVIATIONS_HINT,
+    description_html,
+    esc,
+    follows_sentence_html,
+    percent,
+    plural,
+    ratio,
+)
 from .html_model import ACCEPTANCE_MODE, BEHAVIOUR_TIER, USE_CASE_TIER, VALIDATION_MODE, Model, Req
 
 CSS = """
@@ -238,6 +246,26 @@ def _diagrams_section(model: Model) -> str:
     return "<h2>Use case diagrams</h2>\n" + "".join(figures) if figures else ""
 
 
+# @implements_req SwRS-OKFSCHEMA-OKFREQ-023
+def _standards_section(model: Model) -> str:
+    """Return the "Standards followed" section, or nothing when no scope follows a standard."""
+    scopes = []
+    for area in model.areas:
+        if area.standard is None:
+            continue
+        lines = "".join(
+            f'<li><a href="#{esc(item["id"])}"><code>{esc(item["id"])}</code></a> '
+            f"<b>{esc(item['title'])}</b>: {description_html(item['text'])}</li>"
+            for item in area.standard["known_deviations"]
+        )
+        scopes.append(
+            f"<h3>{esc(area.title)}</h3>\n<p>{follows_sentence_html(area.standard)}</p>\n"
+            + (f"<ul>{lines}</ul>\n" if lines else "")
+            + f'<p class="soft">{esc(DEVIATIONS_HINT)}</p>\n'
+        )
+    return "<h2>Standards followed</h2>\n" + "".join(scopes) if scopes else ""
+
+
 def _tested_rule(mode: str) -> str:
     """Say in plain words when a use case counts as tested in a coverage mode."""
     if mode == ACCEPTANCE_MODE:
@@ -341,6 +369,7 @@ def render_single(model: Model) -> str:
         "<th>Tested</th></tr></thead>"
         f"<tbody>{''.join(lines)}</tbody></table></div>\n"
         f'<p class="soft">{retired}</p>\n'
+        f"{_standards_section(model)}"
         f"{_diagrams_section(model)}"
         '<section class="read"><h2>How to read this page</h2><ul>'
         "<li>Each line is one requirement; a use case is followed, indented, by the behaviours "

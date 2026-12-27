@@ -23,6 +23,8 @@ from okf_schema.okfreq import html_model
 from okf_schema.okfreq.core import report_schema
 from okf_schema.okfreq.html_manifest import MANIFEST_FORMAT, MANIFEST_VERSION, manifest_schema
 from okf_schema.okfreq.html_pages import scope_class
+from tests.scope_support import write_scopes
+from tests.test_okfreq_acceptance_paths import _set_fields
 from tests.test_okfreq_html_example import example_with_code
 from tests.test_okfreq_html_report import (
     REPO_ROOT,
@@ -39,6 +41,10 @@ NAMES: dict[str, Any] = json.loads(
 EMBED = NAMES["embeddable_report"]
 JSON_NAMES = NAMES["json_report"]
 SOURCE = Path(__file__).resolve().parent.parent / "src" / "okf_schema" / "okfreq"
+
+
+# The keys only a scope that follows a standard has.
+STANDARD_KEYS = {"follows", "known_deviations"}
 
 
 def _asset(name: str) -> str:
@@ -84,7 +90,7 @@ def test_the_manifest_keeps_the_keys_and_the_files_of_format_1(tmp_path: Path) -
     assert set(keys["figures"]) <= set(manifest["figures"])
     assert set(keys["assets"]) <= set(manifest["assets"])
     for scope in manifest["scopes"]:
-        assert set(keys["scope"]) <= set(scope)
+        assert set(keys["scope"]) - STANDARD_KEYS <= set(scope)
     for page in manifest["pages"]:
         assert set(keys["page"]) - {"diagram"} <= set(page)
         assert all(set(keys["breadcrumb"]) <= set(crumb) for crumb in page["breadcrumb"])
@@ -95,8 +101,25 @@ def test_the_manifest_keeps_the_keys_and_the_files_of_format_1(tmp_path: Path) -
     assert set(EMBED["files"]) <= set(files)
     properties = manifest_schema()["properties"]
     assert set(keys["manifest"]) <= set(properties)
+    assert set(keys["scope"]) <= set(properties["scopes"]["items"]["properties"])
     assert set(keys["page"]) <= set(properties["pages"]["items"]["properties"])
     Draft202012Validator(manifest_schema()).validate(manifest)
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-018#S4
+def test_a_scope_that_follows_a_standard_keeps_its_keys(tmp_path: Path) -> None:
+    root = rich_project(tmp_path)
+    write_scopes(
+        root,
+        "scopes:\n  default:\n    source_dirs: [src]\n    test_dirs: [tests]\n"
+        "    follows: {name: GFM, version: '0.29', url: 'https://github.github.com/gfm/'}\n",
+    )
+    _set_fields(next(root.rglob(f"{SWRS_1}.md")), known_deviation="Differs.")
+    [scope] = manifest_of(chunks_of(root))["scopes"]
+    keys = EMBED["manifest_keys"]
+    assert set(keys["scope"]) <= set(scope)
+    assert set(keys["follows"]) <= set(scope["follows"])
+    assert set(keys["known_deviation"]) <= set(scope["known_deviations"][0])
 
 
 # @tests_req SwRS-OKFSCHEMA-OKFREQ-018#S4

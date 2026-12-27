@@ -44,6 +44,7 @@ choice below has a fixed default. Stop only on the stop rules.
 | Install, other project | `uvx --from okf-schema==<latest> okfreq`, pinned in the task runner |
 | Scopes | The product's capabilities, named as its users would name them. Top-level feature folders can suggest them; test groups, suites and processes are not scopes. 6 to 20 scopes, `id_token` in upper case, at most 12 characters |
 | Scan folders | Each scope scans the project's source and test roots (not per-feature sub-folders), so shared files can carry markers of several scopes |
+| Standard | A scope has `follows` only when the project's own code, tests or documents name the published standard it implements. A `known_deviation` is written only for a difference you checked against the code and the standard's text or examples. Never guess either |
 | Owner | The requirement owner named in the user's request, else the default owner of `CODEOWNERS`, recorded as `tiers.<T>.owner_email` for each tier. Never guess one: with neither, leave it unset and report it |
 | Approval | Keep the generated `approval_lock` (`true` for StRS, `false` for SwRS). Nothing is approved during setup: every requirement is created `proposed` (it describes code that exists) and only its owner may approve it later |
 | Delivery | Push the branch and open a pull request when a remote and `gh` are available; otherwise leave the commit on the branch. Never merge, never push to the default branch |
@@ -69,7 +70,11 @@ choice below has a fixed default. Stop only on the stop rules.
    reports `W005` for a described scope that no requirement has, but says nothing while the
    bundle has no requirement: once the first one exists (step 8), run `okfreq validate` again and
    write the scopes it names. Record the owner from the table as `tiers.<T>.owner_email` and
-   confirm that each tier's `approval_lock` keeps its generated value.
+   confirm that each tier's `approval_lock` keeps its generated value. For each scope, find
+   which published standard it follows (a data format, a protocol, a markup): when the project
+   says so, record it in `follows` (`name`, and optionally `version` between quotes and `url`),
+   not in the `description`. When the project does not say, leave `follows` out and name the
+   question in the final report.
 5. **Point to it.** Add this section to `AGENTS.md`, creating the file if it does not exist:
 
    ```markdown
@@ -94,7 +99,9 @@ choice below has a fixed default. Stop only on the stop rules.
 9. **Write the SwRS** with `okfreq new swrs ... --lifecycle proposed`, following the
    guideline: one SwRS per observable behaviour with all its scenarios; a rule that applies to
    many features (refusals, validation, limits) written once and cited; behaviour that looks
-   wrong specified as it is, with "Known issue: …". Expect about one SwRS per 150 lines of
+   wrong specified as it is, with "Known issue: …". In a scope with `follows`, require only
+   what the product adds and where it differs, and write each checked difference in the
+   `known_deviation` field of its SwRS; without `follows` the field raises `W008`. Expect about one SwRS per 150 lines of
    product code; far more means behaviours are split, far fewer means behaviours are missing.
 10. **Review each scope** with a reader who did not write it: every claim checked against the
     code, no bundled behaviours, no desired state. Fix what the review finds, once.
@@ -130,4 +137,6 @@ edit the same file at the same time.
 - The owner recorded per tier (or that none was found), and that nothing is approved: the owner
   reviews the requirements and approves the lockable ones later.
 - Exemptions and remaining gaps.
+- The standard recorded per scope with `follows` and the number of known deviations, and each
+  scope that may follow a standard the project does not name: ask the user which one.
 - Next: run `okfreq-gardening` regularly to keep the requirements in sync with the code.

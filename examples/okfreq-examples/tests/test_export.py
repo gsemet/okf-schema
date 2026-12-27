@@ -19,6 +19,12 @@ def test_export_rows() -> None:
     )
 
 
+# The known deviation of SwRS-CORE-001: RFC 4180 section 2 asks for CRLF.
+# @tests_req SwRS-CORE-001#S1
+def test_export_rows_ends_each_record_with_lf() -> None:
+    assert export_rows([["name"], ["Ada"]]).encode("utf-8") == b"name\nAda\n"
+
+
 # @tests_req SwRS-CORE-001#S2
 def test_export_rows_with_empty_selection() -> None:
     assert export_rows([]) == ""

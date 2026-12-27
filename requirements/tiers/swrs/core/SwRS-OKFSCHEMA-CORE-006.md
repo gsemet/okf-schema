@@ -12,6 +12,7 @@ req_lifecycle: proposed
 status: stable
 origin: native
 tier: SwRS
+known_deviation: '§10: of the rules on attested computations, only the paths of `computation`, `executor` and `attester` are checked.'
 derives_from:
 - StRS-OKFSCHEMA-CORE-001
 depends_on:

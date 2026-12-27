@@ -1,5 +1,26 @@
 # Update Log
 
+## 2026-12-27
+
+### The standard a scope follows, and its known deviations
+
+- Why: a project that implements a published standard had nowhere to name it and to list
+  where it differs, so a reader of the reports could not tell (CR-131).
+- Added: [SwRS-OKFSCHEMA-OKFREQ-023](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-023.md):
+  `scopes.<scope>.follows` in `config.yml`, the `known_deviation` field, the warning `W008`
+  and the standard in every report format. It was numbered 021 by `okfreq new` and renumbered
+  to 023, because 021 and 022 are taken by changes not merged yet.
+- Declared: the scope `core` follows OKF 0.3. Only `known_deviation` was added to
+  [CORE-001](swrs/core/SwRS-OKFSCHEMA-CORE-001.md),
+  [CORE-004](swrs/core/SwRS-OKFSCHEMA-CORE-004.md),
+  [CORE-005](swrs/core/SwRS-OKFSCHEMA-CORE-005.md),
+  [CORE-006](swrs/core/SwRS-OKFSCHEMA-CORE-006.md) and
+  [CORE-010](swrs/core/SwRS-OKFSCHEMA-CORE-010.md), from the differences that
+  `okf-schema-vs-spec.md` already lists. Their bodies, scenarios, ID, UUID and lifecycle are
+  unchanged.
+- Decision: the report states what the project wrote and does not prove conformance. Only
+  adding a `known_deviation` keeps an approval; changing or removing one does not.
+
 ## 2026-12-26
 
 ### Compare two traces after renumbering or merging requirements

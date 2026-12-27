@@ -452,6 +452,7 @@ def test_packaged_guideline_teaches_the_acceptance_paths_mode() -> None:
 
 
 # @tests_req SwRS-OKFSCHEMA-OKFREQ-002#S5
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-023#S8
 def test_packaged_guideline_teaches_scopes_form_and_standards() -> None:
     """The shipped guideline states what a scope is, the form per tier and the standards rule."""
     guideline = (
@@ -498,15 +499,71 @@ def test_packaged_guideline_teaches_scopes_form_and_standards() -> None:
         "Do not add a rationale section to a SwRS.",
         # Standards the product relies on
         "presume that it conforms. Do not restate the standard as requirements.",
-        "Name the standard and its version in the `description` of the scope",
+        "Name the standard, and its version, in the `follows` of the scope that relies on it",
+        "not in its `description`",
         "Specify only what the product adds to the standard and where it deviates from it.",
         "List the known deviations.",
         "the section or example concerned, and what the product does instead",
         'also follows the "Known issue" rule',
         "carries the `@tests_req` marker of the requirement that specifies the addition",
         "The project guideline links the test that runs the examples of the standard.",
+        "Each is written in the `known_deviation` field",
+        # Editing an approved requirement
+        "or only adds `known_deviation`, and leaves the body intact",
+        "Changing or removing a deviation already written is not covered.",
     ):
         assert phrase in text, phrase
+    assert "Studio" not in raw
+
+
+@Parametrization.autodetect_parameters()
+@Parametrization.case(
+    name="okfreq-skill",
+    document="okfreq/SKILL.md",
+    required=("`follows`", "`known_deviation`", "`W008`", "or only adds `known_deviation`"),
+)
+@Parametrization.case(
+    name="operations-reference",
+    document="okfreq/references/operations.md",
+    required=(
+        "follows:",
+        "`known_deviation`",
+        "`W008",
+        "known_deviation must be a non-empty text",
+        "follows.name must be a non-empty text",
+        "it is not a proof of conformance",
+    ),
+)
+@Parametrization.case(
+    name="embedding-reference",
+    document="okfreq/references/embedding.md",
+    required=("follows", "known_deviations", "text_html"),
+)
+@Parametrization.case(
+    name="gardening-skill",
+    document="okfreq-gardening/SKILL.md",
+    required=("`follows`", "`known_deviation`", "`W008`", "written as plain text"),
+)
+@Parametrization.case(
+    name="setup-skill",
+    document="okfreq-setup/SKILL.md",
+    required=("`follows`", "`known_deviation`", "`W008`", "Never guess either"),
+)
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-023#S8
+def test_installed_okfreq_skills_teach_standards_and_deviations(
+    tmp_path: Path, document: str, required: tuple[str, ...]
+) -> None:
+    """Each shipped skill document names the fields, without the tool's own docs or code."""
+    from okf_schema.skill_installer import install_skill_family
+
+    destination = tmp_path / "agent-skills"
+    install_skill_family("okfreq", destination)
+    text = " ".join((destination / document).read_text(encoding="utf-8").split())
+
+    for phrase in required:
+        assert phrase in text, phrase
+    for target in re.findall(r"\]\(([^)]+)\)", text):
+        assert not re.search(r"(^|/)(docs|src)/", target), target
 
 
 # @tests_req SwRS-OKFSCHEMA-OKFREQ-008#S5
