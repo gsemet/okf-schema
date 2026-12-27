@@ -143,8 +143,9 @@ ignore_missing_imports = true
 
 [tool.uv]
 # Sphinx 9.1, the last release for Python 3.12, still asks for docutils below 0.23.
+# The upper bound is the one Sphinx 9.2 and myst-parser declare.
 # Remove this override when Python 3.12 support ends.
-override-dependencies = ["docutils>=0.23.1"]
+override-dependencies = ["docutils>=0.23.1,<0.24"]
 
 [[tool.uv.index]]
 name = "pypi"
