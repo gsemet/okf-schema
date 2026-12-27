@@ -67,7 +67,10 @@ the only entry of `errors`. Otherwise `validate` and `lint` exit **1** for any e
 one. A `.md` file under
 `tiers/` with no frontmatter stays an error (it is a requirement without an ID): put
 annexes and notes outside `tiers/`. An unknown `okf_version` in `tiers/index.md` is
-`W24`, once.
+`W24`, once. `validate` and `lint` also print `W25` (unreadable `tiers/index.md`
+frontmatter), `W26` (a frontmatter line that is not exactly `---`) and `W28` (a `log.md`
+with entries and no date heading): fix them as the message says, the exit code does not
+change. `W27` (an `index.md` with no section of links) is left out, like `W4`.
 
 Moving an existing project to OKF 0.3: (1) run `okfreq init` in an empty folder and
 copy the changed properties of its `tiers/_schema/base.schema.yaml` into the

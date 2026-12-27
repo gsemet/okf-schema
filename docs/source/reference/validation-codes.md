@@ -212,7 +212,7 @@ map every lifecycle value to an OKF status.
 
 ---
 
-## Warning Codes (W0–W24)
+## Warning Codes (W0–W28)
 
 Warnings indicate best-practice violations or missing metadata. Validation passes with warnings unless `--strict` mode is enabled.
 
@@ -747,8 +747,9 @@ append new entries to the existing section of their date.
 
 **Description**: A `.md` file that is not reserved (`index.md`, `log.md`) has no
 frontmatter, or has frontmatter with no `type`. It is not a concept: it can be an
-annex, a `README.md` or an `AGENTS.md`. W19 is the only finding for the file, and
-no other check runs on it. The message says which of the two is missing.
+annex, a `README.md` or an `AGENTS.md`. W19 is the only finding for the file and
+no other check runs on it, apart from W26 (see below). The message says which of
+the two is missing.
 
 The file is left out of the bundle's relations: `list`, `search`, `graph`,
 `backlinks`, the generated indexes, the okfkb navigation commands and the concept
@@ -758,9 +759,15 @@ directory that holds only such files does not need an `index.md` (W4). `show` st
 prints it.
 
 W19 fails `okf-schema validate --strict`, like every warning. `okfkb validate` (and
-`okf-schema kb validate`) prints it but does not fail on it; any other warning still
-fails there. `okfreq` keeps an error for a `.md` under `tiers/` with no frontmatter
-or no `id`: an annex of a requirements bundle goes outside `tiers/`.
+`okf-schema kb validate`) prints it but does not fail on it, nor on `W25` to `W28`;
+any other warning still fails there. `okfreq` keeps an error for a `.md` under
+`tiers/` with no frontmatter or no `id`: an annex of a requirements bundle goes
+outside `tiers/`.
+
+A closing line such as `----` written above `type` ends the frontmatter there, so
+the file gets W26 beside W19. An opening line that is not exactly `---` does not
+by itself give W19: the block is still read, with W26, and the file gets E1
+instead when that line makes the YAML unreadable, as `----` does.
 
 **Example**:
 ```markdown
@@ -917,6 +924,115 @@ when it is given.
 
 ---
 
+### W25: Root Index Frontmatter Cannot Be Read
+
+**Severity**: Warning (once per bundle, on the root `index.md`)
+
+**Description**: The root `index.md` has a frontmatter block that cannot be read, so
+all its keys, `okf_version` included, are ignored. The bundle is then read as one
+that declares no version. The message gives the cause:
+
+| Cause | Example | Fix given |
+|-------|---------|-----------|
+| Invalid YAML, a duplicate key included (the message gives the parser problem and the line in the file) | `okf_version: "0.3` | Correct the YAML at that line |
+| Not a mapping (the message says what was found) | a list, or a lone text | Write `key: value` lines, such as `okf_version: "0.3"` |
+| A value that cannot be read, such as a date that does not exist | `generated_at: 2026-13-45` | Correct the value |
+| The block is never closed | `---` and keys, with no second `---` | Add a line `---` after the last key |
+| A byte order mark stands before the first `---` | file saved as "UTF-8 with BOM" | Save the file as UTF-8 without it |
+
+A file with no frontmatter gets no W25, and neither does an empty block or one that
+holds only comments. A file that starts with a `---` rule, with no closing line and no
+`key:` line below it, has no frontmatter. W25 never comes with W24: an unreadable
+block declares no version. `validate-md` gives it once when `--bundle-root` names the
+bundle.
+
+**Example** (the closing quote is missing):
+```markdown
+---
+okf_version: "0.3
+---
+
+# Contents
+
+- [Concept A](concept-a.md)
+```
+
+**How to Fix**: Apply the fix of the message. `validate --strict` fails on W25;
+`okfkb validate` prints it and does not fail on it.
+
+---
+
+### W26: Frontmatter Line Is Not Exactly `---`
+
+**Severity**: Warning (OKF bundle validation and `validate-md`, one per line)
+
+**Description**: A line that opens or closes the frontmatter is not exactly `---`:
+for example `----`, `---text`, or `---` followed by spaces or tabs. This tool accepts
+some of these lines, OKF 0.3 (sections 4 and 11.1) does not. The message gives the
+line number, the line (cut at 40 characters) and whether it opens or closes the
+block. When it closes the block, everything below it is read as the body: if the
+frontmatter goes on, remove the line. W26 can come with E1 and W19. A nested
+`index.md` or a `log.md` with frontmatter gets E3 only. Lines ending in CRLF are
+accepted.
+
+**Example**:
+```markdown
+---
+type: Note
+----
+```
+
+**How to Fix**: Write `---` alone on that line. `okf-schema lint` may remove trailing
+spaces after `---`; it never changes a `----` line. `validate --strict` fails on W26;
+`okfkb validate` prints it and does not fail on it.
+
+---
+
+### W27: index.md Has No Section of Links
+
+**Severity**: Warning (OKF bundle validation only)
+
+**Description**: OKF section 8 groups the entries of an `index.md` under a heading.
+The file has no heading (`#` to `######`, or underlined) with a link below it. An
+inline link, a reference link, an autolink and an `<a href>` count; an image does
+not, and neither does anything inside a fenced code block or an HTML comment. A
+folder that holds no concept, directly or below, gets no W27.
+
+**Example** (a link, but no heading):
+```markdown
+- [Concept A](concept-a.md)
+```
+
+**How to Fix**: Write a heading such as `# Contents` and list the links below it.
+`okf-schema index` or `okfkb update` writes the list. When the file holds text with
+no heading, add the heading by hand above the list. A new concept in a new bundle
+gives W27 on the root `index.md` until the index is generated. `validate --strict`
+fails on W27; `okfkb validate` prints it and does not fail on it; `okfreq` does not
+report it.
+
+---
+
+### W28: log.md Has Entries and No Date Heading
+
+**Severity**: Warning (OKF bundle validation only)
+
+**Description**: OKF section 9 groups the entries of a `log.md` by date. The file has
+entries and no heading that is exactly a valid `YYYY-MM-DD` date (at any level,
+indented by up to 3 spaces, or underlined). An empty log, or one with only a title,
+gets no W28. A log that gets W5 does not get W28: both have the same fix.
+
+**Example**:
+```markdown
+# Log
+
+- Added the first concept.
+```
+
+**How to Fix**: Put each entry under a heading `## YYYY-MM-DD`, newest first.
+`validate --strict` fails on W28; `okfkb validate` prints it and does not fail on it.
+
+---
+
 ## Informational Codes (I1)
 
 Informational findings explain a situation without asking for a fix. They are
@@ -1011,10 +1127,10 @@ Use `--strict` in CI/CD pipelines to enforce best practices.
 
 When validating an OKF bundle, the following checks are applied:
 
-**All Markdown files**: E1, E4, E8, E10, W1, W2, W3, W6-W13, W16, W19-W23 (a file that is not a concept gets W19 only)
-**Root `index.md`**: W24
+**All Markdown files**: E1, E4, E8, E10, W1, W2, W3, W6-W13, W16, W19-W23, W26 (a file that is not a concept gets W19 only, with W26 when a frontmatter line is not exactly `---`)
+**Root `index.md`**: W24, W25, W26
 **Schema directory**: W17, I1 (reported for every schema file that yields no schema)
-**Reserved files**: E3, and W2 for `index.md` and `log.md`
+**Reserved files**: E3, W2 for `index.md` and `log.md`, W27 for `index.md`, W5, W18 and W28 for `log.md`
 **Bundle structure**: W4
 
 Non-Markdown files are not concept documents and are ignored by document
@@ -1025,7 +1141,7 @@ Markdown concepts.
 
 When validating standalone markdown files without a bundle, the following checks are applied:
 
-**All files**: E1, E4, E8, E10, W1, W3, W6-W13, W15, W16, W19-W23
+**All files**: E1, E4, E8, E10, W1, W3, W6-W13, W15, W16, W19-W23, W26
 **Schema directory** (`--schemas-dir`): W17, I1
 
 **Not applied** (bundle-specific):
@@ -1033,7 +1149,9 @@ When validating standalone markdown files without a bundle, the following checks
 - W4 (directory structure validation)
 - W14 (OKFKB derivation graphs require a bundle and local schema)
 - E3 (bundle structure rules)
-- W24 (needs the root `index.md`; given when `--bundle-root` names a bundle that declares an unknown version)
+- W5, W18, W28 (`log.md` rules)
+- W27 (needs the folder of the `index.md`)
+- W24, W25 (need the root `index.md`; given once when `--bundle-root` names a bundle that declares an unknown version, W24, or whose frontmatter cannot be read, W25)
 
 ---
 

@@ -193,16 +193,29 @@ def write_files(root: Path, blocks: list[Block]) -> None:
         target.write_text(block.text, encoding="utf-8", newline="\n")
 
 
+def index_entries(folder: Path) -> str:
+    """Return one list entry for each ``.md`` file of *folder* and below that an index lists."""
+    names = sorted(
+        relative.as_posix()
+        for relative in (path.relative_to(folder) for path in folder.rglob("*.md"))
+        if relative.name not in ("index.md", "log.md")
+        and not any(part.startswith(("_", ".")) for part in relative.parts)
+    )
+    return "".join(f"- [{name}]({name})\n" for name in names)
+
+
 def add_indexes(bundle: Path) -> None:
     """Write the root index and an ``index.md`` in each folder of concepts that has none."""
     if not (bundle / "index.md").exists():
-        (bundle / "index.md").write_text(ROOT_INDEX, encoding="utf-8")
+        (bundle / "index.md").write_text(f"{ROOT_INDEX}\n{index_entries(bundle)}", encoding="utf-8")
     for folder in {path.parent for path in bundle.rglob("*.md")}:
         relative = folder.relative_to(bundle)
         if relative.parts and relative.parts[0].startswith(("_", ".")):
             continue
         if not (folder / "index.md").exists():
-            (folder / "index.md").write_text(f"# {folder.name}\n", encoding="utf-8")
+            (folder / "index.md").write_text(
+                f"# {folder.name}\n\n{index_entries(folder)}", encoding="utf-8"
+            )
 
 
 def bundle_for(key: str, example: Example | None, tmp_path: Path) -> Path:
@@ -408,6 +421,16 @@ def _gap_attested_computation(tmp_path: Path) -> None:
     assert validate_bundle_cli("schema", bundle).codes == ["W6"]
 
 
+def _gap_w27_link_in_prose(tmp_path: Path) -> None:
+    bundle, _ = _bundle_of("schema", "w27-link-in-prose", tmp_path)
+    assert validate_bundle_cli("schema", bundle).codes == []
+
+
+def _gap_w28_entries_above_first_date(tmp_path: Path) -> None:
+    bundle, _ = _bundle_of("schema", "w28-entries-above-first-date", tmp_path)
+    assert validate_bundle_cli("schema", bundle).codes == []
+
+
 def _gap_finding_immutability(tmp_path: Path) -> None:
     bundle, example = _bundle_of("kb", "finding-immutability-unchecked", tmp_path)
     assert validate_bundle_cli("kb", bundle).codes == []
@@ -433,6 +456,8 @@ GAPS: dict[str, dict[str, Callable[[Path], None]]] = {
         "w7-block-lists": _gap_w7,
         "w13-scope-resource": _gap_w13,
         "attested-computation-unchecked": _gap_attested_computation,
+        "w27-link-in-prose": _gap_w27_link_in_prose,
+        "w28-entries-above-first-date": _gap_w28_entries_above_first_date,
     },
     "kb": {
         "finding-immutability-unchecked": _gap_finding_immutability,
@@ -602,10 +627,15 @@ def test_the_x_okf_link_values_are_the_ones_of_the_code() -> None:
 
 
 def _write_note(path: Path, extra: str = "") -> None:
+    """Write a note and, when its folder has an ``index.md``, the entry of the note in it."""
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         f"---\ntype: note\ntitle: T\ndescription: D\n{extra}---\n\n# T\n", encoding="utf-8"
     )
+    index = path.parent / "index.md"
+    if index.exists():
+        with index.open("a", encoding="utf-8") as stream:
+            stream.write(f"\n- [{path.stem}]({path.name})\n")
 
 
 def _schema_bundle(tmp_path: Path, version: str = "0.3") -> Path:

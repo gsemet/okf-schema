@@ -138,7 +138,7 @@ The document content goes here.
 - Must start with `---` on line 1
 - Contains YAML key-value pairs
 - Must end with `---` before the document body
-- Must have a `type` field (to match a schema). A file with no frontmatter, or with no `type`, is not a concept: it gets the warning `W19` and no other check runs on it
+- Must have a `type` field (to match a schema). A file with no frontmatter, or with no `type`, is not a concept: it gets the warning `W19` and no other check runs on it, apart from `W26` for a frontmatter line that is not exactly `---`
 
 ### Minimal Structurally Valid File
 
@@ -163,6 +163,8 @@ The `validate-md` command checks the following (unless noted as bundle-only):
 | **E1** | Frontmatter, when present, is valid YAML and a mapping | Fix the YAML |
 | **E4** | Frontmatter matches the schema | Match schema requirements |
 | **E8** | Source IDs are unique | Give every `sources[]` item a distinct `id` |
+| **W25** | With `--bundle-root`: the frontmatter of the root `index.md` can be read | Follow the fix of the message |
+| **W26** | The lines that open and close the frontmatter are exactly `---` | Write `---` alone on that line |
 | **W19** | The file is a concept: it has frontmatter with a non-empty `type` | Add `type: concept`, or leave an annex as it is |
 | **W20** | Every `sources[]` entry has a `resource` | Add `resource:`, or remove the entry |
 | **W21** | Every `verified[]` entry has `by` and a readable `at` | Use `by: human:<id>` and an ISO 8601 `at` |
@@ -187,6 +189,7 @@ The `validate-md` command checks the following (unless noted as bundle-only):
 - W2: Broken cross-links (no common bundle root)
 - W4: Missing `index.md` in directories
 - E3: Bundle structure rules
+- W5, W18, W28 (`log.md` rules) and W27 (`index.md` sections)
 
 ### The bundle root and the version
 
@@ -195,9 +198,10 @@ no version: OKF 0.3 rules apply, except the three differences of an older bundle
 `sources[].resource` path is also tried from the bundle root, the other path fields
 are not checked, and incomplete provenance gives no `W22`). With
 `--bundle-root DIR`, the version is read from `DIR/index.md` (an unknown
-`okf_version` gives `W24`), and a path field starting with `/` resolves from `DIR`;
-without it, a `/` path has no root to resolve from and is not looked up. A path that
-leaves the root is external and never tested.
+`okf_version` gives `W24`, and a frontmatter that cannot be read gives `W25`, once),
+and a path field starting with `/` resolves from `DIR`; without it, a `/` path has no
+root to resolve from and is not looked up. A path that leaves the root is external and
+never tested.
 
 For full reference, see [Validation Error & Warning Codes](../reference/validation-codes).
 

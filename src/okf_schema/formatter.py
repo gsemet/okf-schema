@@ -393,6 +393,10 @@ def lint_bundle(
         *projection* is ``False``. The ``links`` body scan skips the generated
         Links section.
 
+    .. versionchanged:: 0.23.0
+        A root ``index.md`` holding a date that does not exist is left as written
+        instead of raising ``ValueError``.
+
     Args:
         bundle:
             Root directory of the OKF bundle.
@@ -443,7 +447,13 @@ def lint_bundle(
             continue
         text = path.read_text(encoding="utf-8")
         original = text
-        linted = lint_frontmatter(text)
+        try:
+            linted = lint_frontmatter(text)
+        except ValueError:
+            # A date that does not exist in the root index.md: left as written, W25 reports it.
+            if path != bundle / "index.md":
+                raise
+            linted = None
 
         # Apply link updates if requested
         if links and linted is not None:

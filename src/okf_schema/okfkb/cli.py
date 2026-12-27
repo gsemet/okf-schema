@@ -23,9 +23,12 @@ from okf_schema.okfkb.install import install_kb
 from okf_schema.okfkb.scaffold import scaffold_kb
 from okf_schema.skill_cli import _register_install_skills
 from okf_schema.skill_installer import InstallationReport
+from okf_schema.validator import OKF_BREAK_CODES
 
 NOT_A_CONCEPT_CODE = "W19"
 """Warning code that is printed by ``validate`` but never fails it."""
+NON_FAILING_CODES = frozenset({NOT_A_CONCEPT_CODE}) | OKF_BREAK_CODES
+"""Warning codes that ``validate`` prints and never fails on (``W19``, ``W25`` to ``W28``)."""
 
 
 class _HelpCommand(click.Command):
@@ -307,11 +310,16 @@ def validate(
         Optional annotated file checks reuse the generic validation API.
 
     This is equivalent to running ``okf-schema validate --strict``, except that
-    ``W19`` (a ``.md`` file that is not a concept) is printed but does not fail:
-    only the other warnings count. A link leaving the bundle is refused with exit 2.
+    ``W19`` (a ``.md`` file that is not a concept) and ``W25`` to ``W28`` (a
+    bundle that does not follow OKF 0.3) are printed but do not fail: only the
+    other warnings count. A link leaving the bundle is refused with exit 2.
 
     .. versionchanged:: 0.20.0
         ``W19`` does not fail the command; a path leaving the bundle exits 2.
+
+    .. versionchanged:: 0.23.0
+        ``W25`` to ``W28`` do not fail the command; with one of them, the success
+        line says how many warnings do not fail.
 
     Args:
         path:
@@ -342,7 +350,7 @@ def validate(
 
     error_count = len(report.errors)
     warning_count = len(report.warnings)
-    failing_count = sum(1 for w in report.warnings if w.code != NOT_A_CONCEPT_CODE)
+    failing_count = sum(1 for w in report.warnings if w.code not in NON_FAILING_CODES)
     if error_count:
         click.echo(
             f"\nValidation failed: {error_count} error(s), {warning_count} warning(s).",
@@ -356,6 +364,11 @@ def validate(
             err=True,
         )
         sys.exit(1)
+    elif any(w.code in OKF_BREAK_CODES for w in report.warnings):
+        click.echo(
+            f"\nValidation passed (0 errors, 0 failing warnings, "
+            f"{warning_count} warning(s) that do not fail)."
+        )
     elif warning_count:
         click.echo(
             f"\nBundle is conformant (0 errors, 0 failing warnings, "

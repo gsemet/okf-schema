@@ -35,8 +35,8 @@ The words MUST, MUST NOT, SHOULD and MAY are used as in
 
 Every example is a file that the test suite writes in a KB bundle, with the packaged schemas
 in `_schema/`, and gives to `okf-schema kb validate`. This command is strict: any warning fails
-it, except `W19`, which is printed and does not fail. A root `index.md` and an `index.md` in each
-folder are added to every example unless the example shows the opposite.
+it, except `W19` and `W25` to `W28`, which are printed and do not fail. A root `index.md` and an
+`index.md` in each folder are added to every example unless the example shows the opposite.
 
 - An example marked `valid` gives no finding.
 - An example marked `invalid` gives exactly the codes it names. The prose after it explains each one.
@@ -683,9 +683,10 @@ derives_to: []
 ## Files that are not documents
 
 A `.md` file with no frontmatter, or with frontmatter and no `type`, is an annex (a `README.md`,
-a note for readers). It is not a document of the KB. It gets `W19` and no other check, it is left
-out of the indexes, the queries and the graph, and `okfkb update` never writes in it. `okfkb validate`
-prints `W19` and does not fail on it. A concept MAY link to an annex.
+a note for readers). It is not a document of the KB. It gets `W19` and no other check (apart from
+`W26`, for a frontmatter line that is not exactly `---`), it is left out of the indexes, the queries
+and the graph, and `okfkb update` never writes in it. `okfkb validate` prints `W19` and does not
+fail on it, and does the same for `W25` to `W28`. A concept MAY link to an annex.
 
 <!-- invalid: annex file=annexes/notes.md expect=W19 -->
 ```markdown
@@ -760,7 +761,7 @@ recent first: the evidence. 7. `reference/`: the external material.
 | `okfkb init [PATH]` | Write the folders, the schemas, `index.md` and `log.md` |
 | `okfkb new-finding [PATH] --title T` | Write a finding: `findings/YYYY.MM.DD-HH.MM-<slug>.md` |
 | `okfkb update [PATH]` | Write the indexes, the inline lists, `links`, `backlinks`, `derives_to`, and the `### Links` section |
-| `okfkb validate [PATH]` | Check the KB. Strict: a warning fails it, except `W19` |
+| `okfkb validate [PATH]` | Check the KB. Strict: a warning fails it, except `W19` and `W25` to `W28` |
 | `okfkb search TEXT [PATH]` | Ranked substring search |
 | `okfkb get ID [PATH]` | One document, by id or path |
 | `okfkb read TIER [PATH]` | A whole tier |
@@ -805,15 +806,15 @@ A knowledge base conforms when all of these hold.
 - **`derives_to` is computed.** Two authored copies of one edge drift apart. One authored side and one
   computed side cannot.
 - **`okfkb validate` is strict.** A knowledge base is read by agents that cannot ask. A warning that
-  stays is a doubt that stays. `W19` is the exception, because an annex is not a mistake.
+  stays is a doubt that stays. `W19` is an exception, because an annex is not a mistake. `W25` to
+  `W28` (a bundle that does not follow OKF 0.3) are the others: they are reported, and a knowledge
+  base that passes today does not start to fail because of them.
 
 ## Known gaps
 
 Each entry is a rule that nothing checks, or a difference with the guideline, at the tool version of
 the header. The test suite checks that each gap is still real. The gaps of
-[OKF-schema](okf-schema.md#known-gaps)
-(`W7` on block lists, `W13` on a scope descriptor, the `init` schema, the index body,
-Attested Computation) apply to a KB bundle too.
+[OKF-schema](okf-schema.md#known-gaps) apply to a KB bundle too.
 
 1. **The body of a finding is not protected.** Rewording a finding gives no finding.
 

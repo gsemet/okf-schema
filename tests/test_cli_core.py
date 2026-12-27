@@ -762,7 +762,7 @@ def _bundle_with_schema_files(tmp_path: Path, schema_files: dict[str, str]) -> P
     """Create a one-concept bundle whose ``_schema`` directory holds *schema_files*."""
     bundle = tmp_path / "bundle"
     (bundle / "_schema").mkdir(parents=True)
-    (bundle / "index.md").write_text("---\nokf_version: '0.2'\n---\n# Index\n")
+    (bundle / "index.md").write_text("---\nokf_version: '0.2'\n---\n# Index\n\n- [A](a.md)\n")
     (bundle / "log.md").write_text("# Log\n")
     (bundle / "a.md").write_text(
         "---\ntype: task\ntitle: A\ndescription: d\n"

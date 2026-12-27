@@ -37,6 +37,7 @@ implemented_in_files:
 - src/okf_schema/okfreq/core.py
 tested_in_files:
 - tests/test_examples.py
+- tests/test_okf03_breaks.py
 - tests/test_okfreq.py
 - tests/test_okfreq_boundary.py
 - tests/test_okfreq_projection.py
@@ -79,9 +80,9 @@ When requirements are created, changed, regenerated or validated, okfreq SHALL p
   leaves the bundle or a status mapping that misses a lifecycle value
 - WHEN `okfreq validate` runs
 - THEN each is reported as an error; base OKF errors and warnings of the tiers
-  folder (for example `E3` or the `log.md` headings `W5` and `W18`) are reported
-  too, except the recommendations requirement bundles cover otherwise (`W3`,
-  `W4`, `W7`)
+  folder (for example `E3`, the `log.md` headings `W5` and `W18`, or `W25`, `W26`
+  and `W28`) are reported too, except the recommendations requirement bundles cover
+  otherwise (`W3`, `W4`, `W7`, `W27`)
 
 ### Scenario S3: Detect a stale projection
 

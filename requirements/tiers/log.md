@@ -2,6 +2,19 @@
 
 ## 2026-12-27
 
+### Warn about four breaks of OKF 0.3
+
+- Why: a bundle could break OKF 0.3 and pass `validate --strict` with no finding (CR-134).
+- Changed: [SwRS-OKFSCHEMA-CORE-001](swrs/core/SwRS-OKFSCHEMA-CORE-001.md) gains scenario S10
+  (`W25` to `W28`) and S6 allows `W26` beside `W19`;
+  [SwRS-OKFSCHEMA-OKFKB-004](swrs/okfkb/SwRS-OKFSCHEMA-OKFKB-004.md) gains scenario S4;
+  [SwRS-OKFSCHEMA-OKFREQ-014](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-014.md) S2 names `W25`, `W26`
+  and `W28`, and leaves `W27` out. Lifecycle unchanged (`proposed`).
+- Decision: the four codes are warnings. They fail `okf-schema validate --strict`, and neither
+  `okfkb validate` nor `okfreq` fails on them.
+- Verification: `tests/test_okf03_breaks.py`, `tests/test_okf03_lint_output.py` and the examples
+  of `docs/spec/okf-schema.md`.
+
 ### Purge retired requirements
 
 - Why: a superseded or deprecated requirement could only be deleted one at a time, so a

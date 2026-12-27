@@ -3737,8 +3737,9 @@ def _missing_marker_findings(
 
 # okf-schema checks that requirement bundles cover otherwise: provenance is recorded
 # by verified, relation lists stay in block style, and okfreq lint owns the indexes
-# (lint --check reports a missing or stale one).
-_OKF_IGNORED_CODES = frozenset({"W3", "W4", "W7"})
+# (lint --check reports a missing or stale one; W27, an index with no section of
+# links, is left out as W4 is).
+_OKF_IGNORED_CODES = frozenset({"W3", "W4", "W7", "W27"})
 
 
 def _swrs_schema_refusal_findings(
