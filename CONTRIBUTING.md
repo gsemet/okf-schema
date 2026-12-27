@@ -54,8 +54,8 @@ release notes check, type checking, and tests with coverage.
 
 ## Demo clips
 
-The README and the three tutorials show one animated GIF per tool: `okf-schema` (10 s), `okfkb`
-(15 s) and `okfreq` (25 s, ending on the HTML report).
+The tutorial of each tool shows one animated GIF: `okf-schema` (10 s), `okfkb` (15 s) and `okfreq`
+(25 s, ending on the HTML report). The README does not show them.
 
 - **When to rebuild:** when a command shown in a clip, or what it prints, changes.
 - **How:** run `just demo-clips` in a checkout prepared with `just dev`, which installs Chromium and
