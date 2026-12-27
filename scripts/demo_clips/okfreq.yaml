@@ -1,0 +1,74 @@
+# The 25-second clip of okfreq: write a requirement, mark the code and the test, trace, report.
+# `prepare` and `then` are not shown. Each `type` line is typed on screen and run as it is; `exit`
+# is the code it must give, `pause` the seconds its output stays and `capture` a value read from
+# the output, written <NAME> in what follows.
+seconds: 25
+frame_ms: 30
+prepare:
+  # The CSV export of examples/okfreq-examples, without its markers and comments.
+  - copy: examples/okfreq-examples/src/export.py
+    to: src/export.py
+    drop_lines: "^# @(implements|tests|accepts)_req "
+  - copy: examples/okfreq-examples/tests/test_export.py
+    to: tests/test_export.py
+    drop_lines: "^#"
+  # A requirements bundle that holds one stakeholder requirement.
+  - run: okfreq init requirements
+  - replace: requirements/config.yml
+    with:
+      - ["default: {source_dirs", "default: {title: CSV export, id_token: CSV, source_dirs"]
+  - run: >-
+      okfreq new strs "A user exports a report" --project demo --lifecycle proposed
+      --description "When export is requested, the reporting capability SHALL provide a portable report."
+      --user-need "Users need a portable report for offline review."
+  - replace: requirements/tiers/strs/StRS-CSV-001.md
+    with:
+      - ["<known constraint, exclusion, or rationale>",
+         "The report stays usable offline, in any spreadsheet."]
+commands:
+  - type: |-
+      okfreq new swrs "The export writes CSV output" --derives-from StRS-CSV-001 \
+        --project demo --lifecycle proposed \
+        --description "When export is requested, the service SHALL write the report as CSV output."
+    exit: 0
+    pause: 2.0
+    capture: {ID: "(SwRS-CSV-\\d+)\\.md"}
+    then:
+      - replace: requirements/tiers/swrs/<ID>.md
+        with:
+          - ["<nominal behavior>", "Export selected rows"]
+          - ["<precondition and relevant inputs>", "a report with selected rows"]
+          - ["- WHEN <trigger or action>\n- THEN <single observable, verifiable outcome>",
+             "- WHEN CSV export is requested\n- THEN the service returns one CSV record per row"]
+          - ["<boundary or failure behavior>", "Export an empty selection"]
+          - ["<boundary precondition or failure>", "a report with no selected rows"]
+          - ["- WHEN <trigger or action>\n- THEN <observable recovery, rejection, or boundary outcome>",
+             "- WHEN CSV export is requested\n- THEN the service returns an empty document"]
+          - ["<test, inspection, analysis, or demonstration>", "test"]
+          - ["<objective pass condition>", "Tests compare the exact CSV text."]
+  - type: |-
+      perl -pi -e 'print "# \@implements_req <ID>\n" if /^def export_rows\(/' \
+        src/export.py
+    exit: 0
+    pause: 0.2
+  - type: |-
+      perl -pi -e 'print "# \@tests_req <ID>\n" if /^def test_export_rows\(/' \
+        tests/test_export.py
+    exit: 0
+    pause: 0.2
+  - type: grep -A1 "_req " src/export.py tests/test_export.py
+    exit: 0
+    pause: 2.0
+  - type: okfreq trace
+    exit: 0
+    pause: 2.0
+  - type: okfreq generate-report --html-site report
+    exit: 0
+    pause: 1.4
+report:
+  site: report
+  pages:
+    - path: index.html
+      seconds: 3.0
+    - path: default/<ID>/index.html
+      seconds: 4.0

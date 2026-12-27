@@ -49,19 +49,19 @@ test-fast:
 # Format code with ruff
 [group("format")]
 style:
-    {{ uv_run }} ruff format src tests examples/okfreq-examples/showcase.py docs/source/_ext/okfreq_report.py
-    {{ uv_run }} ruff check --fix src tests examples/okfreq-examples/showcase.py docs/source/_ext/okfreq_report.py
+    {{ uv_run }} ruff format src tests examples/okfreq-examples/showcase.py docs/source/_ext/okfreq_report.py scripts/demo_clips/render.py
+    {{ uv_run }} ruff check --fix src tests examples/okfreq-examples/showcase.py docs/source/_ext/okfreq_report.py scripts/demo_clips/render.py
 
 # Check formatting without modifying files
 [group("format")]
 style-check:
-    {{ uv_run }} ruff format --check src tests examples/okfreq-examples/showcase.py docs/source/_ext/okfreq_report.py
-    {{ uv_run }} ruff check src tests examples/okfreq-examples/showcase.py docs/source/_ext/okfreq_report.py
+    {{ uv_run }} ruff format --check src tests examples/okfreq-examples/showcase.py docs/source/_ext/okfreq_report.py scripts/demo_clips/render.py
+    {{ uv_run }} ruff check src tests examples/okfreq-examples/showcase.py docs/source/_ext/okfreq_report.py scripts/demo_clips/render.py
 
 # Run linters (ruff)
 [group("lint")]
 lint:
-    {{ uv_run }} ruff check src tests examples/okfreq-examples/showcase.py docs/source/_ext/okfreq_report.py
+    {{ uv_run }} ruff check src tests examples/okfreq-examples/showcase.py docs/source/_ext/okfreq_report.py scripts/demo_clips/render.py
 
 # Validate the repository's generated okfreq requirement layer
 [group("lint")]
@@ -90,6 +90,11 @@ typecheck:
 docs:
     just changelog
     {{ uv_run }} sphinx-build -W -b html docs/source docs/_build/html
+
+# Rebuild the demo clips of the README and the documentation
+[group("docs")]
+demo-clips:
+    {{ uv_run }} python scripts/demo_clips/render.py
 
 # Serve documentation locally
 [group("docs")]

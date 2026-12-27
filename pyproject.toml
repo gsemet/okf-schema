@@ -57,6 +57,7 @@ dev = [
     "sphinx-design>=0.6.1",
     "sphinx-copybutton>=0.5.2",
     "sphinxcontrib-mermaid>=1.0.0",
+    "pillow>=13.0.0",
 ]
 release = ["commitizen>=4.9.1"]
 

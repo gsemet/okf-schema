@@ -10,6 +10,11 @@ or knowledge-graph tutorials first. You will create a knowledge base, record
 bounded observations, consolidate them into a reusable explanation, navigate its
 evidence and maintain the result after a later investigation.
 
+```{image} ../_static/demo/okfkb.gif
+:alt: okfkb init creates a knowledge base, okfkb new-finding records that retry storms follow a cold cache after deploys, and okfkb search finds that finding with its tier, confidence and path
+:width: 100%
+```
+
 ## Understand what belongs in the knowledge base
 
 Use the KB for non-trivial information that a future investigation or coding

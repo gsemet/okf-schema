@@ -10,6 +10,11 @@ it. You will backfill one existing feature, configure a coding agent, add checks
 to the project harness and maintain the links through a subsequent change. You
 can follow the complete workflow manually; a coding agent is optional.
 
+```{image} ../_static/demo/okfreq.gif
+:alt: okfreq new writes a software requirement, marker comments link it to the code and its test, okfreq trace counts both links, okfreq generate-report writes the HTML site, and the browser shows its home page and then the requirement with its source and test files
+:width: 100%
+```
+
 ## Decide what the requirements layer is for
 
 Use the layer when your team needs to answer questions such as:

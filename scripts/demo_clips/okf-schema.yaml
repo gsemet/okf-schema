@@ -1,0 +1,27 @@
+# The 10-second clip of okf-schema: validate finds errors, lint fixes what it can, validate passes.
+# `prepare` is not shown. Each `type` line is typed on screen and run as it is; `exit` is the code
+# it must give and `pause` the seconds its output stays.
+seconds: 10
+prepare:
+  - copy: examples/ai-llm-knowledge-base
+    to: bundle
+  # Two defects: a value the schema refuses (E4) and a block list (W7).
+  - replace: bundle/concepts/rag.md
+    with:
+      - ["maturity: production", "maturity: stable"]
+      - ["tags: [rag, retrieval, llm, knowledge-base]",
+         "tags:\n  - rag\n  - retrieval\n  - llm\n  - knowledge-base"]
+commands:
+  - type: okf-schema validate --path bundle
+    exit: 1
+    pause: 2.0
+  - type: okf-schema lint --path bundle
+    exit: 0
+    pause: 1.4
+  - type: |-
+      perl -pi -e 's/maturity: stable/maturity: production/' bundle/concepts/rag.md
+    exit: 0
+    pause: 0.3
+  - type: okf-schema validate --path bundle
+    exit: 0
+    pause: 1.8
