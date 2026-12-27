@@ -24,6 +24,7 @@ tested_in_files:
 - tests/test_file_links.py
 - tests/test_okfreq.py
 - tests/test_okfreq_cli.py
+- tests/test_project_contract.py
 owner: okf-schema maintainers
 verification_method: test
 verification_criteria: Focused regression tests and the complete project
