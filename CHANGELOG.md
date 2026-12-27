@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **okfreq**: move a requirement to another scope without losing it
 - **okfreq**: check requirement wording, one level per rule
 - **okfreq**: report the standard a scope follows and its deviations
 - **okfreq**: prove no trace evidence was lost after a renumbering
@@ -9,6 +10,7 @@
 
 ### Fix
 
+- **okfreq**: leave nothing behind when a read-only file stops a move
 - **okfreq**: refuse a junction that leaves the bundle, with exit 2
 
 ## v0.21.0 (2026-12-23)
