@@ -70,7 +70,7 @@ is not a proof of conformance.
 
 ## A retired behaviour, and why the coverage is lower
 
-The example holds a third behaviour, `SwRS-CORE-003` "Write TSV output", that the recipe
+The example holds a third behaviour, `SwRS-CORE-003` "The export writes TSV output", that the recipe
 creates with `okfreq new swrs` and retires with `okfreq supersede SwRS-CORE-003
 SwRS-CORE-001 --yes` (`okfreq retire` would delete the file). No source or test names it. It
 is there so that the embeddable report's manifest shows every key: a retired requirement has

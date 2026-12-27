@@ -169,10 +169,13 @@ def run_showcase(project: Path) -> dict[str, str]:
     )
     swrs_body = swrs_path.read_text(encoding="utf-8")
     swrs_path.write_text(
-        swrs_body.replace("### Scenario: <nominal behavior>", "### Scenario S1: Write a manifest")
+        swrs_body.replace(
+            "### Scenario (nominal): <nominal behavior>",
+            "### Scenario S1 (nominal): Write a manifest",
+        )
         .replace(
-            "### Scenario: <boundary or failure behavior>",
-            "### Scenario S2: Write an empty manifest",
+            "### Scenario (boundary): <boundary or failure behavior>",
+            "### Scenario S2 (boundary): Write an empty manifest",
         )
         .replace("<nominal behavior>", "Write a manifest"),
         encoding="utf-8",
@@ -652,7 +655,7 @@ def run_showcase(project: Path) -> dict[str, str]:
     command(
         "new",
         "strs",
-        "Print a packing list",
+        "A packer prints a packing list",
         *owner,
         *("--description", "The dispatch team SHALL receive a packing list."),
         *("--user-need", "Packers need a list on paper."),
@@ -660,7 +663,7 @@ def run_showcase(project: Path) -> dict[str, str]:
     command(
         "new",
         "swrs",
-        "Write a packing list",
+        "The service writes a packing list",
         *owner,
         *("--lifecycle", "proposed", "--derives-from", "StRS-default-001"),
         *("--description", "When a list is requested, the service SHALL write it."),
@@ -721,6 +724,48 @@ def run_showcase(project: Path) -> dict[str, str]:
     assert f"{new} (from {old}): tests: 2 markers before, 1 after" in compare(expected=1)
     outcomes["trace_compare"] = (
         "a renumbered requirement keeps every file and marker; a dropped marker is reported"
+    )
+
+    # A statement that holds two SHALL, in a project of its own: the warning of the wording
+    # rule, the error asked for in config.yml, then the corrected text.
+    bundle = project / "worded" / "requirements"
+    command("init", str(bundle))
+    owner = ("--path", str(bundle), "--project", "shipping")
+    command(
+        "new",
+        "strs",
+        "A packer reads a packing list",
+        *owner,
+        *("--description", "The dispatch team SHALL receive a packing list."),
+        *("--user-need", "Packers need a list on paper."),
+    )
+    command(
+        "new",
+        "swrs",
+        "The service writes a packing list",
+        *owner,
+        *("--derives-from", "StRS-default-001"),
+        *("--description", "The service SHALL write the list and SHALL date it."),
+    )
+    found = "breaks wording rule one_shall: the description holds 2 SHALL, expected 1"
+    warned = command("validate", str(bundle))
+    assert "W007" in warned and found in warned
+    settings = bundle / "config.yml"
+    text = settings.read_text(encoding="utf-8")
+    assert "one_shall: {level: warning}" in text
+    settings.write_text(
+        text.replace("one_shall: {level: warning}", "one_shall: {level: error}"), encoding="utf-8"
+    )
+    refused = command("validate", str(bundle), expected=1)
+    assert f"{found} (wording.one_shall.level: error)" in refused and "W007" not in refused
+    edit(
+        load_requirements(bundle)["SwRS-default-001"][0],
+        {"description": "When a list is requested, the service SHALL write it with its date."},
+    )
+    command("lint", str(bundle))
+    assert "wording rule" not in command("lint", str(bundle), "--check")
+    outcomes["wording_rules"] = (
+        "W007 for two SHALL; an error with wording.one_shall.level: error; clean once reworded"
     )
     return outcomes
 

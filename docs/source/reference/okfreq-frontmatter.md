@@ -266,6 +266,26 @@ scenarios:
 StRS documents do not receive SwRS scenarios or verification notes. SwRS
 documents do not receive `User Need` or stakeholder rationale/constraints.
 
+(okfreq-scenario-kind)=
+
+### Scenario kind
+
+A SwRS scenario heading may name its kind in parentheses:
+`### Scenario S1 (nominal): <title>`, or `### Scenario (nominal): <title>` without an id.
+
+| Kind | The scenario shows |
+|---|---|
+| `nominal` | the expected behaviour on valid input |
+| `boundary` | a limit or an edge of the accepted input |
+| `refusal` | a request the software turns down |
+| `failure` | something that goes wrong while the software acts |
+
+A kind is required only where the {ref}`wording rule <okfreq-wording>` `scenario_kind` is on, and
+that rule can name other kinds. While it is on and its kinds hold `nominal` and `boundary`,
+`okfreq new swrs` writes those two kinds in the headings above. The kind is not part of the
+title of a `scenarios:` entry. The HTML report shows the kind of each scenario, and reads a
+heading without one as `nominal`.
+
 ### Annotation exemptions
 
 `annotation_exemption` is a boolean policy decision for a `SwRS` requirement;
@@ -325,7 +345,8 @@ scenarios:
 `#### Path S<n>: <title>` heading under `### Main paths`; for a SwRS, one entry
 per `### Scenario S<n>: <title>` heading. Give the entries ids `S1`, `S2`, ... in
 order, and use the same id and title in the frontmatter and in the heading
-(`#### Path S1: Wait for a render`). Matching them is authoring guidance that
+(`#### Path S1: Wait for a render`). A {ref}`scenario kind <okfreq-scenario-kind>` in a heading is
+left out of the title. Matching them is authoring guidance that
 keeps readers and tests in step; `okfreq` does not enforce it. Legacy headings
 (`Path 1: Title`, `Scenario: Title`) still work: `W003` reads them and suggests
 the block to paste.

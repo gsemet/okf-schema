@@ -70,7 +70,9 @@ choice below has a fixed default. Stop only on the stop rules.
    reports `W005` for a described scope that no requirement has, but says nothing while the
    bundle has no requirement: once the first one exists (step 8), run `okfreq validate` again and
    write the scopes it names. Record the owner from the table as `tiers.<T>.owner_email` and
-   confirm that each tier's `approval_lock` keeps its generated value. For each scope, find
+   confirm that each tier's `approval_lock` keeps its generated value. Keep the generated
+   `wording` rules as warnings. Fill `subject.names` and `actors.names` only when the
+   project's documents already fix these names; otherwise leave them empty. For each scope, find
    which published standard it follows (a data format, a protocol, a markup): when the project
    says so, record it in `follows` (`name`, and optionally `version` between quotes and `url`),
    not in the `description`. When the project does not say, leave `follows` out and name the
@@ -119,7 +121,8 @@ choice below has a fixed default. Stop only on the stop rules.
     `annotation_exemption: true` with the reason.
 13. **Audit.** Check that each inventory item maps to an SwRS, an implementation marker and a
     test marker: `okfreq validate requirements` must report no `W006` (a SwRS without one of
-    them). Run `okfreq update-coverage requirements`, then every gate of step 6 and the
+    them) and no `W007` (the baseline follows the wording rules: rewrite the text, never turn
+    a rule off). Run `okfreq update-coverage requirements`, then every gate of step 6 and the
     project's full check and test commands. All must pass.
 14. **Deliver.** Check that no requirement is `draft` or `approved`. Append a dated entry to
     `requirements/tiers/log.md`, commit everything in one commit, then deliver as in the table.

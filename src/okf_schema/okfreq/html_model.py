@@ -39,6 +39,7 @@ from .core import (
     scope_descriptions,
     scope_order,
 )
+from .wording import SCENARIO_HEADING
 
 USE_CASE_TIER = "StRS"
 BEHAVIOUR_TIER = "SwRS"
@@ -149,7 +150,7 @@ def _table_cells(line: str) -> list[str]:
     ]
 
 
-_SCENARIO_HEADING = re.compile(r"^###\s+Scenario(?:\s+(S\d+))?(?:\s*\(([^)]*)\))?\s*:\s*(.*?)\s*$")
+_SCENARIO_HEADING = re.compile(rf"^###\s+{SCENARIO_HEADING}")
 _STEP = re.compile(r"^\s*-\s+((?:GIVEN|WHEN|THEN|AND)\b.*?)\s*$")
 
 

@@ -323,7 +323,11 @@ format, not a generic document heading.
    identify, using the configured marker names and comment syntax appropriate
    for each file. `okfreq validate` and `okfreq lint` report a SwRS in force that
    lacks an implementation or a test marker (`W006`, or an error with
-   `missing_markers: error` in `config.yml`); never add one only to silence it.
+   `missing_markers: error` in `config.yml`); never add one only to silence it. They also report the
+   wording rules that `wording` in `config.yml` turns on (`W007`, or an error at level
+   `error`): reword without changing the meaning, ask the owner before touching an
+   `approved` requirement, and never lower a level to silence a finding (settings and
+   repair: [references/operations.md](references/operations.md#inspection-lifecycle-and-repair)).
 5. Preview generated changes with `okfreq update-coverage <bundle> --check` or
    `--diff`, then apply them intentionally. Never hand-edit generated coverage,
    reverse links, indexes, or reports.

@@ -126,6 +126,12 @@ _register_install_skills(okfreq, "okfreq")
 def init(path: str, force: bool) -> None:
     """Initialize a requirements bundle below PATH.
 
+    A new ``config.yml`` turns the wording rules on as warnings; an existing one is
+    never replaced.
+
+    .. versionchanged:: 0.22.0
+        A new ``config.yml`` holds the ``wording`` rules.
+
     Args:
         path:
             Project or requirements-bundle path.
@@ -253,7 +259,11 @@ _register_new("SwRS", "swrs")
 @okfreq.command()
 @click.argument("path", default=".", type=click.Path())
 @click.option("--json", "as_json", is_flag=True)
-@click.option("--prose", is_flag=True, help="Enable optional prose warnings.")
+@click.option(
+    "--prose",
+    is_flag=True,
+    help="Enable optional prose warnings. Does not control the wording rules.",
+)
 @click.option(
     "--check-links", is_flag=True, help="Check x-okf-link targets in requirement schemas."
 )
@@ -280,6 +290,14 @@ def validate(
     A requirement of a leaf tier that is in force, not exempt, and without an
     implementation marker or a test marker is the warning ``W006``, or an error when
     ``config.yml`` sets ``missing_markers: error``.
+
+    A rule of ``wording`` in ``config.yml`` that a requirement breaks is the warning
+    ``W007``, or an error for a rule at level ``error``. ``--prose`` does not control these
+    rules.
+
+    .. versionchanged:: 0.22.0
+        Runs the wording rules and reports ``W007``, or an error for a rule at level
+        ``error``. A wrong setting is refused with exit code 1.
 
     .. versionchanged:: 0.22.0
         Scans the markers in every mode and reports ``W006``, or an error at
@@ -396,7 +414,11 @@ def _run_validation(
 
 @okfreq.command()
 @click.argument("path", default=".", type=click.Path())
-@click.option("--prose", is_flag=True, help="Also report advisory EARS prose warnings.")
+@click.option(
+    "--prose",
+    is_flag=True,
+    help="Also report advisory EARS prose warnings. Does not control the wording rules.",
+)
 @click.option("--check", is_flag=True, help="Fail on stale indexes without writing them.")
 @click.option("--diff", "show_diff", is_flag=True, help="Preview index changes without writing.")
 @click.option(
@@ -419,7 +441,12 @@ def lint(
     """Validate requirements and refresh generated navigation and OKF projections.
 
     The findings are those of ``validate``. An error, a missing marker at
-    ``missing_markers: error`` included, stops the command before anything is written.
+    ``missing_markers: error`` or a wording rule at level ``error`` included, stops the
+    command before anything is written.
+
+    .. versionchanged:: 0.22.0
+        Reports ``W007`` for a wording rule of ``config.yml``, which ``--check`` does not
+        count as a failure.
 
     .. versionchanged:: 0.13.0
         Refresh all requirement-directory indexes, preserving authored content.

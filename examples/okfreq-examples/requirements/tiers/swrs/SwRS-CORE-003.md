@@ -2,7 +2,7 @@
 type: SwRS
 id: SwRS-CORE-003
 uuid: 00000000-0000-4000-8000-000000000004
-title: Write TSV output
+title: The export writes TSV output
 description: When export is requested, the service SHALL write the report as
   tab-separated output.
 project: OKFREQXMP
@@ -26,19 +26,19 @@ implemented_in_files: []
 tested_in_files: []
 ---
 
-## Write TSV output
+## The export writes TSV output
 
 ### Normative behavior
 
 When export is requested, the service SHALL write the report as tab-separated output.
 
-### Scenario S1: Write tab-separated output
+### Scenario S1 (nominal): Write tab-separated output
 
 - GIVEN a report containing selected rows
 - WHEN TSV export is requested
 - THEN the service returns tab-separated text with one record per selected row
 
-### Scenario S2: Export an empty selection as TSV
+### Scenario S2 (boundary): Export an empty selection as TSV
 
 - GIVEN a report with no selected rows
 - WHEN TSV export is requested
@@ -58,7 +58,7 @@ When export is requested, the service SHALL write the report as tab-separated ou
 <!-- Generated from the frontmatter relations; edit them instead. -->
 
 - Derives from:
-  - [StRS-CORE-001](../strs/StRS-CORE-001.md): Export a report
+  - [StRS-CORE-001](../strs/StRS-CORE-001.md): A user exports a report
 - Superseded by:
-  - [SwRS-CORE-001](SwRS-CORE-001.md): Write CSV output
+  - [SwRS-CORE-001](SwRS-CORE-001.md): The export writes CSV output
 <!-- okf:links:end -->

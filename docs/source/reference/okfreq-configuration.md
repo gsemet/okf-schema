@@ -87,6 +87,7 @@ scopes:
 | `id_policy` | Allocation strategy. `scope-prefix-sequence` is currently supported; `okfreq new` rejects unsupported values. Existing documents are never renumbered. |
 | `strs_test_coverage_mode` | StRS test-coverage rule. Choose `linked-swrs`, `linked-swrs-and-validation-test` or `linked-swrs-and-acceptance-paths`; the default is `linked-swrs`. See {ref}`okfreq-strs-test-coverage-modes`. |
 | `missing_markers` | Level of the finding about a requirement in force with no implementation or no test marker: `warning` (the default, `W006`) or `error`. Any other value is refused. `okfreq init` does not write it; see {ref}`okfreq-missing-markers`. |
+| `wording` | Optional checks of how requirements are written, one level per rule: `off`, `warning` (`W007`) or `error`. A rule that is not listed is off, and so is every rule when the key is absent. `okfreq init` writes the ten rules as warnings in a new `config.yml`; see {ref}`okfreq-wording`. |
 | `lifecycle.field` | Frontmatter field that holds the lifecycle state, `req_lifecycle` by default, so it never collides with the OKF `status` that okfreq generates from it. The accepted values are the `enum` of that field in `tiers/_schema/base.schema.yaml`; their meanings are in {ref}`okfreq-lifecycle-states`. A schema you write by hand must use the same name for the property and its `required` entry; `okfreq init` always generates `req_lifecycle`, with its `x-okf-status-projection` mapping, because it runs before you can edit `config.yml`. A legacy `lifecycle.values` list is still read and takes precedence over the schema. |
 | `markers` | Implementation, test and acceptance marker keywords (`implements`, `tests`, `accepts`; defaults `@implements_req`, `@tests_req`, `@accepts_req`) and the regular expression used to recognise IDs. The entire match is the requirement ID, so `id_pattern` must not admit `#`: a `#S<n>` fragment glued to the ID is read separately (see {ref}`okfreq-declared-scenarios`). A configuration written before `accepts` existed keeps working: the default keyword applies. The marker scan accepts an `id_pattern` that opens with flags such as `(?i)`. A pattern it cannot embed, such as one with a group named `identifier`, is refused as `invalid markers.id_pattern`; `validate` then skips the {ref}`missing-marker check <okfreq-missing-markers>` instead when its level is `warning`, outside the third mode. |
 | `generated_fields` | Fields `update-coverage` may regenerate. Supported values are `derived_by`, `supersedes`, `implemented_in_files`, `tested_in_files`, `accepted_in_files`, `default_owner_email`, `status` and `verified` (see {ref}`okfreq-okf-projection`); unsupported values fail explicitly. A configuration that lists the fields explicitly keeps that list: add `supersedes` to maintain the backlink of `superseded_by`, and `default_owner_email` to write each requirement's configured owner. |
@@ -205,6 +206,93 @@ configuration that does not have it.
 
 A marker is a link, not proof that a test passes or that the code is right. When every requirement is
 reported, look first at the folders of the scopes (`okfreq trace --json`, key `warnings`).
+
+(okfreq-wording)=
+
+## Wording checks
+
+`okfreq validate` and `okfreq lint` can check how requirements are written. The optional `wording`
+key of `config.yml` lists the rules, each with its `level`:
+
+| `level` | Finding | Exit code of `validate`, `lint` and `lint --check` |
+|---|---|---|
+| `off`, or the rule is not listed | None. | Not changed. |
+| `warning` | The warning `W007`. | Not changed, and it is not a `lint --check` failure. |
+| `error` | The same text without the code, ending in `(wording.<rule>.level: error)`; `status` and `report` count it with the errors. | 1, and `lint` writes nothing. A link that leaves `tiers/` still exits 2. |
+
+A new project made by `okfreq init` has the ten rules below, all as warnings. A project that has a
+`config.yml` already has no rule until it adds one: `okfreq init`, even with `--force`, never
+replaces that file. Paste this block, or only the rules you want, at the top level of `config.yml`
+(the values shown are the defaults):
+
+```yaml
+wording:
+  one_shall: {level: warning}
+  description_length: {level: warning, max_words: 60}
+  implementation_detail: {level: warning, units: [px, ms]}
+  title_length: {level: warning, max_characters: 70}
+  title_imperative: {level: warning}
+  subject: {level: warning, names: []}
+  actors: {level: warning, names: []}
+  sections:
+    level: warning
+    tiers:
+      StRS: [Normative behavior, User Need]
+      SwRS: [Normative behavior, Scenario, Verification notes]
+  scenario_kind: {level: warning, kinds: [nominal, boundary, refusal, failure]}
+  use_case_diagram: {level: warning}
+```
+
+| Rule | Reports | Settings besides `level` |
+|---|---|---|
+| `one_shall` | A description that does not hold exactly one `SHALL`, in capitals. `SHALL NOT` counts as one. | none |
+| `description_length` | A description of more than `max_words` words. | `max_words`, a whole number above 0 (60) |
+| `implementation_detail` | A title or a description that holds inline code in backticks, or a number followed by a unit (`20 ms`, `20ms`). | `units`, a list of texts (`px`, `ms`) |
+| `title_length` | A title of more than `max_characters` characters. | `max_characters`, a whole number above 0 (70) |
+| `title_imperative` | A title whose first word is one of the verbs, letter case ignored. | `verbs`, a list that replaces Add, Allow, Change, Create, Delete, Draw, Drop, Embed, Ensure, Expand, Export, Generate, Keep, Make, Prevent, Provide, Rebuild, Refuse, Remove, Show, Use, Validate, Write |
+| `subject` | A description whose subject is not in `names`. The subject is the text before the first `SHALL`, back to the last comma, the word `then` or the start; a leading `the`, `a` or `an`, backticks and the letter case are ignored. A description without `SHALL` has none. | `names`, a list of texts; empty, the rule reports nothing |
+| `actors` | A title of a top tier (StRS) that names no actor of `names`, as whole words, letter case ignored. | `names`, a list of texts; empty, the rule reports nothing |
+| `sections` | A mandatory section of the tier that is missing, or in another order. A section is a heading of level 2 to 4 with that text, letter case ignored; `Scenario` means the `### Scenario …` headings, the first one giving the position. The title heading, fenced code, HTML comments and the generated Links block are not read. A tier that is not listed is not checked. | `tiers`, a mapping of configured tier names to lists of section names |
+| `scenario_kind` | A scenario heading without a kind, or with a kind that is not in `kinds`. A scenario heading is a level-3 heading whose first word is `Scenario`, letter case ignored: the same headings as `Scenario` in `sections`, so `### Scenario table` is one and `## Scenarios` is not. The kind stands in parentheses before the title, as in `### Scenario S1 (nominal): …`; its letter case counts. | `kinds`, a list of texts (`nominal`, `boundary`, `refusal`, `failure`) |
+| `use_case_diagram` | A `### Use case diagram` section in a derived tier (SwRS): the diagram belongs in the StRS. | none |
+
+A setting you write replaces its default. There is one finding for each requirement and rule, and
+the path of the file is printed in full:
+
+```text
+W007 requirements/tiers/swrs/SwRS-default-001.md: SwRS-default-001 breaks wording rule one_shall: the description holds 2 SHALL, expected 1
+```
+
+The rules read the `title` and the `description` of the frontmatter, and the headings of the body.
+`draft`, `proposed` and `approved` requirements are checked; `deprecated` and `superseded` ones are
+not. There is no setting per scope or per requirement, and no exemption.
+
+While `scenario_kind` is on and its kinds hold `nominal` and `boundary`, `okfreq new swrs` writes
+`### Scenario (nominal): …` and `### Scenario (boundary): …` in the new file. The kind stays out of
+the titles of `scenarios:`, and the HTML report shows it.
+
+The checks are separate from `validate --prose` (`W001`, `W002`), and they read the form of a text,
+not its meaning: a requirement with no finding can still be unclear, wrong or impossible to test.
+The verbs are English, and `SHALL` is the only keyword read.
+
+A wrong setting refuses the configuration: the command prints one line and exits 1.
+
+| Setting | Line |
+|---|---|
+| `level: strict` | `unsupported wording.one_shall.level: strict; expected one of: off, warning, error` |
+| a rule without `level` | `missing wording.one_shall.level; expected one of: off, warning, error` |
+| a rule that does not exist | `unknown wording rule: one_shal; expected one of: one_shall, description_length, implementation_detail, title_length, title_imperative, subject, actors, sections, scenario_kind, use_case_diagram` |
+| a setting the rule does not have | `unknown setting: wording.one_shall.max; expected one of: level` |
+| a limit that is not a whole number above 0 | `invalid wording.description_length.max_words: expected a whole number above 0` |
+| a list that is not a list of texts | `invalid wording.subject.names: expected a list of texts` |
+| a section list for a tier that is not configured | `invalid wording.sections.tiers: unknown tier SyRS` |
+| `wording` that is not a mapping of rules | `invalid wording: expected a mapping of rules` |
+| a rule that is not a mapping | `invalid wording.one_shall: expected a mapping with a level` |
+| `tiers` that is not a mapping | `invalid wording.sections.tiers: expected a mapping of tier names to lists` |
+
+`off` needs no quotes. `okfreq config-merge` and `okfreq import` add the rules that the
+configuration does not have, and report a different value as a conflict, such as
+`wording.one_shall.level`.
 
 (okfreq-report-example)=
 

@@ -174,6 +174,32 @@ scopes:
   `W006` and leaves the exit code alone; `error` gives the same text without a code,
   ending in `(missing_markers: error)`, and exit 1. Any other value is an error. `okfreq
   init` does not write it. Change the level only when the project asks for it.
+- `wording` is optional and top-level: checks on the form of each requirement, one level per
+  rule. `off` gives nothing, `warning` gives `W007` and leaves the exit code alone, `error`
+  gives the same text without a code, ending in `(wording.<rule>.level: error)`, and exit 1
+  (`lint` then writes nothing). A rule that is not listed is off, so an existing project sees
+  no change; `okfreq init` writes all ten rules as `warning` in a new configuration.
+  `deprecated` and `superseded` requirements are not checked, `draft` ones are, and `--prose`
+  has no effect on these rules. Every listed rule needs a `level`:
+
+  | Rule | Reports | Settings (default) |
+  |---|---|---|
+  | `one_shall` | a `description` without exactly one `SHALL` in capitals (`SHALL NOT` counts) | none |
+  | `description_length` | a `description` over the limit | `max_words` (60) |
+  | `implementation_detail` | inline code, or a number with a unit, in the title or the description | `units` (`[px, ms]`) |
+  | `title_length` | a title over the limit | `max_characters` (70) |
+  | `title_imperative` | a title whose first word is one of the English verbs | `verbs` (Add, Allow, Export, Write and others; your list replaces it) |
+  | `subject` | words before `SHALL` that are not a listed name; nothing while `names` is empty | `names` (`[]`) |
+  | `actors` | a StRS title naming no listed actor; nothing while `names` is empty | `names` (`[]`) |
+  | `sections` | a missing or misplaced mandatory heading; the first heading is the title | `tiers` (StRS: Normative behavior, User Need; SwRS: Normative behavior, Scenario, Verification notes) |
+  | `scenario_kind` | a `###` heading whose first word is `Scenario` (any letter case) with no kind in parentheses before its title, or an unknown kind | `kinds` (nominal, boundary, refusal, failure) |
+  | `use_case_diagram` | a `### Use case diagram` section in a SwRS | none |
+
+  A wrong rule, level, setting or value is an error that names it, exit 1. A scenario kind
+  is written `### Scenario S1 (nominal): <title>`; it is not part of the `scenarios:` title,
+  and `okfreq new swrs` writes the kinds only while `scenario_kind` is on. Turn a rule on in
+  `config.yml`, or merge a file that holds only the `wording` block with
+  `okfreq config-merge`. `off` needs no quotes: it is read as the text `off`.
 - `report_example` is optional and top-level: the ID of the requirement shown as the
   example of the multi-page HTML report. Without it, the first requirement that can be
   shown is taken, without a warning. `okfreq init` does not write it and keeps an
@@ -435,6 +461,14 @@ warnings that never change the exit code. Repairs:
   requirement is reported, look first at the folders of the scopes (`okfreq trace . --json`,
   key `warnings`). A requirement written before its code is a `draft`, which is not
   reported.
+- `W007` (`SwRS-X breaks wording rule one_shall: the description holds 2 SHALL, expected 1`,
+  or the same text without a code at level `error`): reread the text and reword it so that it
+  keeps its meaning; a detail that is the requirement itself (a command name, a format, a
+  limit the user relies on) stays. The checks read the form, not the meaning. On an
+  `approved` requirement ask its owner before changing the text. Never lower a level, remove
+  a rule or add a name to a list only to silence a finding; a level is the project's choice.
+  After rewording a `description`, keep its copy under `### Normative behavior` and the
+  scenario titles in step.
 - `W005` (`scopes.NAME is described but no requirement has this scope`): the scope
   is described in `config.yml` and no requirement carries it. If the message says
   `requirements use Payments: correct the letter case`, the names differ only in letter

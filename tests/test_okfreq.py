@@ -46,8 +46,8 @@ def add_requirements(root: Path) -> tuple[Path, Path]:
     strs = create_requirement(
         root,
         "StRS",
-        "Export",
-        "A user can export a report.",
+        "Report export",
+        "A user SHALL be able to export a report.",
         project="demo",
         scope="default",
         origin="native",
@@ -55,8 +55,8 @@ def add_requirements(root: Path) -> tuple[Path, Path]:
     swrs = create_requirement(
         root,
         "SwRS",
-        "Write",
-        "The service writes CSV output.",
+        "CSV output",
+        "The service SHALL write CSV output.",
         project="demo",
         scope="default",
         origin="native",
@@ -117,8 +117,8 @@ def test_new_requirement_bodies_use_distinct_tier_templates(tmp_path: Path) -> N
     assert "### Scenario:" not in strs_text
     assert "### Verification notes" not in strs_text
     assert software_behavior in swrs_text
-    assert "### Scenario: <nominal behavior>" in swrs_text
-    assert "### Scenario: <boundary or failure behavior>" in swrs_text
+    assert "### Scenario (nominal): <nominal behavior>" in swrs_text
+    assert "### Scenario (boundary): <boundary or failure behavior>" in swrs_text
     assert "### Verification notes" in swrs_text
     assert "## User Need" not in swrs_text
     assert "### Rationale and constraints" not in swrs_text
@@ -209,7 +209,7 @@ def test_preserves_body_and_updates_only_generated_coverage(tmp_path: Path) -> N
     assert "implemented_in_files" not in content
     swrs_content = (tiers_path(root) / "swrs" / "SwRS-default-001.md").read_text(encoding="utf-8")
     assert "implemented_in_files" in swrs_content
-    assert "A user can export a report." in content
+    assert "A user SHALL be able to export a report." in content
     assert update_coverage(root) == []
     requirement.write_text(original, encoding="utf-8")
     assert update_coverage(root, check=True)
@@ -383,7 +383,7 @@ def test_report_defines_marker_coverage_and_preserves_requirement_text(tmp_path:
     assert result["totals"]["test_coverage_percent"] == 100.0
     assert result["totals"]["combined_coverage_percent"] == 100.0
     record = next(item for item in result["requirements"] if item["id"] == swrs.stem)
-    assert "The service writes CSV output." in record["text"]
+    assert "The service SHALL write CSV output." in record["text"]
     assert record["tests"]["status"] == "covered"
     assert record["execution"]["status"] == "not_collected"
 
@@ -393,7 +393,7 @@ def test_report_defines_marker_coverage_and_preserves_requirement_text(tmp_path:
     assert "Combined traceability: 100.0%" in summary
     assert "## By stakeholder requirement" in summary
     assert "| Scope | Tier | ID | Name | Tests |" in summary
-    assert "| default | StRS | StRS-default-001 | Export | ✅ covered |" in summary
+    assert "| default | StRS | StRS-default-001 | Report export | ✅ covered |" in summary
     assert (
         "*Note: current configuration is that an StRS is considered as covered when it "
         "is linked to at least one SwRS and every linked SwRS has at least one test "
@@ -402,7 +402,7 @@ def test_report_defines_marker_coverage_and_preserves_requirement_text(tmp_path:
     assert "### StRS test coverage" not in summary
     assert "## By software requirement" in summary
     assert "| Scope | Tier | ID | Name | Source | Tests |" in summary
-    assert "| default | SwRS | SwRS-default-001 | Write | ✅ covered | ✅ covered |" in summary
+    assert "| default | SwRS | SwRS-default-001 | CSV output | ✅ covered | ✅ covered |" in summary
     assert "Execution" not in summary
 
 
@@ -899,8 +899,8 @@ def test_missing_frontmatter_and_missing_graph_target(tmp_path: Path) -> None:
     create_requirement(
         root,
         "StRS",
-        "Export",
-        "A user can export a report.",
+        "Report export",
+        "A user SHALL be able to export a report.",
         project="demo",
         scope="default",
         origin="native",
@@ -908,8 +908,8 @@ def test_missing_frontmatter_and_missing_graph_target(tmp_path: Path) -> None:
     swrs = create_requirement(
         root,
         "SwRS",
-        "Write",
-        "The service writes CSV output.",
+        "CSV output",
+        "The service SHALL write CSV output.",
         project="demo",
         scope="default",
         origin="native",
@@ -1258,12 +1258,12 @@ def test_status_and_report_do_not_count_schema_warnings_as_errors(tmp_path: Path
     assert '"errors": 0' in CliRunner().invoke(okfreq, ["status", str(root)]).output
 
 
-def make_swrs(root: Path, title: str = "Write") -> Path:
+def make_swrs(root: Path, title: str = "CSV output") -> Path:
     return create_requirement(
         root,
         "SwRS",
         title,
-        "The service writes CSV output.",
+        "The service SHALL write CSV output.",
         project="demo",
         scope="default",
         origin="native",
@@ -2062,7 +2062,8 @@ def test_lifecycle_values_come_from_the_schema_enum_unless_legacy_values_are_set
 # @tests_req SwRS-OKFSCHEMA-OKFREQ-013#S1
 def test_legacy_levels_key_is_read_and_cannot_be_mixed_with_tiers(tmp_path: Path) -> None:
     root = make_bundle(tmp_path)
-    _edit_config(root, "tiers:\n", "levels:\n")
+    # Anchored to the top-level key: ``wording.sections.tiers`` is another setting.
+    _edit_config(root, "\ntiers:\n", "\nlevels:\n")
     add_requirements(root)
     assert validate_requirements(root) == []
 
@@ -2224,7 +2225,7 @@ def test_config_merge_normalizes_legacy_levels_to_tiers(
     tmp_path: Path, destination: str, incoming: str
 ) -> None:
     root = make_bundle(tmp_path)
-    _edit_config(root, "tiers:\n", f"{destination}:\n")
+    _edit_config(root, "\ntiers:\n", f"\n{destination}:\n")
     source = tmp_path / "import.yml"
     source.write_text(
         f"{incoming}:\n  SwRT: {{folder: swrt, prefix: SwRT, derives_from: [SwRS]}}\n",
@@ -2334,7 +2335,7 @@ def test_lifecycle_field_names_a_custom_frontmatter_field(tmp_path: Path) -> Non
         encoding="utf-8",
     )
     runner = CliRunner()
-    for title in ("Export", "Import"):
+    for title in ("Report export", "Report import"):
         result = runner.invoke(
             okfreq,
             ["new", "strs", title, "--description", "The tool SHALL move data.", "--project", "p"]

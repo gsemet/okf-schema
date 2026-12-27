@@ -60,6 +60,13 @@ from okf_schema._internal.yaml import (
 )
 from okf_schema.api import check_file_links
 from okf_schema.file_links import _FileLinkContext
+from okf_schema.okfreq.wording import (
+    SCENARIO_HEADING,
+    WordingError,
+    read_settings,
+    wording_findings,
+    writes_scenario_kinds,
+)
 from okf_schema.projection import (
     BundleProjector,
     Derive,
@@ -88,6 +95,21 @@ markers:
 generated_fields: [derived_by, supersedes, implemented_in_files, tested_in_files,
   accepted_in_files, default_owner_email, status, verified]
 retired_ids: []
+wording:
+  one_shall: {level: warning}
+  description_length: {level: warning, max_words: 60}
+  implementation_detail: {level: warning}
+  title_length: {level: warning, max_characters: 70}
+  title_imperative: {level: warning}
+  subject: {level: warning, names: []}
+  actors: {level: warning, names: []}
+  sections:
+    level: warning
+    tiers:
+      StRS: [Normative behavior, User Need]
+      SwRS: [Normative behavior, Scenario, Verification notes]
+  scenario_kind: {level: warning}
+  use_case_diagram: {level: warning}
 scopes:
   default: {source_dirs: [src], test_dirs: [tests]}
 """
@@ -272,8 +294,13 @@ def ears_body(
     user_need: str | None = None,
     title: str | None = None,
     acceptance_paths: bool = False,
+    scenario_kinds: bool = False,
 ) -> str:
     """Return the EARS scaffold for a configured tier.
+
+    .. versionchanged:: 0.22.0
+        With ``scenario_kinds``, the two scenario headings of a SwRS name their kind,
+        ``(nominal)`` and ``(boundary)``.
 
     .. versionchanged:: 0.13.0
         Use the requirement title as the first Markdown heading.
@@ -298,6 +325,8 @@ def ears_body(
             when called directly without a title.
         acceptance_paths:
             Write the scaffold of mode ``linked-swrs-and-acceptance-paths``.
+        scenario_kinds:
+            Write the kind of each scenario of a SwRS.
 
     Returns:
         A Markdown body template for the tier.
@@ -314,6 +343,10 @@ def ears_body(
         if acceptance_paths:
             body = body.replace("### Scenario: <nominal", "### Scenario S1: <nominal").replace(
                 "### Scenario: <boundary", "### Scenario S2: <boundary"
+            )
+        if scenario_kinds:
+            body = body.replace(": <nominal", " (nominal): <nominal").replace(
+                ": <boundary", " (boundary): <boundary"
             )
         return body
     body = _STRS_BODY.format(
@@ -987,6 +1020,10 @@ def load_config(root: Path) -> dict[str, Any]:
         Refuse an unsupported ``missing_markers``. Its default is not written into the
         returned configuration.
 
+    .. versionchanged:: 0.22.0
+        Refuse a wrong ``wording`` setting. No default of its rules is written into the
+        returned configuration.
+
     Args:
         root:
             Bundle root containing ``config.yml``.
@@ -998,7 +1035,7 @@ def load_config(root: Path) -> dict[str, Any]:
     Raises:
         RequirementError:
             If ``config.yml`` is empty, cannot be parsed as a mapping or holds an
-            unsupported ``strs_test_coverage_mode`` or ``missing_markers``.
+            unsupported ``strs_test_coverage_mode``, ``missing_markers`` or ``wording``.
 
     Examples:
         >>> from tempfile import TemporaryDirectory
@@ -1032,6 +1069,8 @@ def load_config(root: Path) -> dict[str, Any]:
     _strs_test_coverage_mode(data)
     # No setdefault: ``merge_config`` would save the default and then refuse an incoming value.
     _missing_markers_level(data)
+    # Checked only: ``merge_config`` saves what this returns.
+    _wording_rules(data)
     data["retired_ids"] = _retired_ids(data)
     return data
 
@@ -1081,6 +1120,14 @@ def _missing_markers_level(config: dict[str, Any]) -> str:
         allowed = ", ".join(MISSING_MARKERS_LEVELS)
         raise RequirementError(f"unsupported missing_markers: {level}; expected one of: {allowed}")
     return level
+
+
+def _wording_rules(config: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Return the wording rules that are on, refusing a wrong setting."""
+    try:
+        return read_settings(config.get("wording"), [str(tier) for tier in config_tiers(config)])
+    except WordingError as exc:
+        raise RequirementError(str(exc)) from exc
 
 
 def _id_pattern(config: dict[str, Any]) -> re.Pattern[str]:
@@ -2051,6 +2098,10 @@ def create_requirement(
         :class:`~okf_schema._internal.utils.BundleBoundaryError` before anything behind it
         is read.
 
+    .. versionchanged:: 0.22.0
+        Where the wording rule ``scenario_kind`` is on and its ``kinds`` include
+        ``nominal`` and ``boundary``, the two scenarios of a new SwRS name these kinds.
+
     Examples:
         >>> from pathlib import Path
         >>> from tempfile import TemporaryDirectory
@@ -2133,7 +2184,12 @@ def create_requirement(
         raise RequirementError(f"requirement ID collision: {identifier}")
     acceptance_paths = _acceptance_mode(config) and level in ("StRS", "SwRS")
     body = ears_body(
-        level, description, user_need=user_need, title=title, acceptance_paths=acceptance_paths
+        level,
+        description,
+        user_need=user_need,
+        title=title,
+        acceptance_paths=acceptance_paths,
+        scenario_kinds=writes_scenario_kinds(_wording_rules(config)),
     )
     if acceptance_paths:
         data["scenarios"] = _scenarios_from_headings(_scenario_headings(body))
@@ -2637,8 +2693,9 @@ def _scenario_problems(data: Mapping[str, Any]) -> list[str]:
 
 
 _HEADING_LINE = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t]*$")
-_EXPLICIT_SCENARIO_HEADING = re.compile(r"^(?:Path|Scenario)[ \t]+(S[1-9][0-9]*)[ \t]*:[ \t]*(.*)$")
-_LEGACY_SCENARIO_HEADING = re.compile(r"^(?:Path[ \t]*[0-9]*|Scenario)[ \t]*:[ \t]*(.*)$")
+_SCENARIO_TITLE = re.compile(rf"^{SCENARIO_HEADING}")
+_EXPLICIT_PATH_HEADING = re.compile(r"^Path[ \t]+(S[1-9][0-9]*)[ \t]*:[ \t]*(.*)$")
+_LEGACY_PATH_HEADING = re.compile(r"^Path[ \t]*[0-9]*[ \t]*:[ \t]*(.*)$")
 _LINKS_BLOCK_START = "<!-- okf:links:start -->"
 
 
@@ -2684,16 +2741,27 @@ def _scenario_headings(text: str) -> list[tuple[str, str | None, str]]:
             in_main_paths = False
         if not collected:
             continue
-        explicit = _EXPLICIT_SCENARIO_HEADING.match(heading)
-        legacy = _LEGACY_SCENARIO_HEADING.match(heading)
-        if explicit is not None:
-            title = explicit.group(2).strip() or heading
-            headings.append((line.strip(), explicit.group(1), title))
-        elif legacy is not None:
-            headings.append((line.strip(), None, legacy.group(1).strip() or heading))
-        else:
-            headings.append((line.strip(), None, heading))
+        headings.append((line.strip(), *_scenario_of(heading)))
     return headings
+
+
+def _scenario_of(heading: str) -> tuple[str | None, str]:
+    """Return the explicit ID and the title of a heading, without the scenario kind.
+
+    Examples:
+        >>> _scenario_of("Scenario S2 (failure): Empty file")
+        ('S2', 'Empty file')
+    """
+    scenario = _SCENARIO_TITLE.match(heading)
+    if scenario is not None:
+        identifier = scenario.group("id")
+        if identifier is None or _SCENARIO_ID_PATTERN.fullmatch(identifier):
+            return identifier, scenario.group("title") or heading
+    elif explicit := _EXPLICIT_PATH_HEADING.match(heading):
+        return explicit.group(1), explicit.group(2).strip() or heading
+    elif legacy := _LEGACY_PATH_HEADING.match(heading):
+        return None, legacy.group(1).strip() or heading
+    return None, heading
 
 
 def _scenarios_from_headings(headings: list[tuple[str, str | None, str]]) -> list[dict[str, str]]:
@@ -3288,6 +3356,10 @@ def validate_requirements(
        in force, not exempt, and without an implementation marker or a test marker: ``W006``,
        or an error without a code when ``missing_markers`` is ``error``.
 
+    .. versionchanged:: 0.22.0
+       Runs the wording rules that ``wording`` of ``config.yml`` turns on: ``W007``, or an
+       error without a code for a rule at level ``error``. ``prose`` does not control them.
+
     Args:
         root:
             The bundle root.
@@ -3304,7 +3376,8 @@ def validate_requirements(
         A list of findings. Structural errors have no ``W`` or ``I`` code
         prefix. Schema files that yield no schema are reported as ``W17``
         (unparsable or not a mapping) or ``I1`` (empty, informational). A requirement
-        without a marker is ``W006``, or an error at ``missing_markers: error``.
+        without a marker is ``W006``, or an error at ``missing_markers: error``. A wording
+        rule that a requirement breaks is ``W007``, or an error at its level ``error``.
 
     Raises:
         RequirementError:
@@ -3492,6 +3565,9 @@ def validate_requirements(
                 errors.append(_acceptance_warning(config, identifier, file))
     if scan:
         errors.extend(_missing_marker_findings(config, requirements, scan, lifecycle_key))
+    errors.extend(
+        wording_findings(_wording_rules(config), requirements, config_tiers(config), lifecycle_key)
+    )
     errors.extend(graph(root)["errors"])
     errors.extend(_relation_findings(requirements, lifecycle_key, root))
     errors.extend(_okf_findings(root))

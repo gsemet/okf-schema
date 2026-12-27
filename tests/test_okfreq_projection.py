@@ -28,7 +28,7 @@ def _family(tmp_path: Path) -> tuple[Path, dict[str, Path]]:
     common = {"project": "demo", "scope": "default", "origin": "native"}
     paths = {
         "StRS-default-001": create_requirement(
-            root, "StRS", "Export", "The tool SHALL export.", user_need="Export.", **common
+            root, "StRS", "Report export", "The tool SHALL export.", user_need="Export.", **common
         )
     }
     for title in ("First", "Second"):
@@ -64,7 +64,10 @@ def test_new_and_update_coverage_project_status_and_links(tmp_path: Path) -> Non
     parent = paths["StRS-default-001"].read_text(encoding="utf-8")
     assert "- Derived by:\n  - [SwRS-default-001](../swrs/SwRS-default-001.md): First\n" in parent
     child = paths["SwRS-default-001"].read_text(encoding="utf-8")
-    assert "- Derives from:\n  - [StRS-default-001](../strs/StRS-default-001.md): Export\n" in child
+    assert (
+        "- Derives from:\n  - [StRS-default-001](../strs/StRS-default-001.md): Report export\n"
+        in child
+    )
     assert update_coverage(root, check=True) == []
     assert project_requirements(root, check=True) == []
     assert validate_requirements(root) == []
@@ -171,12 +174,14 @@ def test_lint_check_fails_on_a_stale_links_section_and_a_log_heading(tmp_path: P
     assert runner.invoke(okfreq, ["lint", str(root), "--check"]).exit_code == 0
 
     child = paths["SwRS-default-001"]
-    child.write_text(child.read_text(encoding="utf-8").replace(": Export\n", ": Stale\n"), "utf-8")
+    child.write_text(
+        child.read_text(encoding="utf-8").replace(": Report export\n", ": Stale\n"), "utf-8"
+    )
     stale = runner.invoke(okfreq, ["lint", str(root), "--check"])
     assert stale.exit_code == 1
     assert "1 requirement OKF projections would change" in stale.output
     assert runner.invoke(okfreq, ["lint", str(root)]).exit_code == 0
-    assert ": Export\n" in child.read_text(encoding="utf-8")
+    assert ": Report export\n" in child.read_text(encoding="utf-8")
 
     log = tiers_path(root) / "log.md"
     log.write_text(log.read_text(encoding="utf-8") + "\n## 2020-01-01 (topic)\n", "utf-8")

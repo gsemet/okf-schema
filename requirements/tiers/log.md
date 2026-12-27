@@ -2,6 +2,22 @@
 
 ## 2026-12-27
 
+### Optional wording checks, one level for each rule
+
+- Why: the shipped guideline says how a requirement is written, and no command checked it
+  (CR-130).
+- Added: [SwRS-OKFSCHEMA-OKFREQ-024](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-024.md), derived from
+  StRS-OKFSCHEMA-OKFREQ-001: the `wording` setting, the finding `W007`, the level `error` and
+  the scenario kinds. Lifecycle `proposed`. It was numbered 021 by `okfreq new` and renumbered
+  to 024, because 021, 022 and 023 are taken by other changes of the batch.
+- Decision: a rule that is not listed is off, so an existing project has no new finding; a new
+  project has the ten rules as warnings.
+- Decision: this repository turns on only `implementation_detail`, `title_length`, `sections`
+  and `use_case_diagram`, the rules its bundle meets. A rule is added when the bundle meets it.
+  No existing requirement is rewritten.
+- Limit: the rules read the form of a text, never its meaning; the verbs are English and
+  `SHALL` is the only keyword read.
+
 ### The standard a scope follows, and its known deviations
 
 - Why: a project that implements a published standard had nowhere to name it and to list

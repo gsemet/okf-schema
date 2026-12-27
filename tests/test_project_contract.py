@@ -64,6 +64,17 @@ def test_live_core_scope_states_the_okf_version_and_the_differences_kept() -> No
     ]
 
 
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-024#S2
+def test_this_repository_turns_on_the_wording_rules_it_meets() -> None:
+    """The project's own bundle has four rules, as warnings, and no other."""
+    root = Path(__file__).parents[1] / "requirements"
+
+    assert load_config(root)["wording"] == {
+        rule: {"level": "warning"}
+        for rule in ("implementation_detail", "title_length", "sections", "use_case_diagram")
+    }
+
+
 def test_repository_guideline_is_the_installed_shipped_text() -> None:
     """The repository's guideline is `okfreq init` output, never hand-maintained."""
     from okf_schema.okfreq.core import GUIDELINE_NAME, _strip_own_markers
