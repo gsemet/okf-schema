@@ -23,11 +23,13 @@ from okf_schema._internal.utils import BundleBoundaryError
 from okf_schema.okfreq.core import (
     GUIDELINE_NAME,
     RequirementError,
+    _MissingConfigError,
     bundle_path,
     create_requirement,
     graph,
     initialize_bundle,
     is_info_finding,
+    is_warning_finding,
     lifecycle_field,
     load_config,
     load_requirements,
@@ -91,14 +93,27 @@ class _HelpGroup(click.Group):
             raise _fail(exc) from exc
 
 
+_GIVEN_FOLDER = "okfreq.folder"
+"""Key of the folder the command was given, in the Click context."""
+
+
 def _root(path: str) -> Path:
     """Resolve a command-line path to its requirements bundle root."""
-    return bundle_path(Path(path).resolve())
+    folder = Path(path).resolve()
+    click.get_current_context().meta[_GIVEN_FOLDER] = folder
+    return bundle_path(folder)
 
 
 def _fail(exc: RequirementError) -> click.ClickException:
     """Convert a domain error into a Click command error."""
-    return click.ClickException(str(exc))
+    message = str(exc)
+    if isinstance(exc, _MissingConfigError):
+        # @implements_req SwRS-OKFSCHEMA-OKFREQ-005
+        message = (
+            f"no config.yml in {click.get_current_context().meta[_GIVEN_FOLDER]}, nor in its "
+            "requirements, .agents/requirements or .github/requirements folder"
+        )
+    return click.ClickException(message)
 
 
 def _refusal(exc: BundleBoundaryError) -> str:
@@ -202,6 +217,10 @@ def _register_new(level: str, name: str) -> None:
         .. versionchanged:: 0.22.0
             A link under ``tiers/`` that leaves the bundle is refused with exit code 2.
 
+        .. versionchanged:: 0.23.0
+            A folder without ``config.yml`` is refused in one line, with exit code 1, instead of
+            a traceback.
+
         Args:
             title:
                 Concise statement of the requirement's subject.
@@ -297,6 +316,11 @@ def validate(
     ``W007``, or an error for a rule at level ``error``. ``--prose`` does not control these
     rules.
 
+    .. versionchanged:: 0.23.0
+        An error whose path starts with ``W`` is no longer counted as a warning.
+        A folder without ``config.yml`` is refused in one line, with exit code 1, instead of a
+        traceback.
+
     .. versionchanged:: 0.22.0
         Runs the wording rules and reports ``W007``, or an error for a rule at level
         ``error``. A wrong setting is refused with exit code 1.
@@ -358,7 +382,7 @@ def validate(
             refused = {"errors": [_refusal(exc)], "warnings": [], "infos": [], "requirements": 0}
             click.echo(json.dumps(refused, indent=2))
         raise
-    warnings = [finding for finding in findings if finding.startswith("W")]
+    warnings = [finding for finding in findings if is_warning_finding(finding)]
     infos = [finding for finding in findings if is_info_finding(finding)]
     errors = [finding for finding in findings if finding not in warnings and finding not in infos]
     result = {
@@ -405,7 +429,9 @@ def _run_validation(
         check_links=check_links,
         project_root=Path(project_root) if project_root else None,
     )
-    notes = [finding for finding in findings if finding.startswith("W") or is_info_finding(finding)]
+    notes = [
+        finding for finding in findings if is_warning_finding(finding) or is_info_finding(finding)
+    ]
     for finding in notes:
         click.echo(finding)
     errors = [finding for finding in findings if finding not in notes]
@@ -475,6 +501,11 @@ def lint(
         does not count as a failure; ``missing_markers: error`` makes it an error.
         Reports the same findings as ``validate`` for ``follows`` and ``known_deviation``,
         ``W008`` included, which ``--check`` does not count as a failure.
+
+    .. versionchanged:: 0.23.0
+        An error whose path starts with ``W`` is no longer counted as a warning.
+        A folder without ``config.yml`` is refused in one line, with exit code 1, instead of a
+        traceback.
 
     Args:
         path:
@@ -568,6 +599,10 @@ def trace(path: str, as_json: bool) -> None:
 
     .. versionchanged:: 0.22.0
         A link under ``tiers/`` that leaves the bundle is refused with exit code 2.
+
+    .. versionchanged:: 0.23.0
+        A folder without ``config.yml`` is refused in one line, with exit code 1, instead of a
+        traceback.
 
     Args:
         path:
@@ -694,6 +729,12 @@ def move(
     code 0 for a preview or a completed move, 1 for a refusal or a failure, 2 for a usage
     error or an unusable --from file.
 
+    .. versionchanged:: 0.23.0
+        An empty ``scopes:`` key is refused as an unknown scope instead of a traceback.
+        A folder of copies that cannot be removed adds one warning and changes no result.
+        A folder without ``config.yml`` is refused in one line, with exit code 1, instead of a
+        traceback.
+
     Args:
         identifier:
             ID of the one requirement to move, with --scope.
@@ -758,6 +799,11 @@ def purge(
     Without --yes, the changes are only previewed. Exit code 0 for a preview, a completed
     purge or nothing to purge, 1 for a refusal or a failure.
 
+    .. versionchanged:: 0.23.0
+        A folder of copies that cannot be removed adds one warning and changes no result.
+        A folder without ``config.yml`` is refused in one line, with exit code 1, instead of a
+        traceback.
+
     Args:
         scope:
             The one scope to purge; every scope without it.
@@ -803,6 +849,11 @@ def status(path: str) -> None:
         A link under ``tiers/`` that leaves the bundle is refused with exit code 2,
         instead of being counted as an error.
 
+    .. versionchanged:: 0.23.0
+        ``errors`` counts an error whose path starts with ``W``.
+        A folder without ``config.yml`` is refused in one line, with exit code 1, instead of a
+        traceback.
+
     Args:
         path:
             Project or requirements-bundle path.
@@ -823,7 +874,7 @@ def status(path: str) -> None:
                     [
                         f
                         for f in validate_requirements(root)
-                        if not f.startswith("W") and not is_info_finding(f)
+                        if not is_warning_finding(f) and not is_info_finding(f)
                     ]
                 ),
             },
@@ -843,13 +894,18 @@ def scope(path: str) -> None:
     .. versionchanged:: 0.22.0
         Prints the ``follows`` of a scope that has one.
 
+    .. versionchanged:: 0.23.0
+        Prints ``{}``, not ``null``, for an empty ``scopes:`` key.
+        A folder without ``config.yml`` is refused in one line, with exit code 1, instead of a
+        traceback.
+
     Args:
         path:
             Project or requirements-bundle path.
     """
     from okf_schema.okfreq.core import load_config
 
-    click.echo(json.dumps(load_config(_root(path)).get("scopes", {}), indent=2))
+    click.echo(json.dumps(load_config(_root(path)).get("scopes") or {}, indent=2))
 
 
 @okfreq.command("import")
@@ -857,6 +913,12 @@ def scope(path: str) -> None:
 @click.option("--path", default=".", type=click.Path())
 def import_config(source: str, path: str) -> None:
     """Import a configuration explicitly, preserving conflicts and unknown keys.
+
+    .. versionchanged:: 0.23.0
+        A wrong value that would be copied is refused with exit code 1 and ``config.yml`` is not
+        written.
+        A folder without ``config.yml`` is refused in one line, with exit code 1, instead of a
+        traceback.
 
     Args:
         source:
@@ -879,6 +941,12 @@ def import_config(source: str, path: str) -> None:
 @click.option("--path", default=".", type=click.Path())
 def config_merge(source: str, path: str) -> None:
     """Explicitly merge SOURCE into the project configuration.
+
+    .. versionchanged:: 0.23.0
+        A wrong value that would be copied is refused with exit code 1 and ``config.yml`` is not
+        written.
+        A folder without ``config.yml`` is refused in one line, with exit code 1, instead of a
+        traceback.
 
     Args:
         source:
@@ -915,6 +983,10 @@ def coverage(
 
     .. versionchanged:: 0.22.0
         A link under ``tiers/`` that leaves the bundle is refused with exit code 2.
+
+    .. versionchanged:: 0.23.0
+        A folder without ``config.yml`` is refused in one line, with exit code 1, instead of a
+        traceback.
 
     Args:
         path:
@@ -1059,6 +1131,13 @@ def generate_report(
         The reports state, for each scope that follows a standard, the standard and the
         known deviations of its requirements that are not retired.
 
+    .. versionchanged:: 0.23.0
+        An error whose path starts with ``W`` is reported as an error, and an empty ``scopes:``
+        key
+        gives ``{}``, not ``null``, in the JSON report.
+        A folder without ``config.yml`` is refused in one line, with exit code 1, instead of a
+        traceback.
+
     Args:
         path:
             Project or requirements-bundle path.
@@ -1147,6 +1226,10 @@ def archive(
     .. versionchanged:: 0.22.0
         A link under ``tiers/`` that leaves the bundle is refused with exit code 2.
 
+    .. versionchanged:: 0.23.0
+        A folder without ``config.yml`` is refused in one line, with exit code 1, instead of a
+        traceback.
+
     Args:
         target:
             Stable ID of the requirement to deprecate.
@@ -1191,6 +1274,10 @@ def retire(
 
     .. versionchanged:: 0.22.0
         A link under ``tiers/`` that leaves the bundle is refused with exit code 2.
+
+    .. versionchanged:: 0.23.0
+        A folder without ``config.yml`` is refused in one line, with exit code 1, instead of a
+        traceback.
 
     Args:
         target:
@@ -1246,6 +1333,10 @@ def supersede(
 
     .. versionchanged:: 0.22.0
         A link under ``tiers/`` that leaves the bundle is refused with exit code 2.
+
+    .. versionchanged:: 0.23.0
+        A folder without ``config.yml`` is refused in one line, with exit code 1, instead of a
+        traceback.
 
     Args:
         target:

@@ -1255,6 +1255,8 @@ def test_a_file_that_cannot_be_put_back_is_named_with_its_copy(
 
     assert result.exit_code == 1, result.output
     assert "Nothing was changed." not in result.stderr
+    # These copies are kept on purpose: the folder is not one that could not be removed.
+    assert "could not be removed" not in result.stderr
     line = next(line for line in result.stderr.splitlines() if line.startswith("Restore "))
     assert line.startswith("Restore src/export.py from ")
     copy = Path(line.removeprefix("Restore src/export.py from ").replace("\\\\", "\\"))
@@ -1765,3 +1767,95 @@ def test_retiring_ids_reads_every_shape_of_the_list(tmp_path: Path, value: str) 
     loaded.pop("x", None)
     expected.pop("x", None)
     assert loaded == expected
+
+
+# --- empty scopes and the folder of copies -------------------------------------------------------
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-022#S4
+def test_an_empty_scopes_key_is_refused_without_a_traceback(tmp_path: Path) -> None:
+    project = _project(tmp_path)
+    config = project / "requirements" / "config.yml"
+    head, tail = CONFIG.split("scopes:\n", 1)
+    _write(config, f"{head}scopes:\nreport_example:{tail.split('report_example:', 1)[1]}")
+    before = _snapshot(project)
+
+    result = _move(project, MOVED, "export")
+
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert result.stderr == "Error: unknown scope: export; config.yml has: none\n"
+    assert _snapshot(project) == before
+
+
+def _cannot_remove(backup: Path) -> None:
+    raise PermissionError("held")
+
+
+def _leaves(backup: Path) -> None:
+    """End without raising and remove nothing, as ``rmtree`` does when its retry fails."""
+
+
+def _copies_warning(tmp_path: Path) -> str:
+    (folder,) = (tmp_path / "temporary").iterdir()
+    return f"Warning: the folder of copies could not be removed: {folder}\n"
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-022#S5
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="removal_raises", removal=_cannot_remove)
+@Parametrization.case(name="removal_leaves_the_folder", removal=_leaves)
+def test_a_folder_of_copies_that_stays_keeps_the_result(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, removal: Callable[[Path], None]
+) -> None:
+    control = _moved(_project(tmp_path / "control"))
+    project = _project(tmp_path)
+    monkeypatch.setattr(move_module, "_discard", removal)
+
+    result = _move(project, MOVED, "export", "--yes")
+
+    assert result.exit_code == 0, result.output
+    assert result.stdout == control.stdout
+    assert result.stderr == _copies_warning(tmp_path)
+    assert (project / NEW_FILE).is_file()
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-022#S5
+def test_a_folder_of_copies_that_stays_keeps_the_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = _project(tmp_path)
+    before = _snapshot(project)
+    monkeypatch.setattr(move_module, "_discard", _cannot_remove)
+    _failing(monkeypatch, "_write", "requirement", OSError("disk is full"))
+
+    result = _move(project, MOVED, "export", "--yes")
+
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert result.stderr == (
+        f"{_copies_warning(tmp_path)}Error: disk is full\nNothing was changed.\n"
+    )
+    assert _snapshot(project) == before
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no folder permissions")
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-022#S5
+def test_a_closed_folder_of_copies_is_removed_without_a_warning(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = _project(tmp_path)
+    check = move_module._check
+
+    def close_the_copies(plan: Any, before: dict[str, Any]) -> str:
+        summary = check(plan, before)
+        for folder in (tmp_path / "temporary").iterdir():
+            folder.chmod(0)
+        return summary
+
+    monkeypatch.setattr(move_module, "_check", close_the_copies)
+
+    result = _moved(project)
+
+    assert result.stderr == ""
+    assert not list((tmp_path / "temporary").iterdir())

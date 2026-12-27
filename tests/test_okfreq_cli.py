@@ -3,16 +3,22 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
 from click.testing import CliRunner, Result
+from jsonschema import Draft202012Validator
 from parametrization import Parametrization
 
+from okf_schema.okfreq import cli as cli_module
+from okf_schema.okfreq import core as core_module
 from okf_schema.okfreq.cli import okfreq
 from okf_schema.okfreq.core import (
+    RequirementError,
     create_requirement,
     init_requirements,
+    is_warning_finding,
     load_config,
     marker_scan,
     project_path,
@@ -744,3 +750,282 @@ def test_the_pages_name_the_finding_and_the_setting(page: str) -> None:
     text = (Path(__file__).resolve().parents[1] / page).read_text(encoding="utf-8")
 
     assert "W006" in text and "missing_markers" in text
+
+
+# ---------------------------------------------------------------- findings told by their code
+DRIVE_ERROR = r"W:\bundle\tiers\a.md: missing title"
+FOLDER_ERROR = "Web/tests/test_x.py:3: @accepts_req StRS-default-001 does not count"
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-005#S8
+def test_only_a_code_makes_a_finding_a_warning() -> None:
+    assert is_warning_finding("W005 config.yml: scopes.payments is described")
+    assert is_warning_finding("W17 a.yaml: cannot be parsed")
+    for error in (DRIVE_ERROR, FOLDER_ERROR, "I1 a.schema.yaml: the schema file is empty"):
+        assert not is_warning_finding(error)
+    sources = Path(cli_module.__file__).parent.glob("*.py")
+    assert [path.name for path in sources if 'startswith("W")' in path.read_text("utf-8")] == []
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-005#S8
+def test_an_error_on_drive_w_counts_as_an_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Injected: no drive W: exists where the tests run.
+    root, _ = _one_swrs(tmp_path)
+    write_markers(root, SWRS)
+    for module in (cli_module, core_module):
+        monkeypatch.setattr(module, "validate_requirements", lambda *_, **__: [DRIVE_ERROR])
+
+    plain = _invoke(root, "validate")
+    assert plain.exit_code == 1
+    assert "1 errors, 0 warnings" in plain.stdout
+    assert plain.stderr == f"Error: {DRIVE_ERROR}\n"
+    data = json.loads(_invoke(root, "validate", "--json").stdout)
+    assert (data["errors"], data["warnings"]) == ([DRIVE_ERROR], [])
+    lint = _invoke(root, "lint")
+    assert (lint.exit_code, lint.stdout, lint.stderr) == (1, "", f"Error: {DRIVE_ERROR}\n")
+    assert json.loads(_invoke(root, "status").stdout)["errors"] == 1
+    report_file = tmp_path / "report.json"
+    _run("generate-report", str(root), "--output-json", str(report_file))
+    report = json.loads(report_file.read_text(encoding="utf-8"))
+    assert report["legacy"]["errors"] == [DRIVE_ERROR]
+    assert report["legacy"]["schema_health"]["errors"] == 1
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-005#S8
+def test_an_error_under_a_folder_starting_with_w_fails_validation(tmp_path: Path) -> None:
+    root = make_project(tmp_path)
+    write_scopes(root, "scopes:\n  default: {source_dirs: [src], test_dirs: [Web/tests]}\n")
+    marked = project_path(root) / "Web" / "tests" / "test_x.py"
+    marked.parent.mkdir(parents=True)
+    marked.write_text(f"# @tests_req {SWRS}\n", encoding="utf-8")
+
+    result = _invoke(root, "validate")
+
+    assert result.exit_code == 1
+    assert f"Error: Web/tests/test_x.py:1: @tests_req {SWRS} has no scenario" in result.stderr
+    assert "Web/tests" not in result.stdout
+
+
+# ---------------------------------------------------------------- no config.yml
+def _no_config(folder: Path) -> str:
+    return (
+        f"Error: no config.yml in {folder.resolve()}, nor in its requirements, "
+        ".agents/requirements or .github/requirements folder\n"
+    )
+
+
+def _tree(folder: Path) -> dict[str, bytes | None]:
+    return {
+        path.relative_to(folder).as_posix(): path.read_bytes() if path.is_file() else None
+        for path in folder.rglob("*")
+    }
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-005#S8
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="validate", command=["validate"])
+@Parametrization.case(name="validate_json", command=["validate", "--json"])
+@Parametrization.case(name="lint", command=["lint"])
+@Parametrization.case(name="trace", command=["trace"])
+@Parametrization.case(name="status", command=["status"])
+@Parametrization.case(name="scope", command=["scope"])
+@Parametrization.case(name="update_coverage", command=["update-coverage"])
+@Parametrization.case(name="generate_report", command=["generate-report"])
+@Parametrization.case(name="move", command=["move", SWRS, "--scope", "export", "--path"])
+@Parametrization.case(name="purge", command=["purge", "--path"])
+@Parametrization.case(
+    name="new_strs",
+    command=[
+        "new",
+        "strs",
+        "T",
+        "--description",
+        "D",
+        "--project",
+        "p",
+        "--user-need",
+        "n",
+        "--path",
+    ],
+)
+@Parametrization.case(
+    name="new_swrs",
+    command=["new", "swrs", "T", "--description", "D", "--project", "p", "--path"],
+)
+@Parametrization.case(name="config_merge", command=["config-merge", "SOURCE", "--path"])
+@Parametrization.case(name="import", command=["import", "SOURCE", "--path"])
+def test_a_folder_without_config_is_one_line_naming_it(tmp_path: Path, command: list[str]) -> None:
+    folder = tmp_path / "project"
+    folder.mkdir()
+    source = tmp_path / "source.yml"
+    source.write_text("producer: demo\n", encoding="utf-8")
+    arguments = [str(source) if item == "SOURCE" else item for item in command]
+
+    result = CliRunner().invoke(okfreq, [*arguments, str(folder)])
+
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert result.stderr == _no_config(folder)
+    assert _tree(folder) == {}
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-005#S8
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="archive", command=["archive", SWRS, "--yes"])
+@Parametrization.case(name="retire", command=["retire", SWRS, "--yes"])
+@Parametrization.case(name="supersede", command=["supersede", SWRS, "SwRS-default-002", "--yes"])
+def test_a_lifecycle_change_without_config_writes_nothing(
+    tmp_path: Path, command: list[str]
+) -> None:
+    root, _ = _one_swrs(tmp_path / "requirements")
+    _new(root, "SwRS", "TSV output", ["StRS-default-001"])
+    (root / "config.yml").unlink()
+    before = _tree(root)
+
+    result = CliRunner().invoke(okfreq, [*command, "--path", str(root)])
+
+    assert (result.exit_code, result.stdout, result.stderr) == (1, "", _no_config(root))
+    assert _tree(root) == before
+    unknown = CliRunner().invoke(
+        okfreq, ["archive", "SwRS-default-999", "--yes", "--path", str(root)]
+    )
+    assert unknown.stderr == "Error: unknown requirement: SwRS-default-999\n"
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-005#S8
+def test_loading_a_missing_config_names_the_file(tmp_path: Path) -> None:
+    with pytest.raises(RequirementError) as error:
+        load_config(tmp_path)
+    assert str(tmp_path / "config.yml") in str(error.value)
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-005#S8
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="index", command=["index"], output="")
+@Parametrization.case(name="search", command=["search", "export"], output="")
+@Parametrization.case(name="graph", command=["graph"], output="{}\n")
+def test_the_commands_that_read_no_config_still_answer(
+    tmp_path: Path, command: list[str], output: str
+) -> None:
+    result = CliRunner().invoke(okfreq, [*command, str(tmp_path)])
+
+    assert (result.exit_code, result.stdout, result.stderr) == (0, output, "")
+
+
+# ---------------------------------------------------------------- empty scopes
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-022#S4
+def test_an_empty_scopes_key_is_no_scope(tmp_path: Path) -> None:
+    root, _ = _one_swrs(tmp_path)
+    write_scopes(root, "scopes:\n")
+    config = (root / "config.yml").read_bytes()
+
+    assert _run("scope", str(root)) == "{}\n"
+    report_file = tmp_path / "report.json"
+    _run("generate-report", str(root), "--output-json", str(report_file))
+    report = json.loads(report_file.read_text(encoding="utf-8"))
+    schema = json.loads(report_file.with_suffix(".schema.json").read_text(encoding="utf-8"))
+    Draft202012Validator(schema).validate(report)
+    assert report["scan"]["source_and_test_directories"] == {}
+    assert (root / "config.yml").read_bytes() == config
+
+
+# ---------------------------------------------------------------- merging a wrong value
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-006#S3
+@Parametrization.autodetect_parameters()
+@Parametrization.case(
+    name="merge_wording_rule",
+    command="config-merge",
+    imported="wording: {no_such_rule: warning}\n",
+    message="unknown wording rule: no_such_rule",
+)
+@Parametrization.case(
+    name="merge_wording_level",
+    command="config-merge",
+    imported="wording: {one_shall: {level: loud}}\n",
+    message="unsupported wording.one_shall.level: loud",
+)
+@Parametrization.case(
+    name="merge_missing_markers",
+    command="config-merge",
+    imported="custom: true\nmissing_markers: loud\n",
+    message="unsupported missing_markers: loud; expected one of: warning, error",
+)
+@Parametrization.case(
+    name="merge_retired_ids",
+    command="config-merge",
+    imported="retired_ids: [1]\n",
+    message="invalid retired_ids: expected a list of requirement ID strings",
+)
+@Parametrization.case(
+    name="import_wording_rule",
+    command="import",
+    imported="wording: {no_such_rule: warning}\n",
+    message="unknown wording rule: no_such_rule",
+)
+@Parametrization.case(
+    name="import_wording_level",
+    command="import",
+    imported="wording: {one_shall: {level: loud}}\n",
+    message="unsupported wording.one_shall.level: loud",
+)
+@Parametrization.case(
+    name="import_missing_markers",
+    command="import",
+    imported="custom: true\nmissing_markers: loud\n",
+    message="unsupported missing_markers: loud; expected one of: warning, error",
+)
+@Parametrization.case(
+    name="import_retired_ids",
+    command="import",
+    imported="retired_ids: [1]\n",
+    message="invalid retired_ids: expected a list of requirement ID strings",
+)
+def test_a_wrong_value_is_refused_before_the_config_is_written(
+    tmp_path: Path, command: str, imported: str, message: str
+) -> None:
+    root = init_requirements(tmp_path / "bundle")
+    assert isinstance(root, Path)
+    # Without its own wording block, the destination would take the imported one.
+    config = root / "config.yml"
+    text = config.read_text(encoding="utf-8")
+    config.write_text(re.sub(r"(?ms)^wording:\n(?:[ #].*\n|\n)*", "", text), encoding="utf-8")
+    before = config.read_bytes()
+    source = tmp_path / "source.yml"
+    source.write_text(imported, encoding="utf-8")
+
+    result = CliRunner().invoke(okfreq, [command, str(source), "--path", str(root)])
+
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert result.stderr.startswith(f"Error: {source}: ")
+    assert result.stderr.count("\n") == 1
+    assert message in result.stderr
+    assert config.read_bytes() == before
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-006#S3
+def test_a_merged_value_is_checked_with_the_destination(tmp_path: Path) -> None:
+    root = init_requirements(tmp_path / "bundle")
+    assert isinstance(root, Path)
+    config = root / "config.yml"
+    text = re.sub(r"(?ms)^wording:\n(?:[ #].*\n|\n)*", "", config.read_text(encoding="utf-8"))
+    config.write_text(f"{text}missing_markers: warning\n", encoding="utf-8")
+    source = tmp_path / "source.yml"
+    # The source declares no tier: SwRS is one of the destination's. The wrong
+    # missing_markers conflicts with the destination's, so it is not copied.
+    source.write_text(
+        "wording: {sections: {level: warning, tiers: {SwRS: [Statement]}}}\n"
+        "missing_markers: loud\nunknown_key: {kept: true}\n",
+        encoding="utf-8",
+    )
+
+    result = CliRunner().invoke(okfreq, ["config-merge", str(source), "--path", str(root)])
+
+    assert result.exit_code == 0, result.output
+    assert result.stderr == "  conflict: missing_markers\n"
+    merged = load_config(root)
+    assert merged["missing_markers"] == "warning"
+    assert merged["unknown_key"] == {"kept": True}
+    assert merged["wording"]["sections"]["tiers"] == {"SwRS": ["Statement"]}

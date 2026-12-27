@@ -549,6 +549,20 @@ they conflict; conflicts are reported so the caller can decide what to change.
 Unknown keys are preserved. This allows producer-specific metadata and future
 settings without losing information.
 
+The merged configuration gets the checks that every command makes when it reads
+`config.yml`: `tiers` beside `levels`, two marker kinds with one keyword,
+`retired_ids`, `strs_test_coverage_mode`, `missing_markers` and the `wording`
+block. When one fails, the merge is refused with exit code 1 and one line on
+standard error that names the source file, and `config.yml` stays as it was,
+byte for byte:
+
+```text
+Error: incoming.yml: unsupported missing_markers: loud; expected one of: warning, error
+```
+
+A wrong value in the source that is not copied, because the destination already
+has that setting, is reported as a conflict and the merge goes on.
+
 For compatibility with configurations written before 0.16.0, a legacy `levels`
 key is renamed `tiers` on both sides before merging. A legacy `lifecycle.values`
 list is not imported into a configuration that names `lifecycle.field`; it is

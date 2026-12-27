@@ -55,6 +55,7 @@ from pathlib import Path
 from typing import Any, Protocol
 from urllib.parse import quote, unquote
 
+import click
 from ruamel.yaml import YAML
 from ruamel.yaml.nodes import MappingNode, Node, ScalarNode, SequenceNode
 
@@ -884,13 +885,14 @@ def _allocate_moves(
     problems: list[str] = []
     identifiers = [*requirements, *config["retired_ids"]]
     tiers = config_tiers(config)
-    scopes = config.get("scopes", {})
+    scopes = config.get("scopes")
+    configured = [str(name) for name in scopes] if isinstance(scopes, dict) else []
     for identifier, scope in requests:
         found = _find_scope(config, scope)
         if identifier not in requirements:
             problems.append(f"unknown requirement: {identifier}")
         if found is None:
-            names = ", ".join(str(name) for name in scopes)
+            names = ", ".join(configured) or "none"
             problems.append(f"unknown scope: {scope}; config.yml has: {names}")
         if identifier not in requirements or found is None:
             continue
@@ -1068,6 +1070,12 @@ def plan_move(
     """Build every change of a move, reading only.
 
     .. versionadded:: 0.22.0
+
+    .. versionchanged:: 0.23.0
+        An empty ``scopes:`` key is refused as an unknown scope instead of raising
+        ``TypeError``.
+        A bundle without ``config.yml`` raises :class:`RequirementError` instead of
+        ``FileNotFoundError``.
 
     Args:
         root:
@@ -1311,6 +1319,25 @@ def _discard(backup: Path) -> None:
     shutil.rmtree(backup, onexc=unlock)
 
 
+def _discard_copies(backup: Path) -> None:
+    """Remove the folder of copies; one that cannot be opened is unlocked first.
+
+    It is removed once the project is whole, so what still cannot be removed changes
+    neither the result nor the exit code: one warning on standard error names the folder.
+    """
+    # @implements_req SwRS-OKFSCHEMA-OKFREQ-022
+    # @implements_req SwRS-OKFSCHEMA-OKFREQ-025
+    try:
+        _discard(backup)
+    except Exception:  # noqa: BLE001 - a folder that cannot be opened raises more than OSError
+        with contextlib.suppress(Exception):
+            backup.chmod(stat.S_IRWXU)
+            _discard(backup)
+    # ``_discard`` also ends without raising when a file stays.
+    if os.path.lexists(backup):
+        click.echo(f"Warning: the folder of copies could not be removed: {backup}", err=True)
+
+
 def _restore(
     project: Path,
     copies: dict[Path, Path],
@@ -1390,13 +1417,12 @@ def _all_or_nothing(
     *,
     prefix: str,
     failure: type[RequirementError],
-    discard: Callable[[Path], None],
 ) -> str:
     """Run *write* and put the project back when it does not end.
 
     Copies of the *existing* files go to a *prefix* folder of the system's temporary folder
-    first. *write* appends to its two lists the files and the folders it creates; *discard*
-    removes the folder of copies once the project is whole, else *failure* names the copies.
+    first. *write* appends to its two lists the files and the folders it creates. The folder
+    of copies is removed once the project is whole, else *failure* names the copies.
     """
     backup = Path(tempfile.mkdtemp(prefix=prefix))
     copies: dict[Path, Path] = {}
@@ -1416,9 +1442,9 @@ def _all_or_nothing(
             reason = str(exc) or type(exc).__name__
         if left:
             raise failure("\n".join([reason, *left])) from exc
-        discard(backup)
+        _discard_copies(backup)
         raise failure(f"{reason}\nNothing was changed.") from exc
-    discard(backup)
+    _discard_copies(backup)
     return result
 
 
@@ -1429,6 +1455,10 @@ def apply_move(plan: MovePlan) -> list[str]:
 
     Copies of the files to change go to an ``okfreq-move-*`` folder of the system's
     temporary folder first. The folder is removed once the project is whole.
+
+    .. versionchanged:: 0.23.0
+        A folder of copies that cannot be removed adds one warning on standard error and
+        changes neither the result nor the failure.
 
     Args:
         plan:
@@ -1493,7 +1523,6 @@ def apply_move(plan: MovePlan) -> list[str]:
         write,
         prefix="okfreq-move-",
         failure=MoveFailedError,
-        discard=_discard,
     )
     return [
         f"Moved {_counted(len(plan.moves), 'requirement')}. Trace check: {summary}",

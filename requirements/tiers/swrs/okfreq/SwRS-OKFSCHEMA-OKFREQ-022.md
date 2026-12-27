@@ -50,6 +50,7 @@ implemented_in_files:
 - src/okf_schema/okfreq/cli.py
 - src/okf_schema/okfreq/move.py
 tested_in_files:
+- tests/test_okfreq_cli.py
 - tests/test_okfreq_move.py
 default_owner_email: gaetan@xeberon.net
 ---
@@ -105,6 +106,8 @@ IDs found in other files of the project are listed, not changed.
 - WHEN the user runs the command, with or without `--yes`
 - THEN `okfreq` names every problem on standard error and changes no file, with exit code
   1 for a refusal and 2 for a usage error or an unusable bulk file
+- AND with an empty `scopes:` key the unknown scope is refused in the same way, saying that
+  `config.yml` has none
 
 ### Scenario S5: Leave the project whole on a failure
 
@@ -114,6 +117,9 @@ IDs found in other files of the project are listed, not changed.
 - THEN every file has its former content, created files and folders are removed, and the
   message gives the reason and that nothing was changed
 - AND a file that cannot be put back is named with the copy that holds its former content
+- AND when the folder of copies cannot be removed once the project is whole, after a success
+  or a failure, the result and the exit code are kept and one warning on standard error names
+  the folder
 
 ### Verification notes
 

@@ -50,6 +50,7 @@ scenarios:
 derived_by: []
 implemented_in_files:
 - src/okf_schema/okfreq/cli.py
+- src/okf_schema/okfreq/move.py
 - src/okf_schema/okfreq/purge.py
 tested_in_files:
 - tests/test_examples.py
@@ -106,6 +107,9 @@ archived and project-defined lifecycles are never purged.
 - THEN every file has its former content and the message gives the reason and that nothing
   was changed
 - AND a file that cannot be put back is named with the copy that holds its former content
+- AND when the folder of copies cannot be removed once the project is whole, after a success
+  or a failure, the result and the exit code are kept and one warning on standard error names
+  the folder
 - AND after a killed process, a second purge finishes the work
 
 ### Verification notes
