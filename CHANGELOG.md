@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **okfreq**: report the standard a scope follows and its deviations
 - **okfreq**: prove no trace evidence was lost after a renumbering
 - **okfreq**: warn on a requirement in force with no marker
 
