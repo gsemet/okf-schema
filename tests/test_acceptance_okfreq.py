@@ -105,7 +105,7 @@ def test_init_then_new_creates_linked_requirements_with_stable_identity(
         installed_product, project, "strs", "readable reports", "--user-need", "Review."
     )
     _new_requirement(
-        installed_product, project, "swrs", "export rows", "--derives-from", "StRS-default-001"
+        installed_product, project, "swrs", "row export", "--derives-from", "StRS-default-001"
     )
     stakeholder = _requirement_path(project, "StRS-default-001")
     software = _requirement_path(project, "SwRS-default-001")
@@ -139,7 +139,7 @@ def test_trace_reports_markers_and_update_coverage_refreshes_generated_fields(
         installed_product, project, "strs", "readable reports", "--user-need", "Review."
     )
     _new_requirement(
-        installed_product, project, "swrs", "export rows", "--derives-from", "StRS-default-001"
+        installed_product, project, "swrs", "row export", "--derives-from", "StRS-default-001"
     )
     _write_markers(project)
     stakeholder = _requirement_path(project, "StRS-default-001")
@@ -190,7 +190,7 @@ def test_validate_and_report_expose_gaps_and_drift_before_delivery(
         installed_product, project, "strs", "importable data", "--user-need", "Import."
     )
     _new_requirement(
-        installed_product, project, "swrs", "export rows", "--derives-from", "StRS-default-001"
+        installed_product, project, "swrs", "row export", "--derives-from", "StRS-default-001"
     )
     _new_requirement(
         installed_product, project, "swrs", "import rows", "--derives-from", "StRS-default-002"
@@ -256,7 +256,7 @@ def test_scope_text_in_config_reaches_both_html_reports_and_both_other_reports(
         installed_product, project, "strs", "readable reports", "--user-need", "Review."
     )
     _new_requirement(
-        installed_product, project, "swrs", "export rows", "--derives-from", "StRS-default-001"
+        installed_product, project, "swrs", "row export", "--derives-from", "StRS-default-001"
     )
     config = _requirements(project) / "config.yml"
     text = config.read_text(encoding="utf-8")
@@ -342,12 +342,12 @@ def test_a_host_wraps_the_chunks_of_a_bundle_and_stops_on_another_format_number(
         installed_product, project, "strs", "readable reports", "--user-need", "Review."
     )
     _new_requirement(
-        installed_product, project, "swrs", "export rows", "--derives-from", "StRS-default-001"
+        installed_product, project, "swrs", "row export", "--derives-from", "StRS-default-001"
     )
     chunks = project / "dist" / "chunks"
     _okfreq(installed_product, project, "generate-report", ".", "--html-chunks", str(chunks))
     titles = _wrap_pages(chunks, project / "dist" / "host")
-    assert titles[0] == "Requirements" and "readable reports" in titles and "export rows" in titles
+    assert titles[0] == "Requirements" and "readable reports" in titles and "row export" in titles
     wrapped = (project / "dist" / "host" / "default" / "StRS-default-001" / "index.html").read_text(
         encoding="utf-8"
     )
