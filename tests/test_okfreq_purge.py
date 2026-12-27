@@ -1218,6 +1218,7 @@ def test_a_file_that_cannot_be_put_back_is_named_with_its_copy(
     assert lines[1].startswith(f"Restore {_file(OLD)} from {copy}{os.sep}")
     assert Path(lines[1].split(" from ", 1)[1]).is_file()
     assert "Nothing was changed." not in result.stderr
+    assert "could not be removed" not in result.stderr
 
 
 def _assert_held(project: Path, before: dict[str, bytes | None]) -> None:
@@ -1281,7 +1282,7 @@ def test_copies_that_cannot_be_opened_are_no_traceback(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     project = _project(tmp_path)
-    discard = purge_module._discard
+    discard = move_module._discard
     calls: list[Path] = []
 
     def fail_once(backup: Path) -> None:
@@ -1291,12 +1292,45 @@ def test_copies_that_cannot_be_opened_are_no_traceback(
             raise TypeError("open() missing required argument 'flags' (pos 2)")
         discard(backup)
 
-    monkeypatch.setattr(purge_module, "_discard", fail_once)
+    monkeypatch.setattr(move_module, "_discard", fail_once)
 
     result = _purged(project)
 
     assert result.stderr == ""
     assert _temporary(project) == []
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-025#S4
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="success", step=None)
+@Parametrization.case(name="failure", step="requirement")
+def test_a_folder_of_copies_that_stays_keeps_the_result(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, step: str | None
+) -> None:
+    project = _project(tmp_path)
+    before = _snapshot(project)
+
+    def cannot_remove(backup: Path) -> None:
+        raise PermissionError("held")
+
+    monkeypatch.setattr(move_module, "_discard", cannot_remove)
+    if step is not None:
+        _failing(monkeypatch, "_write", step, OSError("disk is full"))
+
+    result = _invoke(project, "--yes")
+
+    (folder,) = _temporary(project)
+    warning = f"Warning: the folder of copies could not be removed: {folder}\n"
+    if step is None:
+        assert result.exit_code == 0, result.output
+        assert result.stderr == warning
+        assert "Purged 3 requirements. Trace check: " in result.stdout
+        assert "Run okfreq update-coverage and okfreq lint" in result.stdout
+    else:
+        assert result.exit_code == 1
+        assert result.stdout == ""
+        assert result.stderr == f"{warning}Error: disk is full\nNothing was changed.\n"
+        assert _snapshot(project) == before
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows has no folder permissions")

@@ -2,6 +2,20 @@
 
 ## 2026-12-27
 
+### No traceback, and no error counted as a warning
+
+- Why: a missing `config.yml`, an empty `scopes:` key or a folder of copies that could not be
+  removed ended in a traceback, `config-merge` could write a configuration that no command
+  reads again, and an error whose path starts with `W` was counted as a warning (CR-135).
+- Changed: [SwRS-OKFSCHEMA-OKFREQ-005](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-005.md) (new scenario
+  S8), [SwRS-OKFSCHEMA-OKFREQ-006](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-006.md) (new scenario S3),
+  [SwRS-OKFSCHEMA-OKFREQ-022](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-022.md) (S4 and S5) and
+  [SwRS-OKFSCHEMA-OKFREQ-025](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-025.md) (S4). Lifecycles
+  unchanged.
+- Decision: a finding is a warning by its code, never by its first letter.
+- Decision: the merged configuration, not the imported file, passes the checks of loading.
+- Decision: a folder of copies that stays is one warning; it never changes the result.
+
 ### Warn about four breaks of OKF 0.3
 
 - Why: a bundle could break OKF 0.3 and pass `validate --strict` with no finding (CR-134).

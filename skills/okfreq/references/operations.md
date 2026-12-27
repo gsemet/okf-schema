@@ -132,6 +132,17 @@ moved or been purged, `mappings/` (old to new IDs, written by `okfreq move` and
 and requirement documents. Source and test scan paths are project-relative,
 whereas tier folders are relative to `tiers/`.
 
+The commands read `config.yml` in the folder given or, failing that, in its
+`tiers` (old layout), `requirements`, `.agents/requirements` or
+`.github/requirements` folder. Without one, `validate`, `lint`, `trace`, `status`,
+`scope`, `update-coverage`, `generate-report`, `move`, `purge`, `new`,
+`config-merge` and `import` exit 1, print nothing on standard output, create
+nothing and print on standard error `Error: no config.yml in FOLDER, nor in its
+requirements, .agents/requirements or .github/requirements folder` (`archive`,
+`retire` and `supersede` too, once they have found the requirement). `index`,
+`search` and `graph` need no `config.yml`. Check the folder you gave first; run
+`okfreq init` only when the user wants a new requirements bundle.
+
 ```yaml
 version: 1
 tiers:
@@ -271,6 +282,12 @@ scopes:
   not import requirement documents from a tracker. A legacy `levels` key is
   renamed `tiers` on both sides; a legacy `lifecycle.values` list is not imported
   into a configuration that names `lifecycle.field` and is reported as a conflict.
+  The merged configuration gets the checks of every command that reads
+  `config.yml` (`tiers` beside `levels`, two marker kinds with one keyword,
+  `retired_ids`, `strs_test_coverage_mode`, `missing_markers`, `wording`): a
+  failure refuses the merge with exit 1 and one line `Error: SOURCE: ...`, and
+  `config.yml` is not changed. Fix the source file. A wrong value that is not
+  copied, because the destination has that setting, is only a conflict (exit 0).
 - Additional tiers require compatible schemas and config. The creation CLI
   offers `new strs` and `new swrs`; do not invent `new sysrs` commands.
 
@@ -423,7 +440,7 @@ The CLI checks files; it does not render tooltips or find marker lines for edito
 | Task | Command or interpretation |
 |---|---|
 | List/find requirements | `okfreq index .`, `okfreq search CSV .`, `okfreq in-file FILE` |
-| Inspect scope and hierarchy | `okfreq scope .`, `okfreq graph . --json` |
+| Inspect scope and hierarchy | `okfreq scope .` (`{}` when `config.yml` lists no scope), `okfreq graph . --json` |
 | Inspect lifecycle health | `okfreq status .` |
 | Inspect marker evidence | `okfreq trace . --json` |
 | Move to another scope | `okfreq move ID --scope SCOPE`, or `okfreq move --from FILE`; preview, then `--yes`: see [the procedure](#move-a-requirement). |
@@ -447,6 +464,10 @@ is part of the task. A duplicate trace marker means the same ID appears twice
 in one file; evidence in multiple files is legitimate. `missing_ids` needs a
 real requirement or a corrected marker; `non_leaf` needs inspection of the
 configured hierarchy. Missing scan directories make coverage incomplete.
+
+A finding of `validate`, `lint` and `status` is a warning only when it starts with
+a warning code (`W` and digits), and informational with an `I` code. Every other
+finding is an error, also one that starts with a path such as `W:\...`.
 
 In mode `linked-swrs-and-acceptance-paths`, `validate` and `lint` also report
 marker errors (they carry no code; each names the file and line) and two
@@ -577,7 +598,7 @@ Refused, with exit code 1 and nothing written, all problems printed together:
 | Message | What to do |
 |---|---|
 | `unknown requirement: ID` | Check the ID with `okfreq index .`. |
-| `unknown scope: NAME; config.yml has: ...` | Use a configured scope; adding one is the user's decision. |
+| `unknown scope: NAME; config.yml has: ...` | Use a configured scope; adding one is the user's decision. `has: none` means that `config.yml` lists no scope. |
 | `ID is already in scope NAME.` | Nothing to move. |
 | `ID is approved, and tier TIER cannot be approved in scope NAME (approval_lock is false). ...` | Ask the owner to allow it in `config.yml`, or keep the requirement where it is. Never drop the approval. |
 | `NEW does not match markers.id_pattern: its markers would not be read.` | Report the `id_token` of the scope or the pattern to the user. |
@@ -600,6 +621,12 @@ or `Delete FILE`: do exactly that, or restore from version control, and check th
 the project is clean before anything else. A process killed from outside restores
 nothing and prints nothing: the copies stay in an `okfreq-move-*` folder of the
 system's temporary folder, and version control is the other way back.
+
+`Warning: the folder of copies could not be removed: FOLDER` (standard error, of
+`move` and `purge`) changes neither the result nor the exit code: the move or the
+purge, or its rollback, is complete. Tell the user which folder to delete. A copy
+kept on purpose, named by `Restore` lines, has no such warning; keep it until
+those lines are done.
 
 ## Purge retired requirements
 

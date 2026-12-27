@@ -27,10 +27,8 @@ Examples:
 
 from __future__ import annotations
 
-import contextlib
 import os
 import re
-import stat
 from bisect import bisect_right
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
@@ -71,7 +69,6 @@ from okf_schema.okfreq.move import (
     _create,
     _decode,
     _destinations,
-    _discard,
     _Edit,
     _encode,
     _id_regex,
@@ -489,6 +486,10 @@ def plan_purge(
 
     .. versionadded:: 0.22.0
 
+    .. versionchanged:: 0.23.0
+        A bundle without ``config.yml`` raises :class:`RequirementError` instead of
+        ``FileNotFoundError``.
+
     Args:
         root:
             The bundle root.
@@ -699,20 +700,6 @@ def plan_purge(
 # --- writing --------------------------------------------------------------------------------------
 
 
-def _discard_copies(backup: Path) -> None:
-    """Remove the folder of copies; one that cannot be opened is unlocked first.
-
-    What still cannot be removed stays in the temporary folder: the project is whole, so it
-    is no reason to fail.
-    """
-    try:
-        _discard(backup)
-    except Exception:  # noqa: BLE001 - a folder that cannot be opened raises more than OSError
-        with contextlib.suppress(Exception):
-            backup.chmod(stat.S_IRWXU)
-            _discard(backup)
-
-
 def apply_purge(plan: PurgePlan) -> list[str]:
     """Write a plan, check that no trace evidence was lost, and undo everything on failure.
 
@@ -720,6 +707,10 @@ def apply_purge(plan: PurgePlan) -> list[str]:
 
     Copies of the files to change or delete go to an ``okfreq-purge-*`` folder of the
     system's temporary folder first. The folder is removed once the project is whole.
+
+    .. versionchanged:: 0.23.0
+        A folder of copies that cannot be removed adds one warning on standard error and
+        changes neither the result nor the failure.
 
     Args:
         plan:
@@ -774,7 +765,6 @@ def apply_purge(plan: PurgePlan) -> list[str]:
         write,
         prefix="okfreq-purge-",
         failure=PurgeFailedError,
-        discard=_discard_copies,
     )
     return [
         f"Purged {_counted(len(plan.purged), 'requirement')}. Trace check: {summary}",

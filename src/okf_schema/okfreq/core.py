@@ -392,6 +392,10 @@ class RequirementError(ValueError):
     """Raised when a requirements operation cannot be completed safely."""
 
 
+class _MissingConfigError(RequirementError):
+    """The bundle has no ``config.yml``; the command line words it with the folder given."""
+
+
 def bundle_path(path: Path) -> Path:
     """Resolve the requirements bundle root that owns ``config.yml``.
 
@@ -1027,6 +1031,10 @@ def load_config(root: Path) -> dict[str, Any]:
         Refuse a wrong ``wording`` setting. No default of its rules is written into the
         returned configuration.
 
+    .. versionchanged:: 0.23.0
+        A missing ``config.yml`` raises :class:`RequirementError` instead of
+        ``FileNotFoundError``.
+
     Args:
         root:
             Bundle root containing ``config.yml``.
@@ -1037,8 +1045,9 @@ def load_config(root: Path) -> dict[str, Any]:
 
     Raises:
         RequirementError:
-            If ``config.yml`` is empty, cannot be parsed as a mapping or holds an
-            unsupported ``strs_test_coverage_mode``, ``missing_markers`` or ``wording``.
+            If there is no ``config.yml`` (the message names the file), if it is empty,
+            cannot be parsed as a mapping or holds an unsupported
+            ``strs_test_coverage_mode``, ``missing_markers`` or ``wording``.
 
     Examples:
         >>> from tempfile import TemporaryDirectory
@@ -1047,13 +1056,14 @@ def load_config(root: Path) -> dict[str, Any]:
         ...     load_config(root)["id_policy"]
         'scope-prefix-sequence'
     """
-    data = parse_yaml((root / "config.yml").read_text(encoding="utf-8"))
+    # @implements_req SwRS-OKFSCHEMA-OKFREQ-005
+    try:
+        text = (root / "config.yml").read_text(encoding="utf-8")
+    except (FileNotFoundError, NotADirectoryError) as exc:
+        raise _MissingConfigError(f"missing configuration file: {root / 'config.yml'}") from exc
+    data = parse_yaml(text)
     if data is None:
         raise RequirementError(f"invalid configuration: {root / 'config.yml'}")
-    if "tiers" in data and "levels" in data:
-        raise RequirementError(
-            "config.yml declares both tiers and the legacy levels key; keep tiers only"
-        )
     if "tiers" not in data and "levels" not in data:
         data["tiers"] = {}
     data.setdefault("scopes", {"default": {"source_dirs": ["src"], "test_dirs": ["tests"]}})
@@ -1062,20 +1072,38 @@ def load_config(root: Path) -> dict[str, Any]:
     data["markers"].setdefault("tests", "@tests_req")
     data["markers"].setdefault("accepts", "@accepts_req")
     data["markers"].setdefault("id_pattern", DEFAULT_ID_PATTERN)
-    _marker_keywords(data["markers"])
     lifecycle = data.setdefault("lifecycle", {})
     if "values" not in lifecycle:
         lifecycle.setdefault("field", DEFAULT_LIFECYCLE_FIELD)
     data.setdefault("id_policy", "scope-prefix-sequence")
     data.setdefault("generated_fields", sorted(SUPPORTED_GENERATED_FIELDS))
     data.setdefault("strs_test_coverage_mode", "linked-swrs")
-    _strs_test_coverage_mode(data)
-    # No setdefault: ``merge_config`` would save the default and then refuse an incoming value.
-    _missing_markers_level(data)
-    # Checked only: ``merge_config`` saves what this returns.
-    _wording_rules(data)
+    # No default for ``missing_markers`` or ``wording``: ``merge_config`` would save it and
+    # then refuse an incoming value.
+    _check_config(data)
     data["retired_ids"] = _retired_ids(data)
     return data
+
+
+def _check_config(config: dict[str, Any]) -> None:
+    """Refuse the settings no command can read; *config* is left as it is.
+
+    ``load_config`` checks what it read and ``merge_config`` what it is about to write, so
+    that a configuration once written can be loaded again.
+
+    Raises:
+        RequirementError:
+            Naming the first wrong setting.
+    """
+    if "tiers" in config and "levels" in config:
+        raise RequirementError(
+            "config.yml declares both tiers and the legacy levels key; keep tiers only"
+        )
+    _marker_keywords(config["markers"])
+    _strs_test_coverage_mode(config)
+    _missing_markers_level(config)
+    _wording_rules(config)
+    _retired_ids(config)
 
 
 def _marker_keywords(markers: Mapping[str, Any]) -> dict[str, str]:
@@ -1730,6 +1758,10 @@ def requirement_projector(root: Path, config: dict[str, Any] | None = None) -> B
 
     .. versionadded:: 0.17.0
 
+    .. versionchanged:: 0.23.0
+        A bundle without ``config.yml`` raises :class:`RequirementError` instead of
+        ``FileNotFoundError``.
+
     Args:
         root:
             The bundle root.
@@ -1765,6 +1797,10 @@ def project_requirements(
         A link under ``tiers/`` that leaves the bundle raises
         :class:`~okf_schema._internal.utils.BundleBoundaryError` before anything behind it
         is read.
+
+    .. versionchanged:: 0.23.0
+        A bundle without ``config.yml`` raises :class:`RequirementError` instead of
+        ``FileNotFoundError``.
 
     Args:
         root:
@@ -1855,6 +1891,9 @@ def merge_config(root: Path, source: Path) -> list[str]:
     .. versionchanged:: 0.16.0
         Normalize ``levels`` to ``tiers`` and refuse a legacy lifecycle values list.
 
+    .. versionchanged:: 0.23.0
+        Check the merged configuration as :func:`load_config` does, before writing it.
+
     Args:
         root:
             Bundle root containing the destination ``config.yml``.
@@ -1868,7 +1907,8 @@ def merge_config(root: Path, source: Path) -> list[str]:
     Raises:
         RequirementError:
             If the imported configuration cannot be parsed or declares both
-            ``tiers`` and ``levels``.
+            ``tiers`` and ``levels``, or if the merged configuration holds a setting
+            :func:`load_config` refuses; the message names *source* and nothing is written.
 
     Examples:
         >>> from tempfile import TemporaryDirectory
@@ -1937,7 +1977,13 @@ def merge_config(root: Path, source: Path) -> list[str]:
             elif destination[key] != value:
                 conflicts.append(name)
 
-    merge(current, imported)
+    # The merged configuration, not the source alone: a wording rule may name a tier that
+    # only the destination has.
+    try:
+        merge(current, imported)
+        _check_config(current)
+    except RequirementError as exc:
+        raise RequirementError(f"{source}: {exc}") from exc
     _atomic_write(root / "config.yml", dump_yaml(current))
     return conflicts
 
@@ -2096,6 +2142,10 @@ def create_requirement(
 
     The document body is an EARS scaffold for the tier, so the author or agent
     can see which parts still need to be written.
+
+    .. versionchanged:: 0.23.0
+        A bundle without ``config.yml`` raises :class:`RequirementError` instead of
+        ``FileNotFoundError``.
 
     Args:
         root:
@@ -2353,6 +2403,10 @@ def retire_requirement(root: Path, identifier: str, *, reason: str | None = None
         :class:`~okf_schema._internal.utils.BundleBoundaryError` before anything behind it
         is read.
 
+    .. versionchanged:: 0.23.0
+        A bundle without ``config.yml`` raises :class:`RequirementError` instead of
+        ``FileNotFoundError``.
+
     Args:
         root:
             The bundle root.
@@ -2450,6 +2504,10 @@ def supersede_requirement(root: Path, target: str, replacements: list[str]) -> P
         A link under ``tiers/`` that leaves the bundle raises
         :class:`~okf_schema._internal.utils.BundleBoundaryError` before anything behind it
         is read.
+
+    .. versionchanged:: 0.23.0
+        A bundle without ``config.yml`` raises :class:`RequirementError` instead of
+        ``FileNotFoundError``.
 
     Args:
         root:
@@ -2611,6 +2669,10 @@ def _scanned_directories(
 
 def marker_scan(root: Path) -> dict[str, Any]:
     """Scan configured source and test directories for requirement markers.
+
+    .. versionchanged:: 0.23.0
+        A bundle without ``config.yml`` raises :class:`RequirementError` instead of
+        ``FileNotFoundError``.
 
     Args:
         root:
@@ -3433,6 +3495,31 @@ def graph(root: Path) -> dict[str, Any]:
     }
 
 
+def is_warning_finding(finding: str) -> bool:
+    """Return whether a :func:`validate_requirements` finding is a warning.
+
+    A warning is told by its code: ``W``, digits and a space at the start. The first letter
+    alone would also take an error whose path starts with ``W``.
+
+    .. versionadded:: 0.23.0
+
+    Args:
+        finding:
+            One finding string returned by :func:`validate_requirements`.
+
+    Returns:
+        ``True`` for ``W<number>`` findings.
+
+    Examples:
+        >>> is_warning_finding("W17 a.schema.yaml: cannot be parsed")
+        True
+        >>> is_warning_finding("Web/tests/test_x.py:3: marker does not count")
+        False
+    """
+    # @implements_req SwRS-OKFSCHEMA-OKFREQ-005
+    return re.match(r"W\d+ ", finding) is not None
+
+
 def is_info_finding(finding: str) -> bool:
     """Return whether a :func:`validate_requirements` finding is informational.
 
@@ -3480,6 +3567,10 @@ def validate_requirements(
     .. versionchanged:: 0.22.0
        Runs the wording rules that ``wording`` of ``config.yml`` turns on: ``W007``, or an
        error without a code for a rule at level ``error``. ``prose`` does not control them.
+
+    .. versionchanged:: 0.23.0
+        A bundle without ``config.yml`` raises :class:`RequirementError` instead of
+        ``FileNotFoundError``.
 
     Args:
         root:
@@ -3789,6 +3880,10 @@ def update_coverage(
 ) -> list[str]:
     """Update generated coverage fields atomically or preview their changes.
 
+    .. versionchanged:: 0.23.0
+        A bundle without ``config.yml`` raises :class:`RequirementError` instead of
+        ``FileNotFoundError``.
+
     Args:
         root:
             Bundle root containing requirements and scan configuration.
@@ -3940,6 +4035,12 @@ def report(root: Path) -> dict[str, Any]:
        is read. ``conformance`` lists each scope that follows a standard, with its known
        deviations; the key is left out when no scope follows one.
 
+    .. versionchanged:: 0.23.0
+        An error whose path starts with ``W`` is no longer left out of ``errors``.
+        An empty ``scopes:`` key gives ``{}``, not ``null``.
+        A bundle without ``config.yml`` raises :class:`RequirementError` instead of
+        ``FileNotFoundError``.
+
     Args:
         root:
             Bundle root to validate and scan.
@@ -3966,7 +4067,7 @@ def report(root: Path) -> dict[str, Any]:
     errors = [
         item
         for item in validate_requirements(root)
-        if not item.startswith("W") and not is_info_finding(item)
+        if not is_warning_finding(item) and not is_info_finding(item)
     ]
     config = load_config(root)
     lifecycle: dict[str, int] = {}
@@ -4168,7 +4269,8 @@ def report(root: Path) -> dict[str, Any]:
             "command": "okfreq generate-report",
         },
         "scan": {
-            "source_and_test_directories": config.get("scopes", {}),
+            # An empty ``scopes:`` key is no scope, not ``null``.
+            "source_and_test_directories": config.get("scopes") or {},
         },
         "execution_evidence": {
             "status": "not_collected",
@@ -4320,6 +4422,13 @@ def write_json_report(root: Path, destination: Path) -> None:
         A link under ``tiers/`` that leaves the bundle raises
         :class:`~okf_schema._internal.utils.BundleBoundaryError` before anything behind it
         is read.
+
+    .. versionchanged:: 0.23.0
+        An error whose path starts with ``W`` is reported as an error, and an empty ``scopes:``
+        key
+        gives ``{}``, not ``null``.
+        A bundle without ``config.yml`` raises :class:`RequirementError` instead of
+        ``FileNotFoundError``.
 
     Args:
         root:
@@ -4716,6 +4825,10 @@ def write_markdown_report(root: Path, destination: Path) -> None:
         :class:`~okf_schema._internal.utils.BundleBoundaryError` before anything behind it
         is read. "Standards followed" lists the scopes that follow a standard, after
         "By scope".
+
+    .. versionchanged:: 0.23.0
+        A bundle without ``config.yml`` raises :class:`RequirementError` instead of
+        ``FileNotFoundError``.
 
     Args:
         root:

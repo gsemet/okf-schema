@@ -22,6 +22,7 @@ implemented_in_files:
 - src/okf_schema/okfreq/core.py
 tested_in_files:
 - tests/test_okfreq.py
+- tests/test_okfreq_cli.py
 owner: okf-schema maintainers
 verification_method: test
 verification_criteria: Focused regression tests and the complete project
@@ -42,6 +43,8 @@ scenarios:
   title: Merge compatible configuration
 - id: S2
   title: Preserve an existing conflicting value
+- id: S3
+  title: Refuse a wrong value before writing
 default_owner_email: gaetan@xeberon.net
 ---
 
@@ -64,6 +67,17 @@ When configuration is imported or merged, okfreq SHALL preserve existing conflic
 - WHEN the merge runs
 - THEN the current value remains unchanged and the key path is reported as a
   conflict
+
+### Scenario S3: Refuse a wrong value before writing
+
+- GIVEN an imported configuration whose merge would leave a setting that loading the
+  configuration refuses, such as an unsupported `missing_markers` or a wrong `wording` rule
+- WHEN the user imports or merges it
+- THEN one line names the source and the wrong setting, the exit code is 1 and `config.yml`
+  keeps every byte
+- AND the merged configuration is what is checked: a wording rule may name a tier that only
+  the current configuration has, and a wrong value that conflicts with a current one is not
+  written and is reported as a conflict
 
 ### Verification notes
 

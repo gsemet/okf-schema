@@ -101,6 +101,10 @@ def build_html_reports(
         :class:`~okf_schema._internal.utils.BundleBoundaryError` before anything behind it
         is read.
 
+    .. versionchanged:: 0.23.0
+        A bundle without ``config.yml`` raises :class:`RequirementError` instead of
+        ``FileNotFoundError``.
+
     Args:
         root:
             Bundle root.

@@ -33,7 +33,7 @@ requirement.
 | `okfreq index [PATH]` | Print the stable requirement ID index. |
 | `okfreq search QUERY [PATH]` | Search IDs, titles, and descriptions. |
 | `okfreq in-file FILE` | Print one requirement document. |
-| `okfreq scope [PATH]` | Print configured scope-to-source/test mappings as JSON, with the `title`, `description`, `apart` and `follows` of each scope that has them: the place to read what a scope holds before choosing one for a requirement. |
+| `okfreq scope [PATH]` | Print configured scope-to-source/test mappings as JSON, with the `title`, `description`, `apart` and `follows` of each scope that has them: the place to read what a scope holds before choosing one for a requirement. Prints `{}` when `config.yml` lists no scope. |
 | `okfreq graph [PATH] [--json]` | Show computed `derived_by` links; `--json` adds authored `derives_from`, `relates_to`, computed `supersedes`, `superseded_by` as one requirement ID (`null` when none) and `replaced_by` as a list of IDs. Exit non-zero for broken targets. |
 | `okfreq trace [PATH] [--json]` | Scan configured source, test and acceptance markers (`@implements_req`, `@tests_req`, `@accepts_req`). |
 | `okfreq trace-compare BEFORE AFTER --mapping FILE` | Check that no marker evidence was lost when requirements were renumbered or merged; see {ref}`compare traces <okfreq-trace-compare>`. |
@@ -60,6 +60,31 @@ frontmatter and a non-empty string `id`. Missing or malformed documents fail
 with their file path before indexing or reporting; they are never silently
 omitted from requirement counts. Repair them rather than deleting them to
 make validation pass. `index.md`, `log.md`, schemas and guidelines are excluded.
+
+A finding of `validate`, `lint` and `status` is a warning when it starts with a
+warning code (`W` and digits, such as `W006`) and informational when it starts
+with an `I` code. Every other finding is an error, whatever the first letter of
+the path it names.
+
+(okfreq-no-config)=
+
+### A folder without `config.yml`
+
+The commands read `config.yml` in the folder given or, failing that, in its
+`tiers` (old layout), `requirements`, `.agents/requirements` or
+`.github/requirements` folder. When there is none, `validate`, `lint`, `trace`,
+`status`, `scope`, `update-coverage`, `generate-report`, `move`, `purge`,
+`new strs`, `new swrs`, `config-merge` and `import` print one line on standard
+error, naming the folder given and the places searched:
+
+```text
+Error: no config.yml in /home/me/project, nor in its requirements, .agents/requirements or .github/requirements folder
+```
+
+The exit code is 1, nothing is printed on standard output and nothing is created.
+`archive`, `retire` and `supersede` print the same line once they have found the
+requirement; an unknown ID is reported as before. `index`, `search` and `graph`
+need no `config.yml`. To create one, run `okfreq init`.
 
 (okfreq-tiers-link)=
 
@@ -606,7 +631,7 @@ problems of a run are printed together.
 | Message | Cause and remedy |
 |---|---|
 | `unknown requirement: ID` | No requirement has this ID. |
-| `unknown scope: NAME; config.yml has: core, export` | Use a configured scope, or add it to `config.yml` first. |
+| `unknown scope: NAME; config.yml has: core, export` | Use a configured scope, or add it to `config.yml` first. When `config.yml` lists no scope, the line ends with `config.yml has: none`. |
 | `ID is already in scope NAME.` | The ID already has the prefix and token of the target scope. |
 | `ID is approved, and tier TIER cannot be approved in scope NAME (approval_lock is false). Ask the owner to allow it in config.yml, or keep the requirement where it is.` | An approved requirement cannot go where its tier is not lockable. |
 | `NEW does not match markers.id_pattern: its markers would not be read.` | Correct the scope's `id_token` or `markers.id_pattern`. |
@@ -644,6 +669,20 @@ ends with `Nothing was changed.`
 When a file cannot be put back, the others are, the copy is kept, and the message
 lists each such file: `Restore FILE from COPY`, or `Delete FILE` for a file the
 move created. Do what it says, or restore the files from version control.
+
+(okfreq-copies-left)=
+
+After a move that succeeds, or one that is fully undone, the folder of copies is
+removed, read-only files included. When it still cannot be removed, the result and
+the exit code stay the same, and one line on standard error names the folder for
+you to delete:
+
+```text
+Warning: the folder of copies could not be removed: /tmp/okfreq-move-4f2a9c1b
+```
+
+A folder that is kept on purpose, because a file could not be put back, gets no
+such warning: the `Restore` lines name it.
 
 ### Limits
 
@@ -802,6 +841,10 @@ still be a requirement. If a write, a deletion or this check fails, or you press
 Ctrl-C, every file gets its former content back, and the message ends with
 `Nothing was changed.` A file that cannot be put back is listed with its copy:
 `Restore FILE from COPY`.
+
+The folder of copies is removed as {ref}`after a move <okfreq-copies-left>`. When
+it cannot be, the result and the exit code stay the same, and standard error has
+`Warning: the folder of copies could not be removed: FOLDER`.
 
 A process killed from outside restores nothing. Run `okfreq purge --yes` again: it
 finishes the work. That second run writes its own mapping file and log entry, and

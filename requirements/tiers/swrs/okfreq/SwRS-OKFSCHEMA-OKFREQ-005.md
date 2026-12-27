@@ -18,6 +18,7 @@ annotation_exemption: false
 exemption_reason:
 derived_by: []
 implemented_in_files:
+- src/okf_schema/okfreq/cli.py
 - src/okf_schema/okfreq/core.py
 tested_in_files:
 - tests/test_examples.py
@@ -55,6 +56,8 @@ scenarios:
   title: Check the text and the use of described scopes
 - id: S7
   title: Report a requirement in force with a missing marker
+- id: S8
+  title: Tell a warning by its code and name a missing configuration
 default_owner_email: gaetan@xeberon.net
 ---
 
@@ -133,6 +136,19 @@ contract belongs to `SwRS-OKFSCHEMA-CORE-007`, not to a separate requirements im
 - AND any other value of `missing_markers` is refused when the configuration is read, a link
   that leaves `tiers/` still exits 2, and neither the JSON report nor `okfreq trace` changes
   when the setting is absent
+
+### Scenario S8: Tell a warning by its code and name a missing configuration
+
+- GIVEN a finding that starts with neither a warning code (`W`, digits and a space) nor an
+  informational one, such as an error whose path starts with `W`
+- WHEN `okfreq validate`, `lint`, `status` or the JSON report counts the findings
+- THEN it counts as an error, and `validate` and `lint` exit 1
+- AND GIVEN a folder where no `config.yml` is found, WHEN a command that reads it runs
+  (`validate`, `lint`, `trace`, `status`, `scope`, `update-coverage`, `generate-report`,
+  `move`, `purge`, `new`, `config-merge`, `import`, and `archive`, `retire` or `supersede` on
+  an existing requirement), THEN one line on standard error names that folder and the places
+  searched, the exit code is 1, standard output is empty and nothing is created
+- AND `index`, `search` and `graph`, which read no configuration, still answer
 
 ### Verification notes
 
