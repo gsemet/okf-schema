@@ -44,11 +44,12 @@ import os
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import tempfile
 import threading
 from bisect import bisect_right
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -1245,15 +1246,49 @@ def _remove(path: Path) -> None:
     path.unlink()
 
 
+def _make_writable(path: Path) -> None:
+    """Clear the read-only attribute: Windows neither writes nor deletes a file that has it."""
+    path.chmod(stat.S_IMODE(path.stat().st_mode) | stat.S_IWRITE)
+
+
+def _delete(path: Path) -> None:
+    """Delete a file the move created, even a read-only one."""
+    try:
+        path.unlink(missing_ok=True)
+    except PermissionError:
+        _make_writable(path)
+        path.unlink()
+
+
 def _put_back(path: Path, copy: Path) -> None:
-    """Give *path* the content of its *copy* again."""
+    """Give *path* the content of its *copy* again, and its mode if it had to be unlocked."""
     if copy.is_symlink():
         if not path.is_symlink():
             shutil.copy2(copy, path, follow_symlinks=False)
     elif not os.path.lexists(path):
         shutil.copy2(copy, path)
     elif path.read_bytes() != copy.read_bytes():
-        path.write_bytes(copy.read_bytes())
+        try:
+            path.write_bytes(copy.read_bytes())
+        except PermissionError:
+            _make_writable(path)
+            try:
+                path.write_bytes(copy.read_bytes())
+            finally:
+                shutil.copymode(copy, path)
+
+
+def _discard(backup: Path) -> None:
+    """Remove the folder of copies. The copy of a read-only file is read-only too."""
+
+    def unlock(function: Callable[[str], object], path: str, _: BaseException) -> None:
+        # Never through a link: that would change the mode of its target.
+        if not os.path.islink(path):
+            with contextlib.suppress(OSError):
+                _make_writable(Path(path))
+                function(path)
+
+    shutil.rmtree(backup, onexc=unlock)
 
 
 def _restore(
@@ -1270,7 +1305,7 @@ def _restore(
     try:
         for path in reversed(created):
             try:
-                path.unlink(missing_ok=True)
+                _delete(path)
             except OSError:
                 left.append(f"Delete {_shown(path, project)}")
         for path, copy in copies.items():
@@ -1408,9 +1443,9 @@ def apply_move(plan: MovePlan) -> list[str]:
             reason = str(exc) or type(exc).__name__
         if left:
             raise MoveFailedError("\n".join([reason, *left])) from exc
-        shutil.rmtree(backup, ignore_errors=True)
+        _discard(backup)
         raise MoveFailedError(f"{reason}\nNothing was changed.") from exc
-    shutil.rmtree(backup, ignore_errors=True)
+    _discard(backup)
     return [
         f"Moved {_counted(len(plan.moves), 'requirement')}. Trace check: {summary}",
         f"Mapping: {plan.mapping_label}",
