@@ -61,6 +61,9 @@ The README and the three tutorials show one animated GIF per tool: `okf-schema` 
 - **How:** run `just demo-clips` in a checkout prepared with `just dev`, which installs Chromium and
   Pillow. To build one clip, run `uv run --no-sync python scripts/demo_clips/render.py okfkb`. On
   Windows, Git Bash must be installed: the typed lines run in it.
+- **GNU sed:** the `okf-schema` and `okfreq` clips edit files with `sed -i`, in the form GNU sed
+  reads (Linux, Git Bash). With the BSD `sed` of macOS their build stops on that line, and
+  `tests/test_demo_clips.py` skips the two clips there.
 - **Where:** `scripts/demo_clips/` holds one script per clip (hidden preparation, typed commands,
   expected exit codes, pauses, report pages) and `render.py`. The GIFs are in
   `docs/source/_static/demo/`, stored with Git LFS.

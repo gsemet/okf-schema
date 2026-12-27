@@ -47,13 +47,11 @@ commands:
           - ["<test, inspection, analysis, or demonstration>", "test"]
           - ["<objective pass condition>", "Tests compare the exact CSV text."]
   - type: |-
-      perl -pi -e 'print "# \@implements_req <ID>\n" if /^def export_rows\(/' \
-        src/export.py
+      sed -i '/^def export_rows/i # @implements_req <ID>' src/export.py
     exit: 0
     pause: 0.2
   - type: |-
-      perl -pi -e 'print "# \@tests_req <ID>\n" if /^def test_export_rows\(/' \
-        tests/test_export.py
+      sed -i '/^def test_export_rows()/i # @tests_req <ID>' tests/test_export.py
     exit: 0
     pause: 0.2
   - type: grep -A1 "_req " src/export.py tests/test_export.py
