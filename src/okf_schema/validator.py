@@ -1,7 +1,7 @@
 """Validate Open Knowledge Format (OKF) bundles and standalone documents.
 
 Implements conformance error (E1, E3, E4, E8, E11) and best-practice warning
-(W1-W24) rules for OKF 0.3, still reading bundles written for 0.2 and 0.1.
+(W1-W28) rules for OKF 0.3, still reading bundles written for 0.2 and 0.1.
 :func:`validate_bundle` is the main entry point for a bundle;
 :func:`validate_markdown_files` validates documents without bundle-level rules.
 Both apply one shared rule set to each document.
@@ -29,6 +29,12 @@ Codes of OKF 0.3 (E2, E5, E6, E7 and E9 are retired):
   W22 – `generated` with no `by` or an unreadable `at` (0.3 bundles)
   W23 – `superseded_by` is a list, or is set without `status: deprecated`
   W24 – The declared `okf_version` is not a known version
+  W25 – The frontmatter of the root `index.md` cannot be read
+  W26 – A line that opens or closes the frontmatter is not exactly `---`
+  W27 – An `index.md` has no section of links
+  W28 – A `log.md` has entries and no date heading
+
+W25 to W28 report a bundle that does not follow OKF 0.3 (:data:`OKF_BREAK_CODES`).
 
 Schema projection annotations (see :mod:`okf_schema.projection`):
   E11 – Malformed `link-projection` or `x-okf-status-projection` annotation
@@ -58,6 +64,7 @@ import pyjson5
 from jsonschema import Draft202012Validator
 from ruamel.yaml.error import YAMLError
 
+from okf_schema._internal.markdown import has_section_of_links, outline
 from okf_schema._internal.models import Finding, Report
 from okf_schema._internal.supersession import (
     bundle_lookup,
@@ -94,6 +101,13 @@ _FOOTNOTE_REF_RE = re.compile(r"\[\^([^\]]+)\]")
 _FOOTNOTE_DEF_RE = re.compile(r"^\[\^([^\]]+)\]:", re.MULTILINE)
 # Matches body-level # Citations heading
 _CITATIONS_HEADING_RE = re.compile(r"^#{1,6}\s+Citations\s*$", re.MULTILINE | re.IGNORECASE)
+# A line such as ``okf_version: "0.3"``: what follows the ``---`` of a frontmatter block
+_KEY_LINE_RE = re.compile(r"[^\s#\[{<>-][^:]*:(?:[ \t]|$)")
+
+#: Codes of a bundle that does not follow OKF 0.3 and that fail only a strict run.
+#:
+#: .. versionadded:: 0.23.0
+OKF_BREAK_CODES: frozenset[str] = frozenset({"W25", "W26", "W27", "W28"})
 
 
 def _resolve_ref(
@@ -620,6 +634,10 @@ def bundle_version(bundle_root: Path | None) -> str | None:
 
     A YAML number (``0.3``) reads like the quoted value (``"0.3"``).
 
+    .. versionchanged:: 0.23.0
+        A value that cannot be read, such as the date ``2026-13-45``, gives
+        ``None`` instead of a ``ValueError``.
+
     Args:
         bundle_root:
             Bundle root directory, or ``None``.
@@ -644,7 +662,10 @@ def bundle_version(bundle_root: Path | None) -> str | None:
     fm_text, _body = extract_frontmatter(text)
     if fm_text is None:
         return None
-    frontmatter = load_frontmatter(fm_text)
+    try:
+        frontmatter = load_frontmatter(fm_text)
+    except ValueError:  # a date that does not exist: W25 reports it
+        return None
     if frontmatter is None:
         return None
     value = frontmatter.get("okf_version")
@@ -672,12 +693,120 @@ def _w24(index_path: Path, version: str) -> Finding:
     )
 
 
-def _report_unknown_version(report: Report, bundle_root: Path | None, version: str | None) -> None:
-    """Add W24 on the root ``index.md`` when *version* is declared and unknown."""
-    if version is None or version in KNOWN_VERSIONS or bundle_root is None:
+def _starts_frontmatter(text: str) -> bool:
+    """Return whether *text* starts a frontmatter block, closed or never closed.
+
+    A first line ``---`` that no line closes starts a block only when a ``key:``
+    line follows it: alone it is a horizontal rule.
+    """
+    if extract_frontmatter(text)[0] is not None:
+        return True
+    lines = text.split("\n")
+    first = next((line for line in lines[1:] if line.strip()), "")
+    return lines[0].rstrip() == "---" and _KEY_LINE_RE.match(first) is not None
+
+
+def _unreadable_frontmatter(text: str) -> tuple[str, str] | None:
+    """Return why the frontmatter of the root ``index.md`` cannot be read, and the fix.
+
+    Args:
+        text:
+            Text of the root ``index.md``.
+
+    Returns:
+        The cause and the fix, or ``None`` when the file has no frontmatter or
+        one that reads as a mapping (an empty block included).
+
+    Examples:
+        >>> _unreadable_frontmatter("---\\n- a list\\n---\\n")[0]
+        'it is a list, not a mapping'
+        >>> _unreadable_frontmatter("---\\n\\n# Contents\\n") is None
+        True
+    """
+    if text.startswith("\ufeff"):
+        if not _starts_frontmatter(text[1:]):
+            return None
+        return (
+            "a byte order mark stands before the first '---'",
+            "save the file as UTF-8 without it",
+        )
+    fm_text, _body = extract_frontmatter(text)
+    if fm_text is None:
+        if not _starts_frontmatter(text):
+            return None
+        return "the block is never closed", "add a line '---' after the last key"
+    try:
+        data = make_yaml().load(fm_text)
+    except YAMLError as exc:
+        problem = " ".join(str(getattr(exc, "problem", None) or exc).split()).rstrip(".")
+        # ``fm_text`` starts at the end of the first line, so line 0 is line 1 of the file.
+        mark = getattr(exc, "problem_mark", None)
+        where = f" at line {mark.line + 1}" if mark is not None else ""
+        return f"invalid YAML{where}: {problem}", "correct the YAML at that line"
+    except ValueError as exc:
+        return f"a value cannot be read: {exc}", "correct the value"
+    if data is None or isinstance(data, dict):
+        return None
+    if isinstance(data, list):
+        found = "a list"
+    else:
+        found = "a text" if isinstance(data, str) else "a single value"
+    return (
+        f"it is {found}, not a mapping",
+        "write 'key: value' lines, such as 'okf_version: \"0.3\"'",
+    )
+
+
+def _report_root_index(report: Report, bundle_root: Path | None, version: str | None) -> None:
+    """Add W25 or W24 on the root ``index.md`` of *bundle_root*.
+
+    W25 when its frontmatter cannot be read, W24 when it declares the unknown
+    *version*. They never come together: an unreadable block declares nothing.
+    """
+    if bundle_root is None:
         return
-    finding = _w24(bundle_root / "index.md", version)
-    report.add_warning(finding.code, finding.message, finding.path)
+    index_path = bundle_root / "index.md"
+    try:
+        text = index_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return
+    unreadable = _unreadable_frontmatter(text)
+    if unreadable is not None:
+        cause, fix = unreadable
+        report.add_warning(
+            "W25",
+            f"File '{index_path}' has frontmatter that cannot be read: {cause}. "
+            f"Its keys, 'okf_version' included, are ignored. Fix: {fix}.",
+            index_path,
+        )
+    if version is not None and version not in KNOWN_VERSIONS:
+        finding = _w24(index_path, version)
+        report.add_warning(finding.code, finding.message, finding.path)
+
+
+def _check_delimiters(path: Path, text: str, report: Report) -> None:
+    """Add one W26 per line that opens or closes the frontmatter and is not ``---``."""
+    fm_text, _body = extract_frontmatter(text)
+    if fm_text is None:
+        return
+    lines = text.split("\n")
+    # ``fm_text`` starts on the first line and ends before the closing one.
+    for number, verb in ((0, "opens"), (fm_text.count("\n") + 1, "closes")):
+        line = lines[number]
+        if line == "---":
+            continue
+        shown = line if len(line) <= 40 else f"{line[:37]}..."
+        message = (
+            f"File '{path}' line {number + 1} is '{shown}' and {verb} the frontmatter. "
+            "OKF 0.3 takes only a line that is exactly '---'. "
+            "Fix: write '---' alone on that line."
+        )
+        if verb == "closes":
+            message += (
+                " Everything below it is read as the body: if the frontmatter goes on, "
+                "remove the line."
+            )
+        report.add_warning("W26", message, path)
 
 
 def _validate_okf2_generated(
@@ -1224,13 +1353,22 @@ def _validate_document(
     """
     fm_text, body = extract_frontmatter(text)
 
+    # W26 — before every early return: it explains a W19 or an E1
+    _check_delimiters(path, text, report)
+
     # W19 — no frontmatter: the file is not a concept
     if fm_text is None:
         report.add_warning("W19", _not_a_concept_message(path, "no YAML frontmatter"), path)
         return
 
     # E1 — parseable frontmatter
-    frontmatter = load_frontmatter(fm_text)
+    try:
+        frontmatter = load_frontmatter(fm_text)
+    except ValueError:
+        # Only the root index.md, which W25 reports, is read past an impossible value.
+        if bundle_root is None or path.resolve() != (bundle_root / "index.md").resolve():
+            raise
+        frontmatter = None
     if frontmatter is None:
         report.add_error("E1", f"File '{path}' has unparseable YAML frontmatter", path)
         return
@@ -1356,8 +1494,12 @@ def validate_concept(
         concept. Nested lists, a sources entry with no ``resource``, and an
         incomplete ``verified`` entry are no longer errors (W20, W21).
 
-    Checks E1, E4, E8, W1, W2, W3, W6-W13, W16, W19-W23. The rules are the ones
-    :func:`validate_markdown_files` applies.
+    Checks E1, E4, E8, W1, W2, W3, W6-W13, W16, W19-W23, W26. The rules are the
+    ones :func:`validate_markdown_files` applies.
+
+    .. versionchanged:: 0.23.0
+        A line that opens or closes the frontmatter and is not exactly ``---``
+        gives W26.
 
     Args:
         path:
@@ -1403,14 +1545,22 @@ def validate_index(
     path: Path,
     report: Report,
     bundle_root: Path,
+    *,
+    _holds_concept: bool | None = None,
 ) -> None:
     r"""Validate an ``index.md`` file.
 
     .. versionchanged:: 0.19.0
         Broken links in the body are reported (W2).
 
-    Checks E3 (non-root index.md must NOT have frontmatter) and W2 (broken
-    cross-links in the body, frontmatter excluded).
+    .. versionchanged:: 0.23.0
+        The root index gets W26, and an index with no section of links gets W27
+        when its folder holds a concept.
+
+    Checks E3 (non-root index.md must NOT have frontmatter), W2 (broken
+    cross-links in the body, frontmatter excluded), W26 (root index only: a
+    frontmatter line that is not exactly ``---``) and W27 (no heading with a
+    link below it, although a concept is in the folder or below).
 
     Args:
         path:
@@ -1419,6 +1569,9 @@ def validate_index(
             Report to append findings to.
         bundle_root:
             Root directory of the OKF bundle.
+        _holds_concept:
+            Internal. Whether a concept is in the folder of the index or below it,
+            when the caller knows it already; ``None`` to look for one.
 
     Examples:
         >>> from tempfile import TemporaryDirectory
@@ -1442,8 +1595,41 @@ def validate_index(
             "(only bundle-root index.md may have frontmatter)",
             path,
         )
+    if is_root:
+        _check_delimiters(path, text, report)
 
     _check_broken_links(body, path, report, bundle_root)
+
+    if _holds_concept is None:
+        folder = path.parent.resolve()
+        _holds_concept = any(
+            concept.resolve().is_relative_to(folder) and is_concept_file(concept)
+            for concept in collect_markdown_files(bundle_root)
+        )
+    if _holds_concept and not has_section_of_links(_body_of(text)):
+        report.add_warning(
+            "W27",
+            f"File '{path}' has no section of links: OKF 0.3 groups the entries of an index "
+            "under a heading. Fix: write a heading such as '# Contents' and list the links "
+            "below it. 'okf-schema index' or 'okfkb update' writes the list; when the file "
+            "holds text with no heading, add the heading by hand above the list.",
+            path,
+        )
+
+
+def _body_of(text: str) -> str:
+    """Return the body of *text* as a Markdown reader sees it: no byte order mark, no block."""
+    return extract_frontmatter(text.removeprefix("\ufeff"))[1]
+
+
+def _heading_date(heading: str) -> date | None:
+    """Return the date of a *heading* that is exactly a valid ``YYYY-MM-DD``, else ``None``."""
+    if not ISO8601_DATE_RE.match(heading):
+        return None
+    try:
+        return date.fromisoformat(heading)
+    except ValueError:
+        return None
 
 
 def log_heading_findings(path: Path) -> list[Finding]:
@@ -1477,10 +1663,7 @@ def log_heading_findings(path: Path) -> list[Finding]:
         if not line.startswith("## "):
             continue
         heading = line[3:]
-        try:
-            current = date.fromisoformat(heading) if ISO8601_DATE_RE.match(heading) else None
-        except ValueError:
-            current = None
+        current = _heading_date(heading)
         if current is None:
             findings.append(
                 Finding(
@@ -1523,9 +1706,12 @@ def validate_log(
         Broken links in the body are reported (W2); new ``bundle_root``
         parameter.
 
+    .. versionchanged:: 0.23.0
+        A log with entries and no date heading gets W28.
+
     Checks E3 (no frontmatter), W5 (ISO 8601 date headings), W18
-    (one heading per date, newest first) and W2 (broken cross-links, old
-    entries included).
+    (one heading per date, newest first), W28 (entries and no date heading, not
+    given beside W5) and W2 (broken cross-links, old entries included).
 
     Args:
         path:
@@ -1557,8 +1743,20 @@ def validate_log(
             path,
         )
 
-    for finding in log_heading_findings(path):
+    findings = log_heading_findings(path)
+    for finding in findings:
         report.add_warning(finding.code, finding.message, path)
+
+    # W5 has the same correction, so W28 is not given beside it.
+    if not any(finding.code == "W5" for finding in findings):
+        read = outline(_body_of(text))
+        if read.has_text and not any(_heading_date(heading.text) for heading in read.headings):
+            report.add_warning(
+                "W28",
+                f"log.md '{path}' has entries and no date heading. OKF 0.3 groups them by "
+                "date, newest first. Fix: put each entry under a heading '## YYYY-MM-DD'.",
+                path,
+            )
 
     _check_broken_links(body, path, report, bundle_root or path.parent)
 
@@ -1579,13 +1777,19 @@ def validate_bundle(
     by OKF 0.3. Non-markdown files are ignored by document validation and may
     be kept in the bundle as attachments or other referenced resources. A
     Markdown file with no frontmatter, or no ``type``, is not a concept: it
-    gets W19 alone. Files and directories whose name starts with ``.`` are
-    left out.
+    gets W19 alone, apart from W26. Files and directories whose name starts
+    with ``.`` are left out.
 
     .. versionchanged:: 0.20.0
         The declared ``okf_version`` selects the rules (W24 for an unknown
         value), a file that is not a concept gives W19, and a bundle that holds a
         link to the outside is refused.
+
+    .. versionchanged:: 0.23.0
+        Four breaks of OKF 0.3 are reported: W25 (the frontmatter of the root
+        ``index.md`` cannot be read), W26 (a frontmatter line that is not exactly
+        ``---``), W27 (an index with no section of links) and W28 (a log with no
+        date heading).
 
     Args:
         bundle:
@@ -1614,10 +1818,14 @@ def validate_bundle(
 
     ensure_self_contained(bundle)
     version = bundle_version(bundle)
-    _report_unknown_version(report, bundle, version)
+    _report_root_index(report, bundle, version)
 
     # Track directories that contain concepts
     dirs_with_md: set[Path] = set()
+    files = list(collect_markdown_files(bundle))
+    concepts = {p for p in files if p.name not in RESERVED_FILES and is_concept_file(p)}
+    # Every folder that has a concept in it or below it: its index has something to list.
+    holding = {folder for concept in concepts for folder in concept.parents}
     link_context = _FileLinkContext()
 
     # E11 — a projection annotation the generator would ignore or refuse.
@@ -1628,17 +1836,17 @@ def validate_bundle(
     for problem, type_name in problems.items():
         report.add_error("E11", f"Schema '{type_name}': {problem}")
 
-    for path in collect_markdown_files(bundle):
+    for path in files:
         filename = path.name
 
         if filename in RESERVED_FILES:
             dirs_with_md.add(path.parent)
             if filename == "index.md":
-                validate_index(path, report, bundle)
+                validate_index(path, report, bundle, _holds_concept=path.parent in holding)
             elif filename == "log.md":
                 validate_log(path, report, bundle)
         else:
-            if is_concept_file(path):
+            if path in concepts:
                 dirs_with_md.add(path.parent)
             validate_concept(
                 path,
@@ -1711,8 +1919,12 @@ def validate_markdown_files(
         with no frontmatter, or no ``type``, gives W19). The version is read from
         *bundle_root* when it is given; W24 is reported once for an unknown one.
 
-    Validates each file using E1, E4, E8 and W1, W3, W6-W13, W16, W19-W22 rules.
-    Bundle-specific constraints (W2, W4, W5) are not applied. File-link
+    .. versionchanged:: 0.23.0
+        W26 applies to each file; W25 is reported once when the frontmatter of the
+        root ``index.md`` of *bundle_root* cannot be read.
+
+    Validates each file using E1, E4, E8 and W1, W3, W6-W13, W16, W19-W23, W26
+    rules. Bundle-specific constraints (W2, W4, W5, W27, W28) are not applied. File-link
     annotations are checked only when explicitly enabled and roots are supplied
     or can be derived from the document's containing Git repository.
 
@@ -1736,7 +1948,7 @@ def validate_markdown_files(
     report = Report()
     link_context = _FileLinkContext()
     version = bundle_version(bundle_root)
-    _report_unknown_version(report, bundle_root, version)
+    _report_root_index(report, bundle_root, version)
 
     for path in sorted(file_paths):
         if not path.is_file():

@@ -123,6 +123,10 @@ def test_end_to_end_workflow_cli_sequence_on_same_bundle(tmp_path: Path) -> None
         ["new", "--path", str(bundle), "--name", "concepts/beta", "--type", "concept"],
     )
 
+    # index via CLI: the new concepts get their entries
+    result = runner.invoke(cli, ["index", "--path", str(bundle)])
+    assert result.exit_code == 0, result.output
+
     # validate via CLI
     result = runner.invoke(cli, ["validate", "--path", str(bundle)])
     assert result.exit_code == 0
@@ -315,7 +319,7 @@ def test_cli_integration_validate_cli_with_schema_db(tmp_path: Path, schema_db: 
     bundle = tmp_path / "bundle"
     bundle.mkdir()
     (bundle / "index.md").write_text(
-        '---\nokf_version: "0.1"\n---\n\n# Bundle\n',
+        '---\nokf_version: "0.1"\n---\n\n# Bundle\n\n- [Test Concept](concepts/concept.md)\n',
         encoding="utf-8",
     )
     subdir = bundle / "concepts"

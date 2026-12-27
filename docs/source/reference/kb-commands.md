@@ -9,7 +9,7 @@ okfkb init [PATH]              # Scaffold a new knowledge base
 okfkb install-skills [PATH]    # Install skills and guidelines
 okfkb new-finding [PATH]       # Record a new Finding
 okfkb update [PATH]            # Regenerate indexes and lint frontmatter
-okfkb validate [PATH]          # Validate bundle (strict mode, W19 does not fail)
+okfkb validate [PATH]          # Validate bundle (strict mode; W19, W25-W28 do not fail)
 okfkb search TEXT [PATH]       # Ranked case-insensitive substring search
 okfkb get ID [PATH]            # Exact fetch of one node by id/path
 okfkb read TIER [PATH]         # Read a whole stable tier
@@ -217,10 +217,12 @@ Linted 1 file(s).
 ## `okfkb validate`
 
 Validate a knowledge base bundle with strict mode (warnings treated as errors).
-This is equivalent to running ``okf-schema validate --strict``, with one
-exception: `W19` (a `.md` file that is not a concept, such as an annex or a
-`README.md`) is printed but does not fail the command. Any other warning still
-fails. When `W19` is the only finding, the exit code is 0.
+This is equivalent to running ``okf-schema validate --strict``, with two
+exceptions, which are printed but do not fail the command: `W19` (a `.md` file
+that is not a concept, such as an annex or a `README.md`), and `W25` to `W28`
+(a bundle that does not follow OKF 0.3, see
+[validation codes](validation-codes.md)). Any other warning still fails. When
+those are the only findings, the exit code is 0. `okfkb update` prints them too.
 
 ```bash
 okfkb validate [PATH] [--check-links] [--project-root DIR]
@@ -279,6 +281,15 @@ my-kb/annexes/notes.md
   WARNING [W19] File is not a concept: it has no YAML frontmatter ...
 
 Bundle is conformant (0 errors, 0 failing warnings, 1 not-a-concept notice(s)).
+```
+
+**Output (only W19 and `W25` to `W28`):**
+
+```
+my-kb/concepts/index.md
+  WARNING [W27] '.../concepts/index.md' has no section of links: ...
+
+Validation passed (0 errors, 0 failing warnings, 1 warning(s) that do not fail).
 ```
 
 ## Navigating the KB

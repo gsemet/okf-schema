@@ -88,12 +88,25 @@ required: [type, title, description]
    other `index.md` or `log.md` with frontmatter gives `E3`.
 4. A concept is a file with frontmatter that holds a `type`. A file with no frontmatter, or
    with frontmatter and no `type`, is an annex. The tool gives `W19` for it and runs no
-   other check on it. An annex is left out of `list`, `graph`, `backlinks`, the generated
+   other check on it, apart from the one of rule 8 (`W26`). An annex is left out of `list`, `graph`, `backlinks`, the generated
    indexes and the concept counts of `stats`, and `lint` never writes it.
 5. Frontmatter MUST be a YAML mapping. Unreadable YAML gives `E1`.
 6. A folder below the bundle root that holds a concept SHOULD hold an `index.md`. `W4` is given when
    such a folder, or one that holds a `log.md`, does not.
    `okf-schema index` writes it.
+7. The frontmatter of the root `index.md`, when it has one, MUST be readable (OKF sections 4,
+   8.1 and 11.1). When it cannot be read, the tool gives `W25` once, ignores all its keys
+   (`okf_version` included) and applies the rules of a bundle with no version.
+8. The line that opens and the line that closes a frontmatter block MUST be exactly `---`
+   (OKF section 4). The tool still reads a block whose line only starts with `---`, and gives
+   `W26` for that line, on a concept, an annex, the root `index.md` and each file of
+   `validate-md`.
+9. An `index.md` of a folder that holds a concept, or that has one below it, SHOULD have a section
+   of links (OKF section 8): a heading with at least one link somewhere below it. `W27` is given
+   when it has none. Fenced code, code spans and HTML comments do not count.
+10. The entries of a `log.md` SHOULD stand under date headings (OKF section 9). `W28` is given when
+    the file has text other than headings and no heading that is exactly a date, unless `W5` is
+    given for it.
 
 <!-- valid: concept-minimal file=note.md -->
 ```markdown
@@ -129,8 +142,8 @@ title: [unclosed
 This file has no frontmatter, so it is an annex and not a concept.
 ```
 
-`W19`: nothing else is checked on an annex. The author does nothing if the file is an
-annex, or adds frontmatter with a `type` to make it a concept.
+`W19`: apart from `W26`, nothing else is checked on an annex. The author does nothing if
+the file is an annex, or adds frontmatter with a `type` to make it a concept.
 
 <!-- invalid: reserved-log-with-frontmatter file=log.md expect=E3 -->
 ```markdown
@@ -161,6 +174,68 @@ generated: {at: "2026-07-01T00:00:00Z", by: "human:ann"}
 
 `W4`: the folder `notes/` holds a concept and no `index.md`. The author runs
 `okf-schema index --path BUNDLE`, which writes it.
+
+### What OKF 0.3 refuses and the tool still reads
+
+<!-- invalid: unreadable-root-index file=index.md expect=W25 -->
+```markdown
+---
+okf_version: "0.3"
+okf_version: "0.3"
+---
+
+# Bundle
+```
+
+`W25`: a key is written twice, so the frontmatter cannot be read and no key of it applies. The
+author corrects the YAML at the line that the message names.
+
+<!-- invalid: delimiter-line-too-long file=note.md expect=W26 -->
+```markdown
+---
+type: note
+title: Cache sizing
+description: How the cache is sized.
+generated: {at: "2026-07-01T00:00:00Z", by: "human:ann"}
+----
+
+# Cache sizing
+```
+
+`W26`: the closing line has four dashes. The author writes `---` alone on that line.
+
+<!-- invalid: index-without-section file=index.md expect=W27 -->
+```markdown
+---
+okf_version: "0.3"
+---
+
+- [Cache sizing](note.md)
+```
+
+<!-- invalid: index-without-section file=note.md -->
+```markdown
+---
+type: note
+title: Cache sizing
+description: How the cache is sized.
+generated: {at: "2026-07-01T00:00:00Z", by: "human:ann"}
+---
+
+# Cache sizing
+```
+
+`W27`: the entry has no heading above it. The author writes a heading such as `# Contents` above
+the list.
+
+<!-- invalid: log-without-date-heading file=log.md expect=W28 -->
+```markdown
+# Update Log
+
+- Created the bundle.
+```
+
+`W28`: the entry stands under no date. The author puts it under a heading `## 2026-07-01`.
 
 ## Schema selection
 
@@ -815,7 +890,7 @@ new `W` code.
 | `W1` | warning | `title` or `description` is missing | author |
 | `W2` | warning | A Markdown link points to a missing file | author |
 | `W3` | warning | `generated.at` is missing | author |
-| `W4` | warning | A folder below the root has no `index.md` | tool (`index`) |
+| `W4` | warning | A folder below the root that holds a concept or a `log.md` has no `index.md` | tool (`index`) |
 | `W5` | warning | A `log.md` heading is not `## YYYY-MM-DD` | author |
 | `W6` | warning | No schema for the `type` | author |
 | `W7` | warning | A block list in the frontmatter | tool (`lint`) |
@@ -836,12 +911,18 @@ new `W` code.
 | `W22` | warning | A `generated` block has no `by` or an unreadable `at` | author |
 | `W23` | warning | `superseded_by` is not used as OKF 0.3 defines it | author |
 | `W24` | warning | `okf_version` is unknown | author |
+| `W25` | warning | The frontmatter of the root `index.md` cannot be read | author |
+| `W26` | warning | A frontmatter line is not exactly `---` | author |
+| `W27` | warning | An `index.md` has no section of links | author |
+| `W28` | warning | A `log.md` has entries and no date heading | author |
 | `I1` | information | A schema file is empty | author |
 
 ## Where okf-schema is stricter than OKF 0.3
 
 Stricter means that the tool reports something that OKF 0.3 accepts or does not ask for. `E4` and
-`E8` are errors. The other codes are warnings, which make the run fail only with `--strict`.
+`E8` are errors. The other codes are warnings. With `okf-schema validate`, they make the run fail
+only with `--strict`. `okf-schema lint --check` also fails on `W5` and `W18`. `okfkb validate`
+fails on every warning except `W19` and `W25` to `W28`.
 
 - `E4`: the schema is the project's; OKF 0.3 has no schema language and accepts unknown keys.
 - `E8`: two `sources` entries have the same `id`; OKF 0.3 does not state this rule.
@@ -958,3 +1039,45 @@ generated: {at: "2026-07-01T00:00:00Z", by: "human:ann"}
 ```
 
 The tool gives only `W6` for this file: it has no schema for the type and no rule of its own.
+
+4. **A link in prose counts as a section of links.** OKF 0.3 section 8 groups the entries of an
+   index under a heading. `W27` only looks for a heading with a link below it, so an index whose
+   only link is inside a sentence is accepted.
+
+<!-- gap: w27-link-in-prose file=index.md -->
+```markdown
+---
+okf_version: "0.3"
+---
+
+# About
+
+The size of the cache is explained in [one note](note.md).
+```
+
+<!-- gap: w27-link-in-prose file=note.md -->
+```markdown
+---
+type: note
+title: Cache sizing
+description: How the cache is sized.
+generated: {at: "2026-07-01T00:00:00Z", by: "human:ann"}
+---
+
+# Cache sizing
+```
+
+5. **Log entries above the first date heading.** OKF 0.3 section 9 groups the entries of a log by
+   date. `W28` is given only when the log has no date heading at all, so an entry that stands above
+   the first one is accepted.
+
+<!-- gap: w28-entries-above-first-date file=log.md -->
+```markdown
+# Update Log
+
+- Changed the size of the cache.
+
+### 2026-07-01
+
+- Created the bundle.
+```

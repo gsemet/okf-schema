@@ -110,9 +110,9 @@ okfkb validate knowledge --check-links
 okf-schema validate --path knowledge --strict --check-links
 ```
 
-Both commands use the base API checker. The KB command treats warnings,
-including skipped `W15` checks, as failures because it always runs in strict
-mode. File-target checking remains opt-in. Existing KB schemas and files are
+Both commands use the base API checker. The KB command always runs in strict
+mode: it treats warnings, including skipped `W15` checks, as failures, except
+`W19` and `W25` to `W28`. File-target checking remains opt-in. Existing KB schemas and files are
 not migrated; local schemas remain authoritative. Use the
 [general contract](write-custom-schema.md) for custom links such as a
 project-relative evidence attachment.
@@ -376,7 +376,8 @@ Verifies:
 - `kb_status:` values match the type schema
 
 A `.md` file that is not a concept (no frontmatter, or no `type`: an annex, a
-`README.md`) is printed as `W19` and does not fail `okfkb validate`. Any other
+`README.md`) is printed as `W19` and does not fail `okfkb validate`. Neither do
+`W25` to `W28`, which report a bundle that does not follow OKF 0.3. Any other
 warning still fails it. A bundle that holds a link leaving it (a symbolic link or
 junction to the outside) is refused with exit code 2.
 

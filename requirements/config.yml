@@ -42,7 +42,7 @@ scopes:
         tests/test_file_links.py, tests/test_formatter.py,
         tests/test_integration.py, tests/test_internal.py,
         tests/test_okf03_boundary.py, tests/test_okf03_lint_output.py,
-        tests/test_okf03_rules.py,
+        tests/test_okf03_rules.py, tests/test_okf03_breaks.py,
         tests/test_okf2_compliance.py, tests/test_package.py,
         tests/test_validator.py, tests/test_examples.py,
         tests/test_projection.py]
@@ -58,7 +58,7 @@ scopes:
         tests/test_kb_navigate.py, tests/test_kb_patterns.py,
         tests/test_kb_scaffold.py, tests/test_skill_installer.py,
         tests/test_shipped_files.py, tests/test_skill_resources.py,
-        tests/test_tutorial_okfkb.py]
+        tests/test_tutorial_okfkb.py, tests/test_okf03_breaks.py]
   okfreq:
     title: Requirements
     description: 'The `okfreq` tool: requirement documents, lifecycle, validation, traceability to source and tests, and the reports built from them.'
@@ -83,4 +83,4 @@ scopes:
         tests/test_okfreq_manifest_contract.py, tests/test_okfreq_page_to_copy.py,
         tests/test_okfreq_html_diagrams.py, tests/test_docs_okfreq_report.py,
         tests/test_okfreq_trace_compare.py, tests/test_okfreq_wording.py,
-        tests/test_okfreq_move.py, tests/test_okfreq_purge.py]
+        tests/test_okfreq_move.py, tests/test_okfreq_purge.py, tests/test_okf03_breaks.py]

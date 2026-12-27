@@ -109,7 +109,11 @@ fields can use `--project-root .`; use the `okf-schema` skill for the full
 annotation contract and parser API.
 
 `okfkb validate` prints `W19` (a `.md` file with no frontmatter or no `type`, such as an
-annex or a `README.md`) without failing: the file is not a concept. Supersession in
+annex or a `README.md`) without failing: the file is not a concept. It prints `W25` to
+`W28` without failing too: the bundle does not follow OKF 0.3 (unreadable root
+`index.md` frontmatter, a frontmatter line that is not exactly `---`, an `index.md` with
+no section of links, a `log.md` with no date heading). Fix them all the same; `okfkb
+update` writes the index entries. Supersession in
 OKF 0.3: `superseded_by` is **one path** to the main replacement (with `status:
 deprecated` and `kb_status: superseded`) and `replaced_by` lists the other
 replacements. A list in `superseded_by` gives `W23` (it shows how to split it);

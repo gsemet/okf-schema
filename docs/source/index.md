@@ -20,7 +20,7 @@ The project has three clearly separated layers:
 2. 🧠 the `okfkb` knowledge-base subset for maturing engineering knowledge
 3. 📐 the `okfreq` requirements subset for requirement traceability
 
-OKF-Schema bundles are OKF-compliant. See
+`okf-schema` checks many of the rules of OKF 0.3, not all of them. See
 [OKF-Schema vs. OKF Spec](reference/okf-schema-vs-spec) for details.
 
 Links to source code: [gsemet/okf-schema](https://github.com/gsemet/okf-schema)

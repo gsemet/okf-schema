@@ -14,17 +14,12 @@ of the specification are only warnings. For example, a `log.md` with the heading
 A bundle can also pass `validate --strict` with no finding and still break OKF 0.3.
 These cases are known, and there can be others:
 
-* The frontmatter of the root `index.md` is not a readable YAML mapping (§11.1),
-  for example a YAML list, or a key written twice.
-* An `index.md` has no section that groups entries under a heading (§8): it is
-  empty, holds only prose, or lists entries with no heading.
-* A `log.md` does not group its entries under `YYYY-MM-DD` headings (§9): for
-  example, it holds only prose, or it writes a date as `# July 6` or `### July 6`.
-  `validate` checks only the lines that start with `## `, so it also misses a date
-  heading that is underlined with `---` or is indented.
-* The frontmatter of a concept holds a line such as `----`, which starts with `---`
-  and is not exactly `---`. `validate` ends the frontmatter at that line, so it does
-  not see a YAML error that this line or a later one makes (§4, §11.1).
+* An `index.md` puts a link in the prose below a heading, and lists no entry: the link
+  counts as a section of links (§8).
+* A `log.md` holds entries above its first date heading (§9).
+* A `log.md` that has a date heading also writes a date another way, such as `# July 6`
+  or `### July 6`, or in an underlined or indented heading (§9). The form and the order
+  of those headings are not checked.
 
 This page documents those differences so you can decide whether `okf-schema`'s
 stricter model fits your use case.
@@ -329,7 +324,9 @@ This skips steps 1–6 above and leaves `links`/`backlinks` untouched.
 
 A rule is *stricter* when `okf-schema` reports something that OKF 0.3 accepts or
 does not ask for. A code that starts with `E` is an error. A code that starts with
-`W` is a warning, which fails the run only with `--strict`.
+`W` is a warning, which fails `okf-schema validate` only with `--strict`.
+`okf-schema lint --check` also fails on `W5` and `W18`, and `okfkb validate` fails on
+every warning except `W19` and `W25` to `W28`.
 [Validation codes](validation-codes) gives the detail of each code.
 
 | Code | Reported by okf-schema | OKF 0.3 |
@@ -368,7 +365,7 @@ of that section, as the known cases at the top of this page show.
 
 **Follow OKF 0.3**: E1 (§4, §11.1), E3 (§8 and §9), W9 (§4.2), W11 and W16 (§5.5),
 W18 (§9), W19 (§3.2), W20 (§5.1, §11.2), W21 (§5.2, §11.2), W22 (§5, §5.2),
-W23 (§5.4), W24 (§12).
+W23 (§5.4), W24 (§12), W25 (§4, §8.1, §11.1), W26 (§4, §11.1), W27 (§8), W28 (§9).
 
 **About the tool's own features or arguments, not about OKF**: E0, E10, E11, W0,
 W14, W15, W17, I1.

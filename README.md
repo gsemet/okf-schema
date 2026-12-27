@@ -482,7 +482,7 @@ The `okfkb` binary is a standalone alias for `okf-schema kb` — both are equiva
 | `okfkb install-skills [PATH]` | Deploy bundled skills and guideline into a project; patch `AGENTS.md` |
 | `okfkb new-finding [PATH] --title TEXT` | Create a timestamped, schema-valid empirical Finding |
 | `okfkb update [PATH]` | Update index zones and lint frontmatter (index + lint in one step) |
-| `okfkb validate [PATH]` | Validate bundle with strict mode (warnings as errors), except `W19` (a `.md` file that is not a concept, such as an annex), which is printed without failing |
+| `okfkb validate [PATH]` | Validate bundle with strict mode (warnings as errors), except `W19` (a `.md` file that is not a concept, such as an annex) and `W25` to `W28` (a bundle that does not follow OKF 0.3), which are printed without failing |
 | `okfkb search TEXT` | Ranked case-insensitive substring search across the KB (optionally scoped `--tier`) |
 | `okfkb get ID` | Exact fetch of a single node by id or path |
 | `okfkb read TIER` | Read a whole stable tier (e.g. `concepts`, `principles`) |

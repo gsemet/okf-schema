@@ -78,7 +78,8 @@ def _index(version: str | None) -> str:
 
 def _bundle(tmp_path: Path, version: str | None, files: dict[str, str]) -> Path:
     root = tmp_path / "bundle"
-    _write(root, "index.md", _index(version))
+    entries = [f"- [{name}]({name})\n" for name, text in files.items() if "\ntype: " in text]
+    _write(root, "index.md", _index(version) + ("\n" + "".join(entries) if entries else ""))
     for relative, text in files.items():
         _write(root, relative, text)
     return root

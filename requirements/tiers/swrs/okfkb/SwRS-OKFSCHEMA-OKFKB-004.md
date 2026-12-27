@@ -21,6 +21,7 @@ implemented_in_files:
 - src/okf_schema/okfkb/navigate.py
 tested_in_files:
 - tests/test_kb_navigate.py
+- tests/test_okf03_breaks.py
 - tests/test_shipped_files.py
 - tests/test_tutorial_okfkb.py
 owner: okf-schema maintainers
@@ -44,6 +45,8 @@ scenarios:
   title: Query an absent target
 - id: S3
   title: Print files that are not concepts without failing
+- id: S4
+  title: Print the breaks of OKF 0.3 without failing
 default_owner_email: gaetan@xeberon.net
 ---
 
@@ -74,6 +77,14 @@ knowledge and evidence.
 - THEN the annex is reported as `W19`, the command exits 0 and the annex is left out
   of the indexes and relations; links to a deprecated document are rewritten by
   `okfkb update` to its `superseded_by` path, never to `replaced_by`
+
+### Scenario S4: Print the breaks of OKF 0.3 without failing
+
+- GIVEN a knowledge base with a warning among W25, W26, W27 and W28
+- WHEN the user runs `okfkb validate` or `okfkb update`
+- THEN the warning is printed and does not fail the command; the success line of
+  `validate` counts the warnings that do not fail; any other warning, `W19` apart, fails
+  `validate` and is counted alone; `update` exits as before
 
 ### Verification notes
 

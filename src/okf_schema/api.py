@@ -24,6 +24,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from okf_schema._internal.markdown import closes_fence, fence_opened_by
 from okf_schema._internal.models import (
     BacklinkResult,
     BundleStats,
@@ -1388,7 +1389,6 @@ _EMPTY_SENTENCE = "No concepts or subdirectories found."
 # One line with its line break (``\r\n``, ``\r`` or ``\n``), or the last one without.
 _LINE_RE = re.compile(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+")
 _LINE_BREAK_RE = re.compile(r"\r\n|\r|\n")
-_FENCE_OPEN_RE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)$")
 # An item of the list that earlier versions generated: a concept or a subdirectory.
 _GENERATED_ITEM_RE = re.compile(
     r"- \[.+?\]\((?:[^/()\s]+\.md|\./[^/()\s]+/)\)(?: — .*|  \[[^\]]*\])?$"
@@ -1447,21 +1447,11 @@ def _fence_flags(lines: list[_IndexLine]) -> tuple[list[bool], bool]:
     fence = ""
     for line in lines:
         if not fence:
-            match = _FENCE_OPEN_RE.fullmatch(line.text)
-            if match and not (match.group(1)[0] == "`" and "`" in match.group(2)):
-                fence = match.group(1)
-                flags.append(True)
-            else:
-                flags.append(False)
+            fence = fence_opened_by(line.text)
+            flags.append(bool(fence))
             continue
         flags.append(True)
-        stripped = line.text.strip()
-        if (
-            len(line.text) - len(line.text.lstrip(" ")) <= 3
-            and stripped
-            and set(stripped) == {fence[0]}
-            and len(stripped) >= len(fence)
-        ):
+        if closes_fence(line.text, fence):
             fence = ""
     return flags, bool(fence)
 

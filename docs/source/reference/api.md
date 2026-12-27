@@ -118,7 +118,12 @@ such files silently.
 ## Bundle boundary, versions and staleness
 
 The target is OKF 0.3, and bundles that declare `"0.2"`, `"0.1"` or no version are
-still read; an unknown `okf_version` adds the warning `W24` to the report (see
+still read; an unknown `okf_version` adds the warning `W24` to the report, and a
+bundle that does not follow OKF 0.3 can get `W25` (root `index.md` frontmatter that
+cannot be read), `W26` (a frontmatter line that is not exactly `---`), `W27` (an
+`index.md` with no section of links) and `W28` (a `log.md` with entries and no date
+heading). These four codes are `okf_schema.validator.OKF_BREAK_CODES`: they are
+warnings and do not make the report fail (see
 [validation codes](validation-codes.md)). Frontmatter is never flattened:
 `format_bundle` only moves a legacy `timestamp` to `generated.at`, and
 `lint_bundle` also makes block lists inline. Only the keys that change are written

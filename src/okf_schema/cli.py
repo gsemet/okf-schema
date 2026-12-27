@@ -35,6 +35,7 @@ from okf_schema.okfkb.cli import kb
 from okf_schema.okfkb.patterns import INIT_PATTERNS, list_patterns
 from okf_schema.projection import ProjectionError
 from okf_schema.skill_cli import _register_install_skills
+from okf_schema.validator import OKF_BREAK_CODES
 
 
 class _HelpCommand(click.Command):
@@ -449,6 +450,10 @@ def validate(
 ) -> None:
     """Validate an OKF bundle.
 
+    .. versionchanged:: 0.23.0
+        ``W25`` to ``W28`` report a bundle that does not follow OKF 0.3; with no
+        error and no ``--strict``, the last line then says so.
+
     Args:
         ctx:
             Active Click command context.
@@ -503,6 +508,12 @@ def validate(
         )
         click.echo(msg, err=True)
         ctx.exit(1)
+    elif any(warning.code in OKF_BREAK_CODES for warning in report.warnings):
+        _echo(
+            ctx,
+            f"\nNo errors, but the bundle does not follow OKF 0.3 ({warning_count} warning(s)).",
+        )
+        ctx.exit(0)
     else:
         _echo(ctx, f"\nBundle is conformant ({warning_count} warning(s)).")
         ctx.exit(0)
@@ -684,6 +695,10 @@ def lint(
     Every ``log.md`` heading must be exactly ``## YYYY-MM-DD``, newest first, one
     per date: ``W5`` and ``W18`` are printed, and ``--check`` fails on them.
 
+    ``W25`` to ``W28`` (a bundle that does not follow OKF 0.3) are printed like the
+    other findings: ``lint`` rewrites nothing for them and ``--check`` does not fail
+    on them.
+
     After its changes, ``lint`` prints every error and every warning it did not fix:
     the same findings as ``okf-schema validate`` run without options on the bundle it
     leaves. ``--check`` and ``--diff`` write nothing, so they print what ``validate``
@@ -696,6 +711,10 @@ def lint(
     .. versionchanged:: 0.20.0
         Print every remaining finding, not only ``W5`` and ``W18``; nested lists are
         no longer flattened, and unchanged lines keep their bytes.
+
+    .. versionchanged:: 0.23.0
+        Print ``W25`` to ``W28``; a root ``index.md`` with a date that does not
+        exist is left as written instead of stopping the command.
 
     Args:
         ctx:

@@ -360,7 +360,7 @@ E2, E5, E6, E7 and E9 are retired in OKF 0.3 (no current code uses them): a file
 | E10 | Annotated file link | Opt-in file target or annotation is invalid, ambiguous, or escapes its declared root |
 | E11 | Projection annotation | A `link-projection` is empty or leaves the bundle, or an `x-okf-status-projection` maps to a non-OKF status or misses an `enum` value |
 
-### Warnings (W0–W24)
+### Warnings (W0–W28)
 
 | Code | Rule | Description |
 |------|------|-------------|
@@ -389,6 +389,13 @@ E2, E5, E6, E7 and E9 are retired in OKF 0.3 (no current code uses them): a file
 | W22 | Incomplete `generated` | 0.3 bundles only: `generated` has no `by` (or an empty one), or an `at` that cannot be read (a missing `at` is `W3`). A concept just made by `okf-schema new` has it until you set `by` |
 | W23 | `superseded_by` misused | `superseded_by` is a list or an old single ID, or is set without `status: deprecated`. For a list the message shows each item (title, description, state) and the `superseded_by` / `replaced_by` lines to paste for each choice; never pick the main replacement without the user when the items differ in kind |
 | W24 | Unknown `okf_version` | The root `index.md` declares a version that is not `0.1`, `0.2` or `0.3`; reported once; the bundle is still read as 0.3 |
+| W25 | Unreadable root frontmatter | The frontmatter of the root `index.md` is invalid YAML (a duplicate key included), not a mapping, holds a value that cannot be read, is never closed or follows a byte order mark; all its keys, `okf_version` included, are ignored. The message gives the fix |
+| W26 | Frontmatter line | A line that opens or closes the frontmatter is not exactly `---` (`----`, `---text`, trailing spaces); write `---` alone |
+| W27 | Index without section | An `index.md` of a folder with concepts has no heading with a link below it; `okf-schema index` writes the list (add the heading by hand above existing text) |
+| W28 | Log without date heading | A `log.md` has entries and no date heading: no heading, of any level or underlined, is exactly a `YYYY-MM-DD` date; write `## YYYY-MM-DD` |
+
+`W25` to `W28` say that the bundle does not follow OKF 0.3. They fail `validate --strict`
+only; `okfkb validate` prints them without failing.
 
 ### Informational (I1)
 
@@ -441,7 +448,7 @@ When reporting validation results or presenting a bundle, use this structure:
 
 1. **Directory tree** showing the bundle structure.
 2. **Validation report** with errors and warnings grouped by code.
-3. **Conformance verdict**: "Bundle is OKF conformant ✅" or "Bundle has N errors, M warnings ⚠️".
+3. **Conformance verdict**: "Bundle is OKF conformant ✅" or "Bundle has N errors, M warnings ⚠️". A bundle with `W25` to `W28` does not follow OKF 0.3: never call it conformant.
 
 Example:
 ```

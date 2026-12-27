@@ -122,7 +122,7 @@ day 1   okfkb init knowledge/
 day 2+  okfkb new-finding knowledge/ --title "..." --confidence medium --context "..."
         # edit the generated file to fill in Observation / Evidence / Implications
         okfkb update knowledge/
-        okfkb validate --strict --path knowledge/
+        okfkb validate knowledge/
         git add knowledge/ && git commit -m "docs: record finding ..."
 ```
 

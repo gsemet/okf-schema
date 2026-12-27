@@ -452,8 +452,11 @@ def test_w16_and_w11_name_the_field_and_the_value(tmp_path: Path) -> None:
 EVERY_CODE = {
     *("E1", "E3", "E4", "E8"),
     *(f"W{n}" for n in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 16, 17, 18, 19)),
-    *("W20", "W21", "W22", "W23", "W24"),
+    *("W20", "W21", "W22", "W23", "W24", "W26", "W27", "W28"),
 }
+
+#: W25 cannot come with W24, the unknown version that ``EVERY_CODE`` holds: it has its own.
+UNREADABLE_ROOT_CODES = {"W25", "W28"}
 
 #: The codes that ``lint`` fixes, so that it does not print them once it has run.
 FIXED_BY_LINT = {"W8"}
@@ -465,6 +468,8 @@ def _every_code_bundle(tmp_path: Path) -> Path:
     _write(root, "log.md", "---\ntitle: x\n---\n\n## 2026-01-01\n\n## 2026-01-01\n\n## Later\n")
     _write(root, "sub/index.md", "---\ntitle: wrong\n---\n\n# Sub\n")
     _write(root, "sub/ok.md", _concept(title="Ok"))
+    _write(root, "sub/log.md", "Entries with no date heading.\n")  # W28
+    _write(root, "w26.md", _concept().replace("\n---\n", "\n----\n"))  # W26
     _write(root, "nodex/ok.md", _concept(title="Ok"))  # W4: no index.md
     _write(root, "unparseable.md", "---\ntype: [unclosed\n---\n\n# X\n")  # E1
     _write(root, "annex.md", "# Annex\n\nNo frontmatter.\n")  # W19
@@ -513,6 +518,27 @@ def _printed(output: str) -> list[str]:
     """Return the finding lines of a command output (``LEVEL [CODE] message``), sorted."""
     pattern = re.compile(r"^(ERROR|WARNING|INFO)\s+\[(?:E|W|I)\d+\]")
     return sorted(line.strip() for line in output.splitlines() if pattern.match(line))
+
+
+def _unreadable_root_bundle(tmp_path: Path) -> Path:
+    root = tmp_path / "unreadable"
+    _write(root, "index.md", "---\n- a\n---\n\n# Bundle\n\n- [Ok](ok.md)\n")  # W25
+    _write(root, "log.md", "Entries with no date heading.\n")  # W28
+    _write(root, "ok.md", _concept(title="Ok"))
+    return root
+
+
+# @tests_req SwRS-OKFSCHEMA-CORE-001#S10
+def test_lint_prints_the_findings_of_validate_for_an_unreadable_root_index(tmp_path: Path) -> None:
+    """``lint`` in its three forms prints W25 as ``validate`` does."""
+    runner = CliRunner()
+    root = _unreadable_root_bundle(tmp_path)
+    before = runner.invoke(cli, ["validate", "--path", str(root)])
+    assert _codes_in(before.output) == UNREADABLE_ROOT_CODES, before.output
+    for options in (["--check"], ["--diff"], []):
+        linted = runner.invoke(cli, ["lint", "--path", str(root), *options])
+        after = runner.invoke(cli, ["validate", "--path", str(root)])
+        assert _printed(linted.output) == _printed(after.output), linted.output
 
 
 # @tests_req SwRS-OKFSCHEMA-CORE-003#S5

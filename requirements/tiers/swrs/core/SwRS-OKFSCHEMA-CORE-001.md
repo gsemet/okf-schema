@@ -18,6 +18,7 @@ annotation_exemption: false
 exemption_reason:
 derived_by: []
 implemented_in_files:
+- src/okf_schema/_internal/markdown.py
 - src/okf_schema/_internal/utils.py
 - src/okf_schema/api.py
 - src/okf_schema/cli.py
@@ -27,6 +28,7 @@ tested_in_files:
 - tests/test_api.py
 - tests/test_cli_core.py
 - tests/test_internal.py
+- tests/test_okf03_breaks.py
 - tests/test_okf03_lint_output.py
 - tests/test_okf03_rules.py
 - tests/test_validator.py
@@ -53,6 +55,8 @@ scenarios:
   title: Apply one rule set to every validation command
 - id: S9
   title: Say what to change in every finding
+- id: S10
+  title: Warn about the breaks of OKF 0.3 that no other finding names
 default_owner_email: gaetan@xeberon.net
 ---
 
@@ -113,10 +117,11 @@ targets OKF 0.3 and still reads bundles of OKF 0.2, OKF 0.1 and no declared vers
 - WHEN the user runs `validate`, `list`, `search`, `graph`, `backlinks`, `index`,
   `lint`, `stats` or `okfkb validate`
 - THEN `validate` gives it warning W19 and no other check (so no W2, W4 or schema
-  finding), the other commands leave it out of their results, `lint` and `okfkb update`
-  leave its bytes unchanged and add no link to it, a concept may link to it, `show`
-  still prints it, `okf-schema validate --strict` fails on W19 and `okfkb validate` prints
-  it without failing
+  finding), except W26 for a frontmatter line that is not exactly `---`, the other
+  commands leave it out of their results, `lint` and `okfkb update` leave its bytes
+  unchanged and add no link to it, a concept may link to it, `show` still prints it,
+  `okf-schema validate --strict` fails on W19 and `okfkb validate` prints it without
+  failing
 
 ### Scenario S7: Accept the single-item and empty forms of a value
 
@@ -147,6 +152,20 @@ targets OKF 0.3 and still reads bundles of OKF 0.2, OKF 0.1 and no declared vers
   (an E4 reads `[field] message. Found: VALUE. Rule (schema 'T'): ... Fix: ...`), a W7
   on `sources`, `verified` or `parameters` gives the inline form to write by hand, and
   `lint` and `okfkb update` print every error and warning they did not fix
+
+### Scenario S10: Warn about the breaks of OKF 0.3 that no other finding names
+
+- GIVEN a root `index.md` whose frontmatter cannot be read (invalid YAML, a duplicate
+  key, not a mapping, a date that does not exist, a block never closed, a byte order
+  mark), a frontmatter line that is not exactly `---`, an `index.md` of a folder with
+  concepts that has no section of links, or a `log.md` with entries and no date heading
+- WHEN the user runs `validate`, `validate-md` or `lint`
+- THEN each command that reads the file prints W25, W26, W27 or W28 with the fix
+  (`validate-md` gives W25 once when `--bundle-root` names the bundle, and never W27 or
+  W28), no command prints a traceback, W25 never comes with W24 and W28 never comes with
+  W5; `validate` exits 0 for these warnings alone and 1 with `--strict`, its last line
+  does not call the bundle conformant, `lint` rewrites nothing for them, and a bundle
+  that `init` creates gets none
 
 ### Verification notes
 

@@ -9,7 +9,8 @@ description: "The minimal rules a coding agent must follow to maintain the OKF k
 (`okf_version: "0.3"` in its root `index.md`). Each concept `.md` file has a
 `type` in its frontmatter that maps to a schema in `_schema/`; a Markdown file
 with no frontmatter or no `type` is not a concept (an annex) and only gives the
-warning `W19`. This document is the strict minimal rule set for maintaining the
+warning `W19`. The warnings `W25` to `W28` say that the bundle does not follow OKF 0.3:
+fix them as their messages say, even though `okfkb validate` does not fail on them. This document is the strict minimal rule set for maintaining the
 bundle correctly.
 
 ## 1. Choose the right type

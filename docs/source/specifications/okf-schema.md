@@ -94,8 +94,9 @@ The finding is `E4`. Its message names the property, the value found and the val
 ERROR   [E4] Schema validation failed for '.../cache-sizing.md': [priority] 'urgent' is not one of ['low', 'high']. Found: 'urgent'. Rule (schema 'note'): enum is ['low', 'high']. Fix: set 'priority' to one of ['low', 'high'].
 ```
 
-A concept whose type has no schema is accepted, with the warning `W6`. Warnings fail a run only with
-`--strict`. Fields the schema does not mention are accepted, unless your own schema forbids them.
+A concept whose type has no schema is accepted, with the warning `W6`. Warnings fail
+`okf-schema validate` only with `--strict`. `okf-schema lint --check` also fails on `W5` and
+`W18`, and `okfkb validate` fails on every warning except `W19` and `W25` to `W28`. Fields the schema does not mention are accepted, unless your own schema forbids them.
 
 ## Let lint keep the frontmatter tidy
 
