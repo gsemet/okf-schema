@@ -1287,6 +1287,107 @@ def test_a_created_file_that_cannot_be_deleted_is_named(
     assert (project / OLD_FILE).is_file()
 
 
+# --- read-only files ------------------------------------------------------------------------------
+
+
+def _read_only(path: Path) -> None:
+    """Make *path* read-only for real: ``attrib +R`` on Windows, no write permission elsewhere."""
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        pytest.skip("root writes a read-only file")
+    path.chmod(stat.S_IMODE(path.stat().st_mode) & ~(stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH))
+
+
+def _modes(folder: Path) -> dict[str, int]:
+    return {
+        path.relative_to(folder).as_posix(): stat.S_IMODE(path.stat().st_mode)
+        for path in sorted(folder.rglob("*"))
+        if path.is_file()
+    }
+
+
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="source", locked="src/export.py")
+@Parametrization.case(name="settings", locked="requirements/config.yml")
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-022#S5
+def test_a_read_only_file_leaves_the_project_unchanged(tmp_path: Path, locked: str) -> None:
+    project = _project(tmp_path)
+    _read_only(project / locked)
+    before, modes = _snapshot(project), _modes(project)
+
+    result = _move(project, MOVED, "export", "--yes")
+
+    assert result.exit_code == 1, result.output
+    assert "Nothing was changed.\n" in result.stderr
+    assert _snapshot(project) == before
+    assert _modes(project) == modes
+    assert not list((tmp_path / "temporary").iterdir())
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-022#S5
+def test_a_read_only_moved_requirement(tmp_path: Path) -> None:
+    project = _project(tmp_path)
+    _read_only(project / OLD_FILE)
+    before, modes = _snapshot(project), _modes(project)
+
+    result = _move(project, MOVED, "export", "--yes")
+
+    if sys.platform == "win32":  # Windows refuses to delete a read-only file
+        assert result.exit_code == 1, result.output
+        assert "Nothing was changed.\n" in result.stderr
+        assert _snapshot(project) == before
+        assert _modes(project) == modes
+    else:
+        assert result.exit_code == 0, result.output
+        assert not (project / OLD_FILE).exists()
+        assert _modes(project)[NEW_FILE] == modes[OLD_FILE]
+    assert not list((tmp_path / "temporary").iterdir())
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-022#S5
+def test_a_removed_read_only_file_comes_back_read_only(tmp_path: Path) -> None:
+    """Windows stops at the removal; elsewhere the log stops the move after it."""
+    project = _project(tmp_path)
+    _read_only(project / OLD_FILE)
+    _read_only(project / "requirements" / "tiers" / "log.md")
+    before, modes = _snapshot(project), _modes(project)
+
+    result = _move(project, MOVED, "export", "--yes")
+
+    assert result.exit_code == 1, result.output
+    assert "Nothing was changed.\n" in result.stderr
+    assert _snapshot(project) == before
+    assert _modes(project) == modes
+    assert not list((tmp_path / "temporary").iterdir())
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-022#S5
+def test_the_rollback_restores_and_deletes_read_only_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Files the move wrote and created turn read-only, then its next write is refused."""
+    project = _project(tmp_path)
+    before, modes = _snapshot(project), _modes(project)
+    log = project / "requirements" / "tiers" / "log.md"
+    original = move_module._write
+
+    def lock(step: str, path: Path, data: bytes) -> None:
+        original(step, path, data)
+        if path.name == "export.py":
+            for locked in (path, project / NEW_FILE, log):
+                _read_only(locked)
+
+    monkeypatch.setattr(move_module, "_write", lock)
+
+    result = _move(project, MOVED, "export", "--yes")
+
+    assert result.exit_code == 1, result.output
+    assert "Nothing was changed.\n" in result.stderr
+    assert _snapshot(project) == before
+    log.chmod(modes["requirements/tiers/log.md"])  # locked here, never written by the move
+    assert _modes(project) == modes
+    assert not list((tmp_path / "temporary").iterdir())
+
+
 # --- what a source file keeps ---------------------------------------------------------------------
 
 
