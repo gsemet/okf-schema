@@ -37,9 +37,10 @@ def test_okfreq_showcase_runs_in_an_empty_project(tmp_path: Path) -> None:
     script = Path(__file__).parents[1] / "examples/okfreq-examples/showcase.py"
     namespace = runpy.run_path(str(script))
     outcomes = namespace["run_showcase"](tmp_path / "shipping")
-    assert len(outcomes) == 16
+    assert len(outcomes) == 17
     assert "missing_markers" in outcomes
     assert "trace_compare" in outcomes
+    assert "known_deviations" in outcomes
     assert "acceptance_paths" in outcomes
     assert "okf_projection" in outcomes
     assert (tmp_path / "shipping/dist/requirements-report.json").is_file()
@@ -82,6 +83,26 @@ def test_checked_in_example_accepts_its_main_path() -> None:
         for record in report(root)["requirements"]
         if record["id"].startswith("SwRS-")
     } == {"SwRS-CORE-001": [], "SwRS-CORE-002": [], "SwRS-CORE-003": ["S1", "S2"]}
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-023#S1
+def test_checked_in_reports_show_the_standard_and_the_known_deviation() -> None:
+    """The example follows RFC 4180 and lists its one deviation in every checked-in report."""
+    dist = EXAMPLE / "dist"
+    markdown = (dist / "requirements-report.md").read_text(encoding="utf-8")
+    assert (
+        "Follows [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180) October 2005: 1 known deviation"
+    ) in markdown
+
+    report_json = json.loads((dist / "requirements-report.json").read_text(encoding="utf-8"))
+    (followed,) = report_json["conformance"]
+    assert (followed["name"], followed["version"]) == ("RFC 4180", "October 2005")
+    assert [item["id"] for item in followed["known_deviations"]] == ["SwRS-CORE-001"]
+
+    manifest = json.loads((dist / "requirements-manifest.json").read_text(encoding="utf-8"))
+    (scope,) = [entry for entry in manifest["scopes"] if "follows" in entry]
+    assert scope["follows"]["name"] == "RFC 4180"
+    assert [item["id"] for item in scope["known_deviations"]] == ["SwRS-CORE-001"]
 
 
 def test_commented_slow_acceptance_variant_is_not_evidence(tmp_path: Path) -> None:

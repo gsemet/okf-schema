@@ -45,6 +45,13 @@ For the boundary between marker linkage and executed test-result evidence, see
    `@accepts_req` or `@tests_req` plus a `#S<n>` fragment (see
    [Acceptance paths](../reference/okfreq-acceptance-paths.md) and
    [Why `okfreq` measures acceptance paths](../explanation/okfreq-acceptance-paths.md)).
+   When a library or a platform implements a published standard for a scope (a
+   data format, a protocol, a markup), name it in `follows` of that scope, with
+   its version between quotes, and write requirements only for what the product
+   adds or does differently. Say where it differs in the `known_deviation` field
+   of the requirement that describes the behaviour; the reports then list the
+   deviations of each scope. They are what the project wrote, not a conformance
+   test (see {ref}`name the standard a scope follows <okfreq-scope-standard>`).
 4. Create a stakeholder requirement:
    `okfreq new strs "A user exports a portable report" --description "When report export is requested, the reporting capability SHALL make a portable report available." --user-need "Users need a portable report for offline review." --project demo`.
    This creates a draft `StRS` with a generated UUID and stable ID such as
@@ -141,7 +148,8 @@ requirements are archived or superseded rather than deleted. It also gives the
 form of a requirement per tier (a present-tense title and one EARS statement with
 one `SHALL`), defines a scope as a capability of the product rather than a test
 group or a process, and asks to specify only what the product adds to a published
-standard it relies on, or where it deviates from it. A project may override these
+standard it relies on, or where it deviates from it, to name that standard in the
+`follows` of the scope and to write each deviation in `known_deviation`. A project may override these
 rules only in its own guideline section.
 
 For an existing or brownfield requirements base, use the `okfreq-gardening`

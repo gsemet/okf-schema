@@ -209,6 +209,14 @@ supersedes: [SwRS-demo-001]
 `supersedes` on the new requirements is generated. `okfreq retire` refuses to delete a requirement
 that another one names in either field.
 
+## A standard and its deviations
+
+Part of a product often just implements a published standard. Writing that standard again as
+requirements helps nobody. A scope names it instead, in `follows` of `config.yml`, and a requirement
+says where its behaviour differs, in `known_deviation`. The reports list those differences for each
+scope. They are what the project wrote: `okfreq` does not check conformance, so an empty list is not a
+proof of it.
+
 ## Keep notes out of `tiers/`
 
 Every Markdown file under `tiers/` is read as a requirement. A glossary or a design note

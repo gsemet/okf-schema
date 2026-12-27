@@ -137,6 +137,16 @@ and tests in one pass, plan the large-bundle audit (check 7 of the
    whether the scope is unused (remove its description) or still lacks its requirements.
    Report a scope that has requirements but no `title` or `description` as a gap to write,
    not as an error: the scope stays valid and shows its identifier.
+7. Read `W008` (`ID has a known_deviation, but its scope NAME follows no standard`) as a
+   discrepancy: it never changes the exit code. Propose naming the standard in the
+   `follows` of the scope, or removing the field when the scope follows none; when the
+   message adds another letter case, propose one spelling. Ask which standard and version
+   apply when the project does not say.
+8. Look for a standard or a deviation written as plain text: a `description` that says which
+   standard the scope follows, or a body or note that says where the behaviour differs from
+   one. Propose moving the standard into `follows` (`name`, `version`, `url`) and the
+   difference into `known_deviation`, so the reports show them. Never guess a deviation, and
+   on an approved requirement only add the field, leaving its body and approval intact.
 
 ## Phase 4 — Audit source and test traceability
 

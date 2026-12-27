@@ -191,6 +191,8 @@ Each body is one HTML fragment, UTF-8: what `<main>` holds in the site, in one w
 | `scopes[].colour` | the scope's default colour; a host's setting replaces it (see [colour settings](#okfreq-formats-settings)) |
 | `scopes[].path` | the folder of the scope's page |
 | `scopes[].figures` | the same keys as `figures`, counted on that scope's active requirements (`retired`: its retired ones); percentages are `null` for a scope with no coverage target. It holds what the home page's table of scopes shows, and more |
+| `scopes[].follows` | only on a scope that follows a standard: `name`, and `version` and `url` when `config.yml` gives them (see {ref}`name the standard a scope follows <okfreq-scope-standard>`) |
+| `scopes[].known_deviations` | only beside `follows`: the known deviations of the scope's requirements that are not retired, in the order of their IDs, each with `id`, `title`, `text` (the inline Markdown source, on one line) and `text_html` (the same, converted like `description_html`, safe to insert as it is); empty when there is none |
 | `pages` | every page, home page first |
 | `pages[].path` | the page's folder, with `/`, relative to the manifest; `""` for the home page |
 | `pages[].level` | `home`, `scope`, `use-case`, `behaviour`, or `other` for a requirement of another tier |
@@ -206,8 +208,10 @@ Each body is one HTML fragment, UTF-8: what `<main>` holds in the site, in one w
 | `requirements[].implemented_in_files`, `requirements[].tested_in_files` | the project-relative files, with `/`, sorted, that the requirement's own page lists under "Implemented in" and "Tested by"; empty for a use case, whose evidence is per path on its page |
 | `requirements[].known_issues` | the lines of the requirement's known limits, as its page's "Known limits (n)" list writes them, in file order, without the `Known issue:` prefix; empty when there are none |
 
-- Two values are not plain text: `scopes[].description` is Markdown source and
-  `scopes[].description_html` is HTML. Every other value is plain text, and the host escapes it.
+- Four values are not plain text: `scopes[].description` and
+  `scopes[].known_deviations[].text` are Markdown source, `scopes[].description_html` and
+  `scopes[].known_deviations[].text_html` are HTML. Every other value is plain text, and the
+  host escapes it.
 - The manifest holds no body, no snippet of code, no owner e-mail and no absolute path. A host
   that shows the lines of a marker opens the files and cuts them itself.
 - The percentages of the manifest have two decimals (`33.33`); the pages of the report keep one
@@ -600,6 +604,23 @@ The JSON report is a contract too: it covers what its JSON Schema describes. The
 describes, beside the totals and the scopes, a requirement's `frontmatter` keys `title`,
 `description` and the lifecycle, and the scopes as configured in `scan`
 (`source_and_test_directories`, with each scope's `title`, `description` and `apart`).
+
+When a scope follows a standard, the report also has `conformance`, a list with one entry for
+each such scope that has at least one requirement, in the order of the scopes:
+
+```json
+"conformance": [
+  {"scope": "markdown", "name": "GFM", "version": "0.29",
+   "url": "https://github.github.com/gfm/",
+   "known_deviations": [
+     {"id": "SwRS-MD-014", "title": "Nested lists",
+      "text": "A list item indented by one space stays in the parent paragraph."}]}
+]
+```
+
+`version` and `url` are left out when `config.yml` does not give them, `known_deviations` is
+empty when there is none, and the key `conformance` is left out when no scope follows a
+standard. The list states what the project wrote: an empty one is not a proof of conformance.
 
 - The lifecycle key is `req_lifecycle` by default. A project can rename it with
   `lifecycle.field` in `config.yml`, so the schema describes the default name without requiring

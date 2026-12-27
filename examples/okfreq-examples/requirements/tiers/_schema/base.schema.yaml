@@ -48,10 +48,10 @@ properties:
       - approved: frozen by its owner. Any significant change (normative statement,
         scenarios, criteria, deprecation or supersession) needs the owner's explicit,
         justified agreement, recorded in approved_by and approved_at. An edit that only
-        adds scenarios: to the frontmatter leaves approved_by and approved_at unchanged
-        unless the owner gives a new approval; log it in tiers/log.md naming the
-        agreement. Allowed only where approval_lock is true for the requirement's tier
-        and scope.
+        adds scenarios: to the frontmatter, or only adds known_deviation: and leaves the
+        body intact, leaves approved_by and approved_at unchanged unless the owner gives
+        a new approval; log it in tiers/log.md naming the agreement. Allowed only where
+        approval_lock is true for the requirement's tier and scope.
       - deprecated: no longer in force and not replaced; kept for history.
       - superseded: replaced by the requirement at superseded_by (the main replacement),
         and by those in replaced_by when there are several; kept for history.
@@ -114,6 +114,13 @@ properties:
   tier:
     type: string
     description: Requirement tier; must match the document's directory profile.
+  known_deviation:
+    type: string
+    minLength: 1
+    description: 'Where the behaviour deviates from the standard its scope follows
+      (scopes.<scope>.follows in config.yml): the section or example concerned, and
+      what the product does instead, in one or two sentences of inline Markdown. Absent
+      when there is no known deviation.'
   derives_from:
     type: array
     items:

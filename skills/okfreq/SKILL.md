@@ -128,9 +128,11 @@ satisfied. It is not an issue title, design choice, code comment, or task.
 - **`approved` belongs to the owner.** It freezes a requirement; only the owner
   agrees to approve or change one, recorded in `approved_by` and `approved_at`.
   One exception: an edit that only adds `scenarios:` to the frontmatter of an
-  approved requirement, leaving the body intact, may be done by the agent. It
-  leaves `approved_by` and `approved_at` unchanged, unless the owner gives a new
-  approval, and logs the edit in `tiers/log.md` naming the owner's agreement.
+  approved requirement, or only adds `known_deviation`, leaving the body intact,
+  may be done by the agent. It leaves `approved_by` and `approved_at` unchanged,
+  unless the owner gives a new approval, and logs the edit in `tiers/log.md`
+  naming the owner's agreement. Changing or removing a deviation already written
+  is not covered.
   Owners and approval locks come from `config.yml` per tier and scope. Repair
   steps for an agent: [references/operations.md](references/operations.md#lifecycle-ownership-and-approval).
 - **The bundle stays a native OKF bundle.** okfreq generates `status` from
@@ -147,7 +149,7 @@ satisfied. It is not an issue title, design choice, code comment, or task.
 | Capture stakeholder intent | Create an StRS with a stakeholder-observable `SHALL` statement and a preserved `--user-need`. |
 | Refine intent into software behavior | Create an SwRS with one bounded `SHALL` response and at least one valid StRS `--derives-from` parent. |
 | Implement a software requirement | Change code and focused tests together, add source/test markers near the evidence, run tests, then refresh coverage explicitly. |
-| Place a new requirement | Read `okfreq scope .`: each scope may carry a `title` and a `description` saying what it holds. Pick the scope whose description fits, and say so when none does instead of inventing one. |
+| Place a new requirement | Read `okfreq scope .`: each scope may carry a `title` and a `description` saying what it holds. Pick the scope whose description fits, and say so when none does instead of inventing one. A scope with `follows` implements a published standard: require only what the product adds or changes, and write each difference in `known_deviation` (`W008` warns when the scope follows no standard); see [references/operations.md](references/operations.md#standards-and-known-deviations). |
 | Inspect gaps or change impact | Use `trace`, `graph`, `status`, validation, and reports without mutating authored content. |
 | Renumber, merge or purge requirements, when the owner asks | Save `okfreq trace . --json` before and after, then run `okfreq trace-compare` with a mapping of old ID to new ID: follow [the procedure](references/operations.md#check-traces-after-renumbering-or-merging). |
 | Embed or restyle the HTML report in another site | Run `generate-report --html-chunks`, then follow `references/embedding.md`: format-number check, names, recipes, checks. Use case diagrams are drawn at generation (needs `okf-schema[diagrams]` and Chromium; `--require-diagrams` fails without). |

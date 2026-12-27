@@ -17,6 +17,14 @@ Generated: 2026-09-01T00:00:00+00:00
 | --- | --- | --- | ---: | ---: | ---: | ---: |
 | Core | Report export | Selecting rows and writing them as a *CSV* report for offline review. | 3 | 66.67% | 66.67% | 66.67% |
 
+## Standards followed
+
+### Report export
+
+Follows [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180) October 2005: 1 known deviation
+
+- SwRS-CORE-001 Write CSV output: RFC 4180, section 2: records end with LF, where the standard asks for CRLF.
+
 ## By stakeholder requirement
 
 | Scope | Tier | ID | Name | Tests | Tested | Accepted |

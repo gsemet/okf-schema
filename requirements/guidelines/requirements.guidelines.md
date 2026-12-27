@@ -109,14 +109,17 @@ guideline may specialise each rule (names of subjects, limits, extra sections).
 
 - When a library or platform implements a published standard for the product,
   presume that it conforms. Do not restate the standard as requirements.
-- Name the standard and its version in the `description` of the scope that
-  relies on it, in `config.yml`.
+- Name the standard, and its version, in the `follows` of the scope that relies
+  on it (`scopes.<scope>.follows` in `config.yml`), not in its `description`:
+  `name`, and optionally `version`, between quotes, and `url`.
 - Specify only what the product adds to the standard and where it deviates from
   it.
-- List the known deviations. Each is written in the requirement that describes
-  the behaviour, and names the standard, its version, the section or example
-  concerned, and what the product does instead. A deviation that is a defect
-  also follows the "Known issue" rule of "Anchored to the code".
+- List the known deviations. Each is written in the `known_deviation` field of
+  the requirement that describes the behaviour, in one or two sentences that
+  name the section or example concerned, and what the product does instead; it
+  need not repeat the standard or its version. The body states what the product
+  actually does. A deviation that is a defect also follows the "Known issue"
+  rule of "Anchored to the code".
 - Link examples of the standard as evidence: a test that runs an example of the
   standard carries the `@tests_req` marker of the requirement that specifies the
   addition or the deviation.
@@ -199,9 +202,10 @@ guideline may specialise each rule (names of subjects, limits, extra sections).
 - `approved`: frozen by its owner. Never approve a requirement, change its
   meaning, deprecate it or supersede it on your own decision. Editorial fixes that
   keep the meaning are allowed, and so is an edit that only adds `scenarios:` to
-  the frontmatter and leaves the body intact: keep `approved_by` and `approved_at`
-  unchanged, unless the owner gives a new approval, and log it in `tiers/log.md`
-  naming the owner's agreement.
+  the frontmatter, or only adds `known_deviation`, and leaves the body intact:
+  keep `approved_by` and `approved_at` unchanged, unless the owner gives a new
+  approval, and log it in `tiers/log.md` naming the owner's agreement. Changing
+  or removing a deviation already written is not covered.
 - The owner of a requirement is its `owner_email`, else its generated
   `default_owner_email` (from `config.yml`: scope and tier, then scope, then
   tier). Whether a tier may be approved is its `approval_lock`, which a scope can

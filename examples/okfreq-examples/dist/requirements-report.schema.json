@@ -203,6 +203,13 @@
         "$ref": "#/$defs/scope"
       }
     },
+    "conformance": {
+      "type": "array",
+      "description": "Each scope that follows a standard, with its known deviations; left out when no scope follows one.",
+      "items": {
+        "$ref": "#/$defs/conformance"
+      }
+    },
     "requirements": {
       "type": "array",
       "items": {
@@ -268,6 +275,54 @@
           "type": "number",
           "minimum": 0,
           "maximum": 100
+        }
+      }
+    },
+    "conformance": {
+      "type": "object",
+      "required": [
+        "scope",
+        "name",
+        "known_deviations"
+      ],
+      "properties": {
+        "scope": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1
+        },
+        "known_deviations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "title",
+              "text"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
         }
       }
     },

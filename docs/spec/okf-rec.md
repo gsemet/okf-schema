@@ -126,6 +126,7 @@ An author writes the authored fields. The tool writes the generated ones, with `
 | `superseded_by` | both | when superseded | `okfreq supersede` | One path to the main replacement, from `tiers/` (`/swrs/SwRS-demo-002.md`). |
 | `replaced_by` | both | no | `okfreq supersede` | IDs of the other replacements. Only beside `superseded_by`. |
 | `scenarios` | both | no | author | Main paths of a StRS, transitions of a SwRS: `{id: S<n>, title: ...}`. |
+| `known_deviation` | both | no | author | Where the behaviour deviates from the standard its scope follows (see [Standard of a scope](#standard-of-a-scope)). |
 | `verification_method`, `verification_criteria`, `external_id`, `external_url` | both | no | author | Free information. |
 | `owner_email` | both | no | author | Owner, when it differs from the one of `config.yml`. |
 | `approved_by`, `approved_at` | both | when approved | author, on the agreement of the owner | Email of the owner, and ISO 8601 date and time with a UTC offset. A bare date is refused. |
@@ -205,8 +206,9 @@ never infers it.
 2. A coding agent MUST NOT approve a requirement or change an approved one on its own decision. When
    its task changes one, it records the email of the owner and the current date and time, names the
    requirement in the pull request and asks the owner to review the file.
-3. An edit that only adds `scenarios:` to the frontmatter of an approved requirement MAY keep
-   `approved_by` and `approved_at`. It MUST be logged in `tiers/log.md`.
+3. An edit that only adds `scenarios:` to the frontmatter of an approved requirement, or only adds
+   `known_deviation` and leaves the body intact, MAY keep `approved_by` and `approved_at`. It MUST be
+   logged in `tiers/log.md`. Changing or removing a deviation already written is not covered.
 4. `status` MUST agree with `req_lifecycle`. `okfreq update-coverage` and `okfreq lint` write it.
 
 A value outside the five is refused, and `status` no longer agrees with it. This is the SwRS of the
@@ -597,6 +599,24 @@ The findings of the third mode:
 A requirement is live in any state but `deprecated` and `superseded`. `W003` and `W004` do not change the
 exit code. They are independent.
 
+## Standard of a scope
+
+A scope can name the published standard its behaviour follows, in `scopes.<scope>.follows` of
+`config.yml`: a `name`, and optionally a `version` and a `url`. A requirement of that scope states
+where its behaviour deviates from the standard in `known_deviation`.
+
+1. `name` MUST be a non-empty text. `version`, when given, MUST be a non-empty text, between quotes
+   when it looks like a number or a date. `url`, when given, MUST be an `http://` or `https://`
+   address. Anything else is an error.
+2. `known_deviation`, when present, MUST be a non-empty text: one or two sentences of inline Markdown
+   that name the section or example concerned, and what the product does instead. Without the field,
+   there is no known deviation.
+3. `W008` names a requirement that has a `known_deviation` and whose scope follows no standard. It
+   does not change the exit code, and a retired requirement does not raise it.
+4. The reports show, for each scope that follows a standard and has a requirement, the standard and
+   the deviations of its requirements that are not retired. A report states what the project wrote:
+   okfreq does not check conformance, and "no known deviation" is not a proof of it.
+
 ## Report
 
 `okfreq generate-report` writes a JSON report, a Markdown summary and HTML pages. The HTML output is a
@@ -609,6 +629,9 @@ site to embed (`--html-chunks`). The manifest has `manifest_format: okfreq-repor
 3. `execution_evidence.status` is `not_collected`.
 4. In the third mode, a StRS adds `paths`, `tested`, `accepted`, `tests`, `acceptance_tests` and
    `acceptance_exemption`, and a SwRS that declares transitions adds `transitions`.
+5. When a scope follows a standard, the JSON report adds `conformance`: `scope`, `name`, `version`,
+   `url` and `known_deviations` (`id`, `title`, `text`) for each such scope, and the entry of the scope
+   in the manifest adds `follows` and `known_deviations`.
 
 ## Workflow
 

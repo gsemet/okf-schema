@@ -15,7 +15,7 @@ from __future__ import annotations
 from typing import Any
 
 from .html_common import area_dir, description_html
-from .html_model import Model, ScopeStats, Stats
+from .html_model import Area, Model, ScopeStats, Stats
 from .html_pages import Page, known_limit
 
 MANIFEST_FORMAT = "okfreq-report-manifest"
@@ -105,6 +105,22 @@ def _figures(model: Model) -> dict[str, Any]:
     return _figures_of(model, model.stats)
 
 
+# @implements_req SwRS-OKFSCHEMA-OKFREQ-023
+def _standard(area: Area) -> dict[str, Any]:
+    """Return the ``follows`` and ``known_deviations`` of a scope that follows a standard."""
+    if area.standard is None:
+        return {}
+    return {
+        "follows": {
+            key: area.standard[key] for key in ("name", "version", "url") if key in area.standard
+        },
+        "known_deviations": [
+            {**item, "text_html": description_html(item["text"])}
+            for item in area.standard["known_deviations"]
+        ],
+    }
+
+
 def _scopes(model: Model) -> list[dict[str, Any]]:
     return [
         {
@@ -118,6 +134,7 @@ def _scopes(model: Model) -> list[dict[str, Any]]:
             "figures": _figures_of(
                 model, model.stats.every_scope.get(area.id, ScopeStats(area.id))
             ),
+            **_standard(area),
         }
         for area in model.areas
     ]
@@ -252,6 +269,10 @@ def manifest_schema() -> dict[str, Any]:
 
     .. versionadded:: 0.20.0
 
+    .. versionchanged:: 0.22.0
+        The entry of a scope that follows a standard holds ``follows`` and
+        ``known_deviations``.
+
     The schema accepts keys it does not know: an addition keeps ``format_version``. ``figures``
     and the ``figures`` of each scope share one definition.
 
@@ -320,6 +341,24 @@ def manifest_schema() -> dict[str, Any]:
                         "colour": text,
                         "path": text,
                         "figures": {"$ref": "#/$defs/figures"},
+                        "follows": {
+                            "type": "object",
+                            "required": ["name"],
+                            "properties": {"name": text, "version": text, "url": text},
+                        },
+                        "known_deviations": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "required": ["id", "title", "text", "text_html"],
+                                "properties": {
+                                    "id": text,
+                                    "title": text,
+                                    "text": text,
+                                    "text_html": text,
+                                },
+                            },
+                        },
                     },
                 },
             },

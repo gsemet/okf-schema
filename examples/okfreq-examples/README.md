@@ -56,6 +56,18 @@ no longer accepted and the `W004` warning returns.
 
 The path itself is tested 1/1 and accepted 1/1, with no `W003` or `W004` warning.
 
+## A standard and a known deviation
+
+The scope `Core` follows [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180), dated October
+2005, the description of the CSV format: `config.yml` names it in the `follows` of the scope.
+`src/export.py` ends each record with LF, where section 2 of the RFC asks for CRLF, so
+`SwRS-CORE-001` says so in its `known_deviation` field, and
+`test_export_rows_ends_each_record_with_lf` shows it. The reports then say
+`Follows RFC 4180 October 2005: 1 known deviation`: see the "Standards followed" section of
+`dist/requirements-report.md`, `conformance` in the JSON report and the `follows` and
+`known_deviations` keys of the scope in the manifest. This reports what the project wrote; it
+is not a proof of conformance.
+
 ## A retired behaviour, and why the coverage is lower
 
 The example holds a third behaviour, `SwRS-CORE-003` "Write TSV output", that the recipe
@@ -133,6 +145,8 @@ The showcase creates a temporary shipping-manifest project and verifies:
   both HTML reports;
 - the embeddable report: the page bodies and `manifest.json` written with `--html-chunks`,
   the manifest validated against `manifest_schema()`, and each body checked to exist;
+- a `known_deviation` in a scope that names no standard (`W008`), then the standard named in
+  `follows` and the deviation listed in the JSON and Markdown reports;
 - a missing-ID failure followed by repaired validation;
 - in a project of its own, a SwRS in force with no marker: the `W006` warning, the error that
   `missing_markers: error` asks for, then the two markers and a clean `lint --check`;

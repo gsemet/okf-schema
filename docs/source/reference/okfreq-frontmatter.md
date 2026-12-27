@@ -32,11 +32,50 @@ notes. Unknown properties are allowed and must be preserved.
 | `acceptance_exemption` | StRS, optional | authored | Whether acceptance of the whole StRS is intentionally waived because no automated test can accept it. It applies only in mode `linked-swrs-and-acceptance-paths`; see {ref}`okfreq-acceptance-exemptions`. Distinct from a SwRS's `annotation_exemption`. |
 | `acceptance_exemption_reason` | StRS, conditional | authored | Justification required when `acceptance_exemption` is `true`: why automated acceptance is not possible. It is not acceptance evidence. |
 | `scenarios` | no | authored | Main paths (StRS) or transition scenarios (SwRS), each `{id: S<n>, title: <text>}`; see {ref}`okfreq-declared-scenarios`. |
+| `known_deviation` | no | authored | Where the behaviour deviates from the standard its scope follows; see {ref}`okfreq-known-deviations`. Any tier. |
 | `external_id` | no | authored | Identifier of the corresponding requirement in an external system. It is not a local file reference. |
 | `external_url` | no | authored | URI of the corresponding requirement in an external system. |
 | `owner_email` | no | authored | Owner of this requirement when it differs from the configured one. Replaces `default_owner_email`. |
 | `approved_by` | when `req_lifecycle: approved` | authored | Email of the owner who agreed to the current content. Recorded only on the owner's explicit agreement. |
 | `approved_at` | when `req_lifecycle: approved` | authored | ISO 8601 datetime with an explicit UTC offset (`2026-10-28T09:00:00+01:00`) of that agreement, updated with every agreed change. A bare date is rejected. |
+
+(okfreq-known-deviations)=
+
+## Known deviations
+
+When the scope of a requirement follows a standard
+(the `scopes.<scope>.follows` key, see {ref}`name the standard a scope follows <okfreq-scope-standard>`), `known_deviation` says where the
+behaviour differs from it:
+
+```yaml
+known_deviation: 'Nested lists, section 5.3: a list item indented by one space stays in the parent paragraph.'
+```
+
+Write one or two sentences of inline Markdown that name the section or the example concerned,
+and what the product does instead. The standard and its version come from the scope, so they
+need not be repeated, and a line break counts as a space. The body of the requirement states
+what the product actually does. Without the field, the requirement has no known deviation, and
+`okfreq new` does not write it. Put a value that holds a colon followed by a space between
+quotes.
+
+The reports list the deviations of the requirements that are not retired (`superseded`,
+`deprecated` or `archived`), with the ID and the title of each, and the page of the requirement
+shows `Known deviation from NAME VERSION` with the text. The text is converted like a scope
+description: raw HTML is shown as you typed it, and only `http://` and `https://` links are
+links.
+
+`okfreq lint` and `okfreq validate` check the field:
+
+- `<file>: known_deviation must be a non-empty text` is an error (exit 1). An empty text, a
+  number, an unquoted date, a list and `null` are refused.
+- `W008 <file>: SwRS-X has a known_deviation, but its scope NAME follows no standard. Name the
+  standard in scopes.NAME.follows of config.yml, or remove the field.` is a warning: it does
+  not change the exit code, and `lint --check` does not fail on it. A retired requirement does
+  not raise it, nor does a scope whose `follows` is wrong, which has its own error. When
+  `config.yml` gives `follows` to the same name in another letter case, the message adds it.
+
+A project created before the field existed accepts it: unknown properties are allowed, and
+its `base.schema.yaml` need not declare it.
 
 (okfreq-lifecycle-states)=
 
@@ -49,7 +88,7 @@ through the commands below or an explicit edit; okfreq never infers it.
 |---|---|---|
 | `draft` | A requirement proposal, not implemented yet. | Free. `okfreq retire` can delete it for good. A project whose requirements are delivered with the code they describe should not keep drafts on its default branch: create them with `okfreq new --lifecycle proposed` in the change that implements them. |
 | `proposed` | Implemented and in force, but not frozen. | Changes through the project's usual plan and review, with no explicit owner agreement. |
-| `approved` | Frozen by its owner. | Any significant change (normative statement, scenarios, verification criteria, deprecation or supersession) needs the owner's explicit, justified agreement, recorded in `approved_by` and `approved_at`. Editorial fixes that keep the meaning are free, and so is an edit that only adds `scenarios:` to the frontmatter: it leaves `approved_by` and `approved_at` unchanged unless the owner gives a new approval, and is logged in `tiers/log.md` naming the agreement. Allowed only where `approval_lock` is true for the tier and scope. |
+| `approved` | Frozen by its owner. | Any significant change (normative statement, scenarios, verification criteria, deprecation or supersession) needs the owner's explicit, justified agreement, recorded in `approved_by` and `approved_at`. Editorial fixes that keep the meaning are free, and so is an edit that only adds `scenarios:` to the frontmatter, or only adds `known_deviation` and leaves the body intact: it leaves `approved_by` and `approved_at` unchanged unless the owner gives a new approval, and is logged in `tiers/log.md` naming the agreement. Allowed only where `approval_lock` is true for the tier and scope. |
 | `deprecated` | No longer in force, without replacement (`okfreq archive`). | Kept for history; its ID is never reused. |
 | `superseded` | Replaced by the requirement at `superseded_by`, and those in `replaced_by` (`okfreq supersede`). | Kept for history. |
 
@@ -69,12 +108,14 @@ file. A review rule such as `CODEOWNERS` then blocks the merge until the owner
 approves.
 
 There is one exception, for an edit that only adds `scenarios:` to the
-frontmatter of an approved requirement and leaves its body intact (see
-{ref}`okfreq-declared-scenarios`). The agent leaves `approved_by` and
-`approved_at` unchanged, unless the owner gives a new approval, and appends an
-entry to the bundle's `tiers/log.md` that names the owner's agreement. Changing
-a heading to align it with `scenarios:`, or any other body edit, is not part of
-the exception and follows the rule above. An acceptance waiver is authored
+frontmatter of an approved requirement (see {ref}`okfreq-declared-scenarios`), or
+only adds `known_deviation` (see {ref}`okfreq-known-deviations`), and leaves its
+body intact. The agent leaves `approved_by` and `approved_at` unchanged, unless
+the owner gives a new approval, and appends an entry to the bundle's
+`tiers/log.md` that names the owner's agreement. Changing a heading to align it
+with `scenarios:`, or any other body edit, is not part of the exception and
+follows the rule above. Neither is changing or removing a `known_deviation`
+already written. An acceptance waiver is authored
 metadata too: it does not give the agent approval to edit an approved
 requirement.
 

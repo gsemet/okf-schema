@@ -52,6 +52,18 @@ def test_this_repository_refuses_a_missing_marker() -> None:
     assert load_config(root)["missing_markers"] == "error"
 
 
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-023#S1
+def test_live_core_scope_states_the_okf_version_and_the_differences_kept() -> None:
+    """The reports of this project name OKF 0.3 and the five differences of `core`."""
+    root = Path(__file__).parents[1] / "requirements"
+    (core,) = report(root)["conformance"]
+
+    assert (core["scope"], core["name"], core["version"]) == ("core", "OKF", "0.3")
+    assert [deviation["id"] for deviation in core["known_deviations"]] == [
+        f"SwRS-OKFSCHEMA-CORE-{number:03d}" for number in (1, 4, 5, 6, 10)
+    ]
+
+
 def test_repository_guideline_is_the_installed_shipped_text() -> None:
     """The repository's guideline is `okfreq init` output, never hand-maintained."""
     from okf_schema.okfreq.core import GUIDELINE_NAME, _strip_own_markers

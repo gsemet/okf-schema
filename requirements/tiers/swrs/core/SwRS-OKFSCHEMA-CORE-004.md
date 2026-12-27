@@ -13,6 +13,7 @@ req_lifecycle: proposed
 status: stable
 origin: native
 tier: SwRS
+known_deviation: '§5.4: `superseded_by` holds one path. The other replacements go in `replaced_by`, a list that is our extension, and no link is rewritten to them.'
 derives_from:
 - StRS-OKFSCHEMA-CORE-002
 annotation_exemption: false

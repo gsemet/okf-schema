@@ -243,13 +243,68 @@ scopes:
 - Additional tiers require compatible schemas and config. The creation CLI
   offers `new strs` and `new swrs`; do not invent `new sysrs` commands.
 
+## Standards and known deviations
+
+When a scope implements a published standard (a data format, a protocol, a
+markup), name it once in the `follows` of the scope, not in its `description`.
+Write requirements only for what the product adds and where it differs, and write
+each difference in the `known_deviation` field of the requirement concerned.
+
+```yaml
+# config.yml
+scopes:
+  markdown:
+    follows:
+      name: GFM
+      version: '0.29'
+      url: https://github.github.com/gfm/
+```
+
+```yaml
+# frontmatter of a requirement of that scope
+known_deviation: 'Nested lists, section 5.3: a list item indented by one space stays in the parent paragraph.'
+```
+
+- `follows.name` is a required plain text. `version` (plain text, between quotes)
+  and `url` (`http://` or `https://`) are optional. Take them from the project's
+  own code, tests or documents; ask when none says which standard applies.
+- `known_deviation` is one or two sentences of inline Markdown: the section or
+  example concerned, and what the product does instead. Put it between quotes
+  when it holds a colon followed by a space. Leave it out when no deviation is
+  known. Never write one from memory of the standard: cite behaviour you checked.
+- The reports say `Follows GFM 0.29: 1 known deviation` (or `no known deviation`)
+  for each scope that follows a standard and has a requirement, and list the
+  deviations of requirements that are not retired. This reports what the project
+  wrote; it is not a proof of conformance.
+- `okfreq scope .` prints `follows`: read it before writing a requirement in the
+  scope.
+
+Findings of `validate` and `lint`, and their repair:
+
+- `config.yml: scopes.NAME.follows must be a mapping with a name, and optionally
+  a version and a url`, `...follows.name must be a non-empty text`,
+  `...follows.version must be a non-empty text; put it between quotes, as in
+  '0.29'`, `...follows.url must be an http:// or https:// address`: errors,
+  exit 1. Fix the value in `config.yml`; the reports leave a wrong value out.
+- `<file>: known_deviation must be a non-empty text`: an error, exit 1. Write the
+  text, or remove the field.
+- `W008 <file>: ID has a known_deviation, but its scope NAME follows no
+  standard`: a warning, the exit code does not change. Name the standard in
+  `scopes.NAME.follows`, or remove the field when the scope follows none. When the
+  message adds that `config.yml` gives `follows` to the same name in another
+  letter case, use one spelling for the scope.
+
+On an `approved` requirement, only adding the field is covered by the exception
+below; changing or removing a deviation already written needs the owner's
+approval.
+
 ## Lifecycle, ownership and approval
 
 | State | Meaning | What an agent may do |
 |---|---|---|
 | `draft` | Proposal, not implemented yet. | Create it only ahead of its implementation; `okfreq retire` can delete it. Should not reach the default branch. |
 | `proposed` | Implemented and in force, not frozen. | Change it with the code, through the usual plan and review. New requirements delivered with their code: `okfreq new ... --lifecycle proposed`. |
-| `approved` | Frozen by its owner. | Never decide alone to approve it, change its meaning, deprecate or supersede it. Editorial fixes that keep the meaning are allowed, and so is an edit that only adds `scenarios:` to the frontmatter: keep `approved_by` and `approved_at` unchanged unless the owner gives a new approval, and log it in `tiers/log.md` naming the owner's agreement. |
+| `approved` | Frozen by its owner. | Never decide alone to approve it, change its meaning, deprecate or supersede it. Editorial fixes that keep the meaning are allowed, and so is an edit that only adds `scenarios:` to the frontmatter, or only adds `known_deviation` and leaves the body intact: keep `approved_by` and `approved_at` unchanged unless the owner gives a new approval, and log it in `tiers/log.md` naming the owner's agreement. Changing or removing a deviation already written is not covered. |
 | `deprecated` | Not in force, no replacement. | `okfreq archive TARGET --yes`. |
 | `superseded` | Replaced by `superseded_by`. | `okfreq supersede TARGET NEW... --yes`. |
 

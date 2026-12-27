@@ -19,11 +19,13 @@ from pygments.token import Comment, Keyword, Name, Number, Operator, String
 from pygments.util import ClassNotFound
 
 from .html_common import (
+    DEVIATIONS_HINT,
     area_dir,
     asset_link,
     description_html,
     description_text,
     esc,
+    follows_sentence_html,
     kind_class,
     link_to,
     percent,
@@ -32,6 +34,7 @@ from .html_common import (
     req_dir,
     req_link,
     scenario_dots,
+    standard_name_html,
     tests_phrase,
 )
 from .html_metro import map_summary, metro_list, metro_svg, path_class
@@ -781,6 +784,38 @@ def _has_active_use_case(model: Model, req: Req) -> bool:
     )
 
 
+# @implements_req SwRS-OKFSCHEMA-OKFREQ-023
+def _standard_section(model: Model, here: str, area: Area) -> str:
+    """Return the standard of an area with its known deviations, or nothing without one."""
+    if area.standard is None:
+        return ""
+    lines = "".join(
+        f'<div class="brow"><a class="id" href="{esc(req_link(model, here, item["id"]) or "")}">'
+        f'{esc(item["id"])}</a><span class="t">{esc(item["title"])}<br>'
+        f'<span class="by">{description_html(item["text"])}</span></span></div>'
+        for item in area.standard["known_deviations"]
+    )
+    return (
+        f"<h2>{follows_sentence_html(area.standard)}</h2>\n"
+        f'<p class="hint">{esc(DEVIATIONS_HINT)}</p>\n'
+        + (f'<div class="blist">{lines}</div>\n' if lines else "")
+    )
+
+
+# @implements_req SwRS-OKFSCHEMA-OKFREQ-023
+def _known_deviation(area: Area, req: Req) -> str:
+    """Return the known deviation of a requirement, for its page, or nothing without one."""
+    standard = area.standard
+    if standard is None:
+        return ""
+    return "".join(
+        f'\n<div class="where"><p><strong>Known deviation from {standard_name_html(standard)}'
+        f"</strong></p><p>{description_html(item['text'])}</p></div>"
+        for item in standard["known_deviations"]
+        if item["id"] == req.id
+    )
+
+
 def area_page(model: Model, scope: str) -> Page:
     """Return the page of an area: its use cases as a line of stops, then the other requirements."""
     area = model.area(scope)
@@ -832,7 +867,8 @@ def area_page(model: Model, scope: str) -> Page:
         f"{sentence}"
         f'<p class="facts"><b>{area.use_cases}</b> use cases · <b>{area.behaviours}</b> behaviours '
         f"· "
-        f"<b>{esc(linked)}</b> linked to code and tests</p>\n<h2>Use cases</h2>\n"
+        f"<b>{esc(linked)}</b> linked to code and tests</p>\n"
+        f"{_standard_section(model, here, area)}<h2>Use cases</h2>\n"
         '<p class="hint">Each stop is a use case; open one to see how it is split into '
         "behaviours.</p>\n"
         f'<ol class="line">{"".join(items)}</ol>\n{groups}'
@@ -971,7 +1007,8 @@ def use_case_page(model: Model, uc: Req) -> Page:
     body = (
         f'\n<p class="eyebrow">{_swatch(area.colour)}Use case {esc(uc.id)}</p>\n<h1>'
         f"{esc(uc.title)}</h1>\n"
-        f'<blockquote class="need">{esc(uc.user_need)}</blockquote>\n{diagram}{split}\n'
+        f'<blockquote class="need">{esc(uc.user_need)}</blockquote>'
+        f"{_known_deviation(area, uc)}\n{diagram}{split}\n"
         f'{_declared_section(model, uc)}<h2>Behaviours of this use case</h2>\n<div class="blist">'
         f"{rows}</div>\n"
     )
@@ -1157,8 +1194,8 @@ def behaviour_page(model: Model, req: Req) -> Page:
     body = (
         f'\n<p class="eyebrow">{_swatch(area.colour)}{esc(label)} {esc(req.id)}</p>\n<h1>'
         f"{esc(req.title)}</h1>\n"
-        f'<p class="rule">{rule}</p>\n{_where(model, here, req)}\n<h2>Scenarios <small>'
-        f"{len(req.scenarios)}</small></h2>\n"
+        f'<p class="rule">{rule}</p>{_known_deviation(area, req)}\n'
+        f"{_where(model, here, req)}\n<h2>Scenarios <small>{len(req.scenarios)}</small></h2>\n"
         '<p class="hint">The situations the tests check; open one to read it.</p>\n'
         + ("".join(cards) or '<p class="hint">Stated as one rule, without scenarios.</p>')
         + f"\n{exempt}\n"

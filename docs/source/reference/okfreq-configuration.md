@@ -92,7 +92,7 @@ scopes:
 | `generated_fields` | Fields `update-coverage` may regenerate. Supported values are `derived_by`, `supersedes`, `implemented_in_files`, `tested_in_files`, `accepted_in_files`, `default_owner_email`, `status` and `verified` (see {ref}`okfreq-okf-projection`); unsupported values fail explicitly. A configuration that lists the fields explicitly keeps that list: add `supersedes` to maintain the backlink of `superseded_by`, and `default_owner_email` to write each requirement's configured owner. |
 | `report_example` | Optional ID of the requirement the home page of the HTML site and of the chunks shows as its example; see {ref}`okfreq-report-example`. `okfreq init` does not write it. |
 | `retired_ids` | IDs that were deleted with `okfreq retire` and must never be allocated again. Optional list of ID strings, written by `okfreq retire`; `okfreq new` numbers after the highest of the existing and retired IDs, `okfreq validate` rejects a document with a listed ID, and `okfreq import`/`config-merge` take the union of both lists. |
-| `scopes` | Per-scope title, description and `apart` flag (see {ref}`okfreq-scope-descriptions`), ID token, requirement subfolder, source/test ownership, and optional ownership overrides (`owner_email`, `tiers.<tier>.approval_lock`, `tiers.<tier>.owner_email`). Keep `source_dirs` and `test_dirs` separate. |
+| `scopes` | Per-scope title, description and `apart` flag (see {ref}`okfreq-scope-descriptions`), the standard it follows (see {ref}`okfreq-scope-standard`), ID token, requirement subfolder, source/test ownership, and optional ownership overrides (`owner_email`, `tiers.<tier>.approval_lock`, `tiers.<tier>.owner_email`). Keep `source_dirs` and `test_dirs` separate. |
 
 A scope entry may name individual files as well as directories, and it may point
 at non-Python deliverables. When a requirement is satisfied by shipped prompt or
@@ -347,6 +347,60 @@ A scope with `apart: true` is for what is not a product area, such as the projec
 release. The home page of the HTML site lists it in a second list headed "Other areas", after
 the others, in a neutral grey (`#737373`) that takes none of the colours of the others. It
 keeps its place in every table.
+
+(okfreq-scope-standard)=
+
+## Name the standard a scope follows
+
+A library or a platform often implements a published standard for the product: a data format, a
+protocol, a markup. A project then presumes that it conforms, writes requirements only for what
+it adds and where it differs, and names the standard once, in the `follows` of the scope:
+
+```yaml
+scopes:
+  markdown:
+    title: Markdown rendering
+    follows:
+      name: GFM
+      version: '0.29'
+      url: https://github.github.com/gfm/
+    source_dirs: [src/markdown]
+    test_dirs: [tests/markdown]
+```
+
+| Key | Value | When absent |
+|---|---|---|
+| `follows` | A mapping with `name`, and optionally `version` and `url`. `null` counts as absent. | The scope follows no standard. |
+| `follows.name` | A non-empty plain text. | Required: an error. |
+| `follows.version` | A non-empty plain text. Put it between quotes when it looks like a number or a date: YAML reads `1.10` as the number 1.1. | The name alone is shown. |
+| `follows.url` | An `http://` or `https://` address. | The name is not a link. |
+
+Where the behaviour of a requirement of that scope differs from the standard, the requirement
+says so in its `known_deviation` field (see {ref}`known deviations <okfreq-known-deviations>`). Scope names
+are compared exactly, letter case included.
+
+The reports then say `Follows GFM 0.29: 1 known deviation`, `2 known deviations` or
+`no known deviation` for each scope that follows a standard and has at least one requirement,
+and list the deviations. **okfreq reports what the project wrote.** It does not read the
+standard or run its examples, so "no known deviation" is not a proof of conformance.
+
+`okfreq scope .` prints `follows` with the rest of the scope, and `okfreq config-merge` merges
+it like any other key.
+
+### Findings on `follows`
+
+`okfreq lint` and `okfreq validate` report these errors (exit 1), also in a bundle with no
+requirement. A report written from such a bundle leaves the wrong value out: a wrong `version`
+or `url` is not shown, and a wrong `name`, or a `follows` that is not a mapping, means the scope
+follows no standard.
+
+- `config.yml: scopes.NAME.follows must be a mapping with a name, and optionally a version and a url`
+- `config.yml: scopes.NAME.follows.name must be a non-empty text`
+- `config.yml: scopes.NAME.follows.version must be a non-empty text; put it between quotes, as in '0.29'`
+- `config.yml: scopes.NAME.follows.url must be an http:// or https:// address`
+
+The warning `W008` names a requirement that has a `known_deviation` while its scope follows no
+standard; see {ref}`the frontmatter reference <okfreq-known-deviations>`.
 
 (okfreq-ownership-and-approval)=
 

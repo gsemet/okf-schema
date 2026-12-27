@@ -11,6 +11,7 @@ req_lifecycle: proposed
 status: stable
 origin: native
 tier: SwRS
+known_deviation: "RFC 4180, section 2: records end with LF, where the standard asks for CRLF."
 derives_from:
 - StRS-CORE-001
 annotation_exemption: false
@@ -39,7 +40,7 @@ When export is requested, the service SHALL write the report as CSV output.
 
 - GIVEN a report containing selected rows
 - WHEN CSV export is requested
-- THEN the service returns UTF-8 CSV with one record per selected row
+- THEN the service returns UTF-8 CSV with one record per selected row, each ended by LF
 
 ### Scenario S2: Export an empty selection
 

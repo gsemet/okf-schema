@@ -11,6 +11,7 @@ req_lifecycle: proposed
 status: stable
 origin: native
 tier: SwRS
+known_deviation: '§5.1: two `sources` entries with the same `id` are an error (E8). OKF does not state this rule.'
 derives_from:
 - StRS-OKFSCHEMA-CORE-001
 annotation_exemption: false

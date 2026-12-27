@@ -12,6 +12,7 @@ req_lifecycle: proposed
 status: stable
 origin: native
 tier: SwRS
+known_deviation: '§6.4: a path field that resolves to a concept is not an edge of the graph. `graph` and `backlinks` follow the Markdown links of the body only.'
 derives_from:
 - StRS-OKFSCHEMA-CORE-002
 depends_on:
