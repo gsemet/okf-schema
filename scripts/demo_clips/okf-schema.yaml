@@ -19,7 +19,7 @@ commands:
     exit: 0
     pause: 1.4
   - type: |-
-      perl -pi -e 's/maturity: stable/maturity: production/' bundle/concepts/rag.md
+      sed -i 's/maturity: stable/maturity: production/' bundle/concepts/rag.md
     exit: 0
     pause: 0.3
   - type: okf-schema validate --path bundle

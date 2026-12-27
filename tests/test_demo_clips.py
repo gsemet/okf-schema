@@ -75,6 +75,12 @@ def stories(tmp_path_factory: pytest.TempPathFactory) -> Any:
     def run(clip: str) -> tuple[Any, Path]:
         if clip not in found:
             folder = tmp_path_factory.mktemp("clip") / "demo"
+            commands = render.load_script(clip)["commands"]
+            # BSD sed (macOS) has neither --version nor these forms of -i and i.
+            if any(step["type"].startswith("sed -i") for step in commands) and (
+                render.run_line(clip, "sed --version", folder.parent)[0] != 0
+            ):
+                pytest.skip(f"{clip} types `sed -i` lines that only GNU sed runs")
             found[clip] = (render.run_story(clip, folder), folder)
         return found[clip]
 
