@@ -23,7 +23,7 @@ requirements/
 ├── config.yml                 # tiers, scopes, marker keywords, coverage mode
 ├── guidelines/
 │   └── requirements.guidelines.md
-├── mappings/                  # old to new IDs, written by okfreq move
+├── mappings/                  # old to new IDs, written by okfreq move and purge
 └── tiers/                     # this folder is the OKF bundle
     ├── index.md
     ├── log.md
@@ -32,8 +32,8 @@ requirements/
     └── swrs/                  # SwRS-<scope>-<number>.md
 ```
 
-`okfreq init requirements` creates it, except `mappings/`: `okfreq move` writes it when
-requirements move, and you commit it. The source and test folders that the markers are read
+`okfreq init requirements` creates it, except `mappings/`: `okfreq move` and `okfreq purge` write
+it when requirements move or are purged, and you commit it. The source and test folders that the markers are read
 from are set per scope in `config.yml`; a new project reads `src` and `tests`.
 
 The complete rules are in the
@@ -271,6 +271,11 @@ The service SHALL write the selected rows as JSON.
 
 `supersedes` on the new requirements is generated. `okfreq retire` refuses to delete a requirement
 that another one names in either field.
+
+The old requirement keeps its file until you ask `okfreq purge` to delete the superseded and
+deprecated requirements. It refuses while a requirement that stays or a marker still cites one,
+retires their IDs and writes a mapping file of old ID to replacement. Preview it first: without
+`--yes` it writes nothing.
 
 ## A standard and its deviations
 

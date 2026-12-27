@@ -158,6 +158,7 @@ OKFREQ_COMMANDS = {
     "retire": ["retire", "SwRS-default-002", "--path", "{r}", "--yes"],
     "supersede": ["supersede", "SwRS-default-001", "SwRS-default-002", "--path", "{r}", "--yes"],
     "move": ["move", "SwRS-default-001", "--scope", "export", "--path", "{r}"],
+    "purge": ["purge", "--path", "{r}", "--yes"],
     "validate-json": ["validate", "{r}", "--json"],
     "lint-check": ["lint", "{r}", "--check"],
     "lint-diff": ["lint", "{r}", "--diff"],

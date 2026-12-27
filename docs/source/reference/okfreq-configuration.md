@@ -14,8 +14,9 @@ The bundle is split into a control layer and a document layer:
 ```text
 requirements/
 ├── config.yml                 configuration (this reference)
-├── mappings/                  old to new ID files of `okfreq move`, committed;
-│                              created by the first move, not by `okfreq init`
+├── mappings/                  old to new ID files of `okfreq move` and
+│                              `okfreq purge`, committed; created by the first
+│                              of them, not by `okfreq init`
 ├── guidelines/                requirements.guidelines.md (installed by `okfreq init`,
 │                              replaced by `--force`) and your own project guideline files
 └── tiers/
@@ -94,7 +95,7 @@ scopes:
 | `markers` | Implementation, test and acceptance marker keywords (`implements`, `tests`, `accepts`; defaults `@implements_req`, `@tests_req`, `@accepts_req`) and the regular expression used to recognise IDs. The entire match is the requirement ID, so `id_pattern` must not admit `#`: a `#S<n>` fragment glued to the ID is read separately (see {ref}`okfreq-declared-scenarios`). A configuration written before `accepts` existed keeps working: the default keyword applies. The marker scan accepts an `id_pattern` that opens with flags such as `(?i)`. A pattern it cannot embed, such as one with a group named `identifier`, is refused as `invalid markers.id_pattern`; `validate` then skips the {ref}`missing-marker check <okfreq-missing-markers>` instead when its level is `warning`, outside the third mode. |
 | `generated_fields` | Fields `update-coverage` may regenerate. Supported values are `derived_by`, `supersedes`, `implemented_in_files`, `tested_in_files`, `accepted_in_files`, `default_owner_email`, `status` and `verified` (see {ref}`okfreq-okf-projection`); unsupported values fail explicitly. A configuration that lists the fields explicitly keeps that list: add `supersedes` to maintain the backlink of `superseded_by`, and `default_owner_email` to write each requirement's configured owner. |
 | `report_example` | Optional ID of the requirement the home page of the HTML site and of the chunks shows as its example; see {ref}`okfreq-report-example`. `okfreq init` does not write it. |
-| `retired_ids` | IDs that were deleted with `okfreq retire`, or left by `okfreq move`, and must never be allocated again. Optional list of ID strings, written by `okfreq retire` and `okfreq move`; `okfreq new` and `okfreq move` number after the highest of the existing and retired IDs, `okfreq validate` rejects a document with a listed ID, and `okfreq import`/`config-merge` take the union of both lists. |
+| `retired_ids` | IDs that were deleted with `okfreq retire` or `okfreq purge`, or left by `okfreq move`, and must never be allocated again. Optional list of ID strings, written by `okfreq retire`, `okfreq move` and `okfreq purge`; `okfreq new` and `okfreq move` number after the highest of the existing and retired IDs, `okfreq validate` rejects a document with a listed ID, and `okfreq import`/`config-merge` take the union of both lists. |
 | `scopes` | Per-scope title, description and `apart` flag (see {ref}`okfreq-scope-descriptions`), the standard it follows (see {ref}`okfreq-scope-standard`), ID token, requirement subfolder, source/test ownership, and optional ownership overrides (`owner_email`, `tiers.<tier>.approval_lock`, `tiers.<tier>.owner_email`). Keep `source_dirs` and `test_dirs` separate. |
 
 A scope entry may name individual files as well as directories, and it may point

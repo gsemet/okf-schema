@@ -44,6 +44,7 @@ from okf_schema.okfreq.core import (
 )
 from okf_schema.okfreq.html_report import build_html_reports, check_targets, write_html_reports
 from okf_schema.okfreq.move import UnusableMovesError, apply_move, plan_move, read_moves
+from okf_schema.okfreq.purge import apply_purge, plan_purge
 from okf_schema.okfreq.trace_compare import (
     TraceCompareError,
     UnknownOldIdError,
@@ -726,6 +727,57 @@ def move(
         raise click.UsageError("Give ID with --scope, or --from FILE.")
     plan = plan_move(_root(path), requests, source=moves_file, mapping_file=mapping_file)
     closing = apply_move(plan) if yes else ["Nothing was written. Pass --yes to apply."]
+    for line in [*plan.report, *closing]:
+        click.echo(_portable(line, "stdout"))
+
+
+# @implements_req SwRS-OKFSCHEMA-OKFREQ-025
+@okfreq.command("purge")
+@click.option("--scope", help="Purge this scope only; without it, every scope.")
+@click.option(
+    "--mapping",
+    "mapping_file",
+    type=click.Path(dir_okay=False),
+    help="Write the old-to-new ID mapping there instead of <bundle>/mappings/.",
+)
+@click.option("--path", default=".", type=click.Path())
+@click.option("--yes", is_flag=True, help="Delete the files; without it, only preview.")
+def purge(
+    scope: str | None,
+    mapping_file: str | None,
+    path: str,
+    yes: bool,
+) -> None:
+    """Delete every superseded or deprecated requirement, and map each to its replacement.
+
+    .. versionadded:: 0.22.0
+
+    Refused while a requirement that stays, or a source or test marker, cites one of
+    them; every refusal is printed at once. Each ID joins retired_ids, a mapping file
+    records the replacement in force, and the trace is checked. Archived requirements stay.
+    Without --yes, the changes are only previewed. Exit code 0 for a preview, a completed
+    purge or nothing to purge, 1 for a refusal or a failure.
+
+    Args:
+        scope:
+            The one scope to purge; every scope without it.
+        mapping_file:
+            Where to write the old-to-new ID mapping.
+        path:
+            Project or bundle folder.
+        yes:
+            Delete the files.
+
+    Examples:
+        Preview, then purge one scope::
+
+            okfreq purge --scope core
+            okfreq purge --scope core --yes
+    """
+    plan = plan_purge(_root(path), scope=scope, mapping_file=mapping_file)
+    closing: list[str] = []
+    if plan.purged:
+        closing = apply_purge(plan) if yes else ["Nothing was written. Pass --yes to purge."]
     for line in [*plan.report, *closing]:
         click.echo(_portable(line, "stdout"))
 

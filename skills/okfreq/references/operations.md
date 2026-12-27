@@ -60,7 +60,7 @@ No requirement is silently dropped from totals.
 Exit code **2** when a link leaves `tiers/` (a symbolic link to a file or a directory, or a
 junction, whose target is outside `tiers/`): every command that loads the requirements refuses
 it (`validate`, `lint`, `index`, `search`, `trace`, `status`, `graph`, `update-coverage`,
-`generate-report`, `new strs`, `new swrs`, `archive`, `retire`, `supersede`), reads nothing
+`generate-report`, `new strs`, `new swrs`, `archive`, `retire`, `supersede`, `purge`), reads nothing
 behind the link and writes nothing. The refusal is printed alone; copy the content into
 `tiers/`, or remove the link, then run the command again. With `validate --json` the refusal is
 the only entry of `errors`. Otherwise `validate` and `lint` exit **1** for any error and 0 without
@@ -124,8 +124,8 @@ the warning go away. `lint` and `validate` do not check this entry.
 ## Configuration and ownership
 
 The bundle root owns `config.yml`, `guidelines/` and, once a requirement has
-moved, `mappings/` (old to new IDs, written by `okfreq move` and committed; never
-under `tiers/`, not created by `okfreq init`); its `tiers/` owns `_schema/`
+moved or been purged, `mappings/` (old to new IDs, written by `okfreq move` and
+`okfreq purge` and committed; never under `tiers/`, not created by `okfreq init`); its `tiers/` owns `_schema/`
 and requirement documents. Source and test scan paths are project-relative,
 whereas tier folders are relative to `tiers/`.
 
@@ -336,6 +336,10 @@ approval.
 | `deprecated` | Not in force, no replacement. | `okfreq archive TARGET --yes`. |
 | `superseded` | Replaced by `superseded_by`. | `okfreq supersede TARGET NEW... --yes`. |
 
+A `deprecated` or `superseded` requirement stays in the bundle until `okfreq purge`
+deletes it, with all the others, on the user's request
+([procedure](#purge-retired-requirements)).
+
 - Owner and lock come from `config.yml`: `scopes.<scope>.tiers.<tier>` first,
   then `scopes.<scope>.owner_email` (owner only), then `tiers.<tier>`. By default
   StRS are lockable (`approval_lock: true`) and SwRS are not.
@@ -423,12 +427,15 @@ The CLI checks files; it does not render tooltips or find marker lines for edito
 | Check evidence after renumbering or merging | `okfreq trace-compare before.json after.json --mapping mapping.yml`, see [the procedure](#check-traces-after-renumbering-or-merging). |
 | Archive explicitly | `okfreq archive ID --path . --yes` sets `deprecated`, never deletes. |
 | Supersede explicitly | `okfreq supersede OLD NEW [NEW2...] --path . --yes` sets `superseded`, writes `superseded_by` (the first NEW, as a `/` path from `tiers/`) and `replaced_by` (the other NEWs, as IDs) and preserves identity; then run `okfreq update-coverage` to refresh `supersedes`. Validation requires a `superseded_by` on every superseded requirement, forbids it and `replaced_by` otherwise, and rejects unknown, self, repeated or cyclic targets. |
+| Delete the retired requirements, when the user asks | `okfreq purge` (or `--scope SCOPE`) previews, then `--yes` deletes every `superseded` and `deprecated` requirement, never an `archived` one: see [the procedure](#purge-retired-requirements). |
 | Discard a never-published draft | `okfreq retire ID --path . --reason TEXT --yes` deletes it, lists the ID in `retired_ids` of `config.yml` and logs it in `tiers/log.md`. It refuses a non-draft, a requirement referenced by `derives_from`, `depends_on`, `relates_to`, `superseded_by`, `replaced_by` or a `@implements_req`, `@tests_req` or `@accepts_req` marker, and a missing `--yes`; resolve the reference first. Afterwards run `update-coverage` and `lint`. |
 
 `okfreq new` numbers after the highest number ever used in the level prefix and
 scope, counting `retired_ids`; a number is never reused. Never delete a requirement
-file by hand (the highest number would be allocated again): use `retire` for a
-draft, `archive` or `supersede` for anything published. `validate` reports a
+file by hand (the highest number would be allocated again). Three commands delete
+one: `okfreq retire` (a draft), `okfreq move` (the old file of a moved
+requirement) and `okfreq purge` (the superseded and deprecated ones). Anything
+published is first retired with `archive` or `supersede`. `validate` reports a
 document whose ID is listed in `retired_ids`.
 
 Only run lifecycle mutations when authorized. Preview/review config and authored
@@ -591,12 +598,111 @@ the project is clean before anything else. A process killed from outside restore
 nothing and prints nothing: the copies stay in an `okfreq-move-*` folder of the
 system's temporary folder, and version control is the other way back.
 
+## Purge retired requirements
+
+Superseded and deprecated requirements stay in the bundle until `okfreq purge`
+deletes them, all in one run. It retires their IDs, so that no number is given
+again, and writes a file that says what replaces each old ID. Purge only when the
+user asks: the text of a purged requirement is then only in version control.
+
+It takes the lifecycle values `superseded` and `deprecated` only, read from the
+field that `lifecycle.field` of `config.yml` names; `deprecated` is what
+`okfreq archive` writes. `archived` requirements are not purged, though the reports
+call them retired too, nor are drafts, proposed and approved ones or any value of
+the project's own. `--scope SCOPE` purges the requirements whose `scope` field is
+SCOPE, without regard to case; without it, every scope.
+
+1. Commit first. Then preview; nothing is written without `--yes`:
+
+```bash
+okfreq purge --path .
+okfreq purge --scope SCOPE --path .
+okfreq purge --mapping FILE --path .   # the mapping file elsewhere
+```
+
+2. Read the preview to the user: the count, each ID with what replaces it and its
+   file, the requirements whose generated fields change, and `Cited elsewhere, not
+   changed`. `superseded, no replacement in force` means the chain ends on a
+   deprecated or an already purged requirement.
+3. Correct what blocks (below), then preview again.
+4. Apply with the same command and `--yes`. It prints the trace check, the path of
+   the mapping file and what to run next.
+5. Run `okfreq update-coverage .` and `okfreq lint .`, then the tests. Correct the
+   listed citations, and commit the purge together with its mapping file.
+
+With nothing to purge, the command exits 0, writes nothing and prints
+`No superseded or deprecated requirement to purge.` (or `... to purge in scope
+NAME.`).
+
+**What blocks.** A purge is refused while something that stays cites a requirement
+that it would delete. The command corrects no citation.
+
+| Citation | In the refusal | How to solve it |
+|---|---|---|
+| A relation field (`derives_from`, `depends_on`, `relates_to`, `replaced_by`, `superseded_by`) or any other frontmatter text | `cited by ID (depends_on)` | Name the requirement in force, or remove the ID. |
+| The body of a requirement: the whole ID, with or without `#S<n>`, in code blocks too, or a link to its file | `cited by ID (body, line 42)` | Rewrite the sentence or the link. |
+| A marker of any of the three keywords in the configured source and test directories, also where the folder does not count that verb | `markers in FILE:LINE` | Move the marker to the requirement in force, when the code or test really serves it, or remove it. |
+
+Changing an `approved` requirement to remove a citation needs its owner. Every
+requirement that stays is read, whatever its lifecycle: an `archived` one blocks,
+and with `--scope` so does a retired one of another scope (purge that scope first,
+or every scope). Citations between purged requirements, the generated
+`derived_by`, `supersedes` and Links section, `external_id`, `external_url`, IDs
+inside a web address and IDs in other files do not block; the last are listed.
+
+**Refused**, with exit code 1 and nothing written, all problems printed together:
+
+| Message | What to do |
+|---|---|
+| `cannot purge ID (now NEW): cited by ...` | Correct the citing requirement. `(now NEW)` is the requirement in force, `(no replacement)` when there is none. |
+| `cannot purge ID (now NEW): markers in FILE:LINE, FILE:LINE` | Correct the markers. |
+| `unknown scope: NAME; config.yml has: ...` | Use a listed scope, or one the message says requirements also have. |
+| `ID is superseded, but superseded_by names no requirement: correct it first (okfreq validate).` | Repair `superseded_by` with the replacement the user confirms (`okfreq supersede`). |
+| `supersession cycle A -> B -> A: correct it first.` | Ask which requirement is in force, then break the cycle. |
+| `FILE already exists; choose another name.` | Give `--mapping` a new file. |
+| `FILE leaves the project; it is not changed.` | A file to change or delete is a link that leaves the project. |
+
+**The mapping file** is `<bundle>/mappings/purge-<date>-<n>.yml` (`--mapping FILE`
+writes it to a new file instead, as JSON for a `.json` name). It has one entry per
+purged requirement: old ID to the requirement in force at the end of the
+`superseded_by` chain, or `null`. `replaced_by` is not followed: the preview and a
+YAML comment name those IDs.
+
+```yaml
+SwRS-DEMO-CORE-003: SwRS-DEMO-CORE-007
+SwRS-DEMO-CORE-004: SwRS-DEMO-CORE-007  # also replaced by SwRS-DEMO-CORE-008
+SwRS-DEMO-CORE-005: null
+```
+
+**What is written:** the files of the purged requirements are removed (folders and
+`index.md` files stay); in the requirements that stay, the purged IDs leave
+`derived_by`, `supersedes` and the Links section, and nothing else changes;
+`retired_ids` gains the IDs; `tiers/log.md` gains one entry, its history never
+rewritten (its links to a purged file become `W2` warnings; leave them); and the
+mapping file is created. No marker, source file or document is changed.
+
+**Recovery.** A purge is all or nothing. If a write, a deletion or the trace check
+fails, or it is interrupted with Ctrl-C, every file gets its former content back
+and the message ends with `Nothing was changed.`: fix the reason and preview again.
+If a file cannot be put back, the message lists `Restore FILE from COPY` (the copy
+is kept): do exactly that, or restore from version control, and check that the
+project is clean before anything else. A process killed from outside restores
+nothing: run `okfreq purge --yes` again, which finishes the work. That second run
+writes its own mapping file and log entry, and maps to `null` a chain whose
+replacement is already deleted: keep the first mapping file, which holds the full
+replacements. Version control is the other way back; the copies stay in an
+`okfreq-purge-*` folder of the system's temporary folder.
+
+There is no undo, no purge of one chosen requirement and no purge of a draft
+(`okfreq retire` does that).
+
 ## Check traces after renumbering or merging
 
-Run this check whenever requirements are merged or purged: it shows that each
-file and each marker is still there, under its new ID. It does not change
-requirements or markers, and writing the mapping is your job. `okfreq move`
-renumbers, writes its own mapping and runs this check itself.
+Run this check whenever requirements are merged or renumbered by hand: it shows
+that each file and each marker is still there, under its new ID. It does not
+change requirements or markers, and writing the mapping is your job. `okfreq move`
+and `okfreq purge` need none of this: each writes its own mapping and runs this
+check itself.
 
 1. Before any change, save the trace: `okfreq trace . --json > before.json`.
    Read its `warnings`: a source or test folder that is missing from both traces
@@ -614,7 +720,7 @@ okfreq trace-compare before.json after.json --mapping mapping.yml
 ```yaml
 SwRS-SHOP-CORE-004: SwRS-SHOP-PAY-001   # renumbered
 SwRS-SHOP-CORE-005: SwRS-SHOP-PAY-001   # merged into the same requirement
-SwRS-SHOP-CORE-007: null                # purged with no replacement, had no marker
+SwRS-SHOP-CORE-007: null                # gone with no replacement, had no marker
 ```
 
 The mapping is one flat mapping; a name ending in `.json` is read as JSON, any

@@ -89,8 +89,8 @@ through the commands below or an explicit edit; okfreq never infers it.
 | `draft` | A requirement proposal, not implemented yet. | Free. `okfreq retire` can delete it for good. A project whose requirements are delivered with the code they describe should not keep drafts on its default branch: create them with `okfreq new --lifecycle proposed` in the change that implements them. |
 | `proposed` | Implemented and in force, but not frozen. | Changes through the project's usual plan and review, with no explicit owner agreement. |
 | `approved` | Frozen by its owner. | Any significant change (normative statement, scenarios, verification criteria, deprecation or supersession) needs the owner's explicit, justified agreement, recorded in `approved_by` and `approved_at`. Editorial fixes that keep the meaning are free, and so is an edit that only adds `scenarios:` to the frontmatter, or only adds `known_deviation` and leaves the body intact: it leaves `approved_by` and `approved_at` unchanged unless the owner gives a new approval, and is logged in `tiers/log.md` naming the agreement. Allowed only where `approval_lock` is true for the tier and scope. |
-| `deprecated` | No longer in force, without replacement (`okfreq archive`). | Kept for history; its ID is never reused. |
-| `superseded` | Replaced by the requirement at `superseded_by`, and those in `replaced_by` (`okfreq supersede`). | Kept for history. |
+| `deprecated` | No longer in force, without replacement (`okfreq archive`). | Kept for history until `okfreq purge` deletes it; its ID is never reused. |
+| `superseded` | Replaced by the requirement at `superseded_by`, and those in `replaced_by` (`okfreq supersede`). | Kept for history until `okfreq purge` deletes it. |
 
 Which requirements can be frozen, and by whom, is set per tier and per scope in
 `config.yml` ({ref}`okfreq-ownership-and-approval`):

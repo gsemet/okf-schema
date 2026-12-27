@@ -49,10 +49,10 @@ import subprocess
 import tempfile
 import threading
 from bisect import bisect_right
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 from urllib.parse import quote, unquote
 
 from ruamel.yaml import YAML
@@ -240,6 +240,22 @@ class MovePlan:
     def mapping(self) -> dict[str, str]:
         """Old ID to new ID, in the order of the request."""
         return {move.old: move.new for move in self.moves}
+
+
+class _Renaming(Protocol):
+    """What a move or a purge plan says to the helpers they share."""
+
+    @property
+    def root(self) -> Path: ...
+
+    @property
+    def project(self) -> Path: ...
+
+    @property
+    def mapping_file(self) -> Path: ...
+
+    @property
+    def mapping(self) -> Mapping[str, str | None]: ...
 
 
 @dataclass(frozen=True)
@@ -786,12 +802,12 @@ class _Text:
 
 
 def _cited(
-    plan: MovePlan,
+    plan: _Renaming,
     pattern: re.Pattern[str],
     known: dict[str, _Text],
     inputs: Iterable[Path],
 ) -> list[tuple[str, int, str]]:
-    """List every old ID of the project that the move leaves in place."""
+    """List every old ID of the project that the move or purge leaves in place."""
     project, tiers = _real(plan.project), _real(tiers_path(plan.root))
     bundle = _real(plan.root)
     mappings = _real(plan.root / "mappings")
@@ -1020,17 +1036,21 @@ def _report(
     return lines
 
 
-def _mapping_target(root: Path, mapping_file: str | os.PathLike[str] | None) -> tuple[Path, str]:
+def _mapping_target(
+    root: Path,
+    mapping_file: str | os.PathLike[str] | None,
+    prefix: str = "move",
+) -> tuple[Path, str]:
     """Return the file the mapping goes to and the name the output gives it."""
     if mapping_file is not None:
         return Path(os.path.abspath(mapping_file)), os.fspath(mapping_file)
     today, number = _today(), 1
-    while (path := root / "mappings" / f"move-{today}-{number}.yml").exists():
+    while (path := root / "mappings" / f"{prefix}-{today}-{number}.yml").exists():
         number += 1
     return path, _shown(path, project_path(root))
 
 
-def _mapping_bytes(path: Path, mapping: dict[str, str]) -> bytes:
+def _mapping_bytes(path: Path, mapping: Mapping[str, str | None]) -> bytes:
     if path.name.lower().endswith(".json"):
         return (json.dumps(mapping, indent=2) + "\n").encode("utf-8")
     buffer = io.StringIO()
@@ -1345,7 +1365,7 @@ def _project_requirements(plan: MovePlan) -> None:
         _write("projection", path, projected.replace("\n", newline).encode("utf-8"))
 
 
-def _check(plan: MovePlan, before: dict[str, Any]) -> str:
+def _check(plan: _Renaming, before: dict[str, Any]) -> str:
     """Compare the markers with those of before; return the summary of the comparison."""
     after = marker_scan(plan.root)["marker_counts"]
     comparison = compare_traces(before, after, plan.mapping)
@@ -1354,13 +1374,52 @@ def _check(plan: MovePlan, before: dict[str, Any]) -> str:
         lines.append(comparison.summary)
     requirements = load_requirements(plan.root)
     lines += [
-        f"{move.old} is still a requirement of the bundle."
-        for move in plan.moves
-        if move.old in requirements
+        f"{old} is still a requirement of the bundle."
+        for old in plan.mapping
+        if old in requirements
     ]
     if lines:
         raise _CheckFailedError("\n".join(lines))
     return comparison.summary
+
+
+def _all_or_nothing(
+    project: Path,
+    existing: Sequence[Path],
+    write: Callable[[list[Path], list[Path]], str],
+    *,
+    prefix: str,
+    failure: type[RequirementError],
+    discard: Callable[[Path], None],
+) -> str:
+    """Run *write* and put the project back when it does not end.
+
+    Copies of the *existing* files go to a *prefix* folder of the system's temporary folder
+    first. *write* appends to its two lists the files and the folders it creates; *discard*
+    removes the folder of copies once the project is whole, else *failure* names the copies.
+    """
+    backup = Path(tempfile.mkdtemp(prefix=prefix))
+    copies: dict[Path, Path] = {}
+    created: list[Path] = []
+    folders: list[Path] = []
+    try:
+        for number, path in enumerate(existing):
+            copy = backup / f"{number}-{path.name}"
+            shutil.copy2(path, copy, follow_symlinks=False)
+            copies[path] = copy
+        result = write(created, folders)
+    except BaseException as exc:
+        left = _restore(project, copies, created, folders)
+        if isinstance(exc, KeyboardInterrupt):
+            reason = "Interrupted."
+        else:
+            reason = str(exc) or type(exc).__name__
+        if left:
+            raise failure("\n".join([reason, *left])) from exc
+        discard(backup)
+        raise failure(f"{reason}\nNothing was changed.") from exc
+    discard(backup)
+    return result
 
 
 def apply_move(plan: MovePlan) -> list[str]:
@@ -1399,16 +1458,8 @@ def apply_move(plan: MovePlan) -> list[str]:
         'Mapping: requirements/mappings/move-...-1.yml'
     """
     before = marker_scan(plan.root)["marker_counts"]
-    backup = Path(tempfile.mkdtemp(prefix="okfreq-move-"))
-    copies: dict[Path, Path] = {}
-    created: list[Path] = []
-    folders: list[Path] = []
-    try:
-        for number, path in enumerate([*plan.changes, *plan.removed]):
-            copy = backup / f"{number}-{path.name}"
-            shutil.copy2(path, copy, follow_symlinks=False)
-            copies[path] = copy
 
+    def write(created: list[Path], folders: list[Path]) -> str:
         def changes(step: str) -> None:
             for path, change in plan.changes.items():
                 if change.step == step:
@@ -1434,18 +1485,16 @@ def apply_move(plan: MovePlan) -> list[str]:
         creations("mapping")
         # Last, because the projection reads the titles of the targets from the disk.
         _project_requirements(plan)
-        summary = _check(plan, before)
-    except BaseException as exc:
-        left = _restore(plan.project, copies, created, folders)
-        if isinstance(exc, KeyboardInterrupt):
-            reason = "Interrupted."
-        else:
-            reason = str(exc) or type(exc).__name__
-        if left:
-            raise MoveFailedError("\n".join([reason, *left])) from exc
-        _discard(backup)
-        raise MoveFailedError(f"{reason}\nNothing was changed.") from exc
-    _discard(backup)
+        return _check(plan, before)
+
+    summary = _all_or_nothing(
+        plan.project,
+        [*plan.changes, *plan.removed],
+        write,
+        prefix="okfreq-move-",
+        failure=MoveFailedError,
+        discard=_discard,
+    )
     return [
         f"Moved {_counted(len(plan.moves), 'requirement')}. Trace check: {summary}",
         f"Mapping: {plan.mapping_label}",

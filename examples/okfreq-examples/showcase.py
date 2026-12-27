@@ -817,6 +817,48 @@ def run_showcase(project: Path) -> dict[str, str]:
     outcomes["move_requirement"] = (
         "previewed, then moved with its markers and a trace check; the old number is not reused"
     )
+
+    # Retired requirements purged: refused while a marker cites one, previewed, then
+    # deleted with a mapping of each old ID to its replacement.
+    purging = project / "purging"
+    bundle = purging / "requirements"
+    command("init", str(bundle))
+    for folder in ("src", "tests"):
+        (purging / folder).mkdir()
+    common = ["--path", str(bundle), "--project", "shipping"]
+    common += ["--description", "When export is requested, the service SHALL return CSV."]
+    command("new", "strs", "Export", *common, "--user-need", "Dispatchers work offline.")
+    derived = [*common, "--derives-from", "StRS-default-001"]
+    for title in ("Write the manifest", "Write the shipping manifest", "Print the manifest"):
+        command("new", "swrs", title, *derived)
+    old, new, dropped = "SwRS-default-001", "SwRS-default-002", "SwRS-default-003"
+    command("supersede", old, new, "--path", str(bundle), "--yes")
+    command("archive", dropped, "--path", str(bundle), "--yes")
+    command("update-coverage", str(bundle))
+    source = purging / "src/manifest.py"
+    source.write_text(f"# @implements_req {old}\n", encoding="utf-8")
+    purge = ["purge", "--path", str(bundle)]
+
+    refusal = command(*purge, expected=1)
+    assert f"cannot purge {old} (now {new}): markers in src/manifest.py:1" in refusal
+    source.write_text(f"# @implements_req {new}\n", encoding="utf-8")
+    preview = command(*purge)
+    assert "To purge: 2 requirements (1 superseded, 1 deprecated), all scopes" in preview
+    assert "Nothing was written. Pass --yes to purge." in preview
+    assert {old, dropped} <= set(load_requirements(bundle))
+
+    purged = command(*purge, "--yes")
+    assert "Trace check: OK:" in purged
+    assert not {old, dropped} & set(load_requirements(bundle))
+    (mapping,) = (bundle / "mappings").glob("purge-*.yml")
+    assert make_yaml().load(mapping.read_text(encoding="utf-8")) == {old: new, dropped: None}
+    command("update-coverage", str(bundle))
+    command("lint", str(bundle))
+    command("validate", str(bundle))
+    assert "SwRS-default-004.md" in command("new", "swrs", "Read the manifest", *derived)
+    outcomes["purge_retired"] = (
+        "refused while a marker cites one; then purged with a mapping; no number is reused"
+    )
     return outcomes
 
 

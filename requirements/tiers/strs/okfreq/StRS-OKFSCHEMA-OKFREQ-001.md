@@ -47,6 +47,7 @@ derived_by:
 - SwRS-OKFSCHEMA-OKFREQ-022
 - SwRS-OKFSCHEMA-OKFREQ-023
 - SwRS-OKFSCHEMA-OKFREQ-024
+- SwRS-OKFSCHEMA-OKFREQ-025
 default_owner_email: gaetan@xeberon.net
 tested_in_files:
 - tests/test_examples.py
@@ -144,4 +145,5 @@ visible before delivery decisions are made.
   - [SwRS-OKFSCHEMA-OKFREQ-022](../../swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-022.md): Move a requirement to another scope
   - [SwRS-OKFSCHEMA-OKFREQ-023](../../swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-023.md): Report the standard a scope follows and its known deviations
   - [SwRS-OKFSCHEMA-OKFREQ-024](../../swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-024.md): okfreq checks requirement wording, one level per rule
+  - [SwRS-OKFSCHEMA-OKFREQ-025](../../swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-025.md): Purge retired requirements
 <!-- okf:links:end -->

@@ -155,7 +155,11 @@ The showcase creates a temporary shipping-manifest project and verifies:
   then reports the one marker removed afterwards;
 - the `move_requirement` outcome: in a third temporary project `okfreq move` previews, then
   moves a requirement to another scope with its markers and checks the trace; the old number is
-  skipped by `okfreq new` and a document that reuses it is refused.
+  skipped by `okfreq new` and a document that reuses it is refused;
+- the `purge_retired` outcome: in a fourth temporary project, with one superseded and one
+  deprecated requirement, `okfreq purge` is refused while a marker cites one, previews, then
+  deletes both, writes the mapping of each old ID to its replacement or `null`, and
+  `okfreq new` gives neither number again.
 
 Its marker fixtures demonstrate scanning, not execution of shipping software.
 Its tracker reference is fictional demo data. All intentional failures and
