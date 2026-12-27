@@ -52,6 +52,24 @@ just preflight
 This runs the complete quality gate: formatting check, linting, requirements check,
 release notes check, type checking, and tests with coverage.
 
+## Demo clips
+
+The README and the three tutorials show one animated GIF per tool: `okf-schema` (10 s), `okfkb`
+(15 s) and `okfreq` (25 s, ending on the HTML report).
+
+- **When to rebuild:** when a command shown in a clip, or what it prints, changes.
+- **How:** run `just demo-clips` in a checkout prepared with `just dev`, which installs Chromium and
+  Pillow. To build one clip, run `uv run --no-sync python scripts/demo_clips/render.py okfkb`. On
+  Windows, Git Bash must be installed: the typed lines run in it.
+- **Where:** `scripts/demo_clips/` holds one script per clip (hidden preparation, typed commands,
+  expected exit codes, pauses, report pages) and `render.py`. The GIFs are in
+  `docs/source/_static/demo/`, stored with Git LFS.
+- **Real output:** the clips show what the checkout's commands print. The only change is that the
+  path of the disposable folder is removed, and `/` separates the rest of that path.
+- **Limits:** each clip stays within 2 seconds of its length and weighs at most 3,000,000 bytes.
+  The build stops, leaving the existing GIF, when a limit, an exit code or a path check fails.
+- **Review:** neither `just preflight` nor CI rebuilds the clips. Watch them before committing.
+
 ## Coding Standards
 
 - **Python version**: 3.12+

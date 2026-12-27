@@ -1,0 +1,16 @@
+# The 15-second clip of okfkb: create a knowledge base, add a finding, search it.
+# Each `type` line is typed on screen and run as it is; `exit` is the code it must give and
+# `pause` the seconds its output stays.
+seconds: 15
+commands:
+  - type: okfkb init kb
+    exit: 0
+    pause: 4.0
+  - type: |-
+      okfkb new-finding kb --confidence high \
+        --title "Retry storms follow a cold cache after deploys"
+    exit: 0
+    pause: 2.5
+  - type: okfkb search "cold cache" kb
+    exit: 0
+    pause: 4.0

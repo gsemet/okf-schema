@@ -10,6 +10,11 @@ frontmatter follows a schema.
 `okf-schema`. To work with a coding agent, also manually add the `okf-schema`
 skill to your project.
 
+```{image} ../_static/demo/okf-schema.gif
+:alt: okf-schema validate reports a maturity value the schema refuses and a block-style list, lint rewrites the list and prints the remaining error, a command corrects the value, and validate reports a conformant bundle
+:width: 100%
+```
+
 ## Create a bundle
 
 Run:
