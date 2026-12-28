@@ -4,6 +4,10 @@
 
 - **validate**: warn about four breaks of OKF 0.3 that passed silently
 
+### Fix
+
+- **okfreq**: report errors as errors and end without a traceback
+
 ## v0.22.0 (2026-12-27)
 
 ### Feat
