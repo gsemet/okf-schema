@@ -28,6 +28,7 @@ from tests.test_okfreq_move import CONFIG as MOVE_CONFIG
 from tests.test_okfreq_move import (
     _frontmatter,
     _generate,
+    _git,
     _log,
     _replace,
     _requirement,
@@ -1419,3 +1420,199 @@ def test_many_retired_requirements_read_each_file_as_often_as_one(tmp_path: Path
         if not requirement.search(name) and not name.startswith("requirements/mappings/"):
             assert bulk.get(name) == single[name], name
     assert len(load_requirements(many / "requirements")) == 1336 - 672
+
+
+# --- what a purge does not see --------------------------------------------------------------------
+
+ANY_CASE = r"(?i)(swrs|strs)-[a-z0-9-]+-\d+"
+ANY_CASE_CONFIG = CONFIG.replace("'[A-Za-z][A-Za-z0-9_-]*'", f"'{ANY_CASE}'")
+
+
+def _cited(result: Result) -> list[str]:
+    """Return the lines under ``Cited elsewhere``."""
+    lines = result.stdout.splitlines()
+    start = next(index for index, line in enumerate(lines) if line.startswith("Cited elsewhere"))
+    listed = []
+    for line in lines[start + 1 :]:
+        if not line.startswith("  "):
+            break
+        listed.append(line.strip())
+    return listed
+
+
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="preview", extra=[])
+@Parametrization.case(name="apply", extra=["--yes"])
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-025#S1
+def test_a_folder_outside_the_project_is_named_once(tmp_path: Path, extra: list[str]) -> None:
+    folders = [(tmp_path / f"unseen-{number}").as_posix() for number in range(4)]
+    config = CONFIG.replace(
+        "    source_dirs: [src]\n    test_dirs: [tests]\n  export:",
+        f"    source_dirs: [src, '{folders[0]}', '{folders[1]}', gone]\n"
+        f"    test_dirs: [tests, '{folders[2]}', '{folders[3]}']\n  export:",
+    )
+    for folder in folders:
+        _write(Path(folder) / "old.py", f"# @implements_req {OLD}\n")
+    project = _project(tmp_path, config)
+    before = _snapshot(project)
+
+    result = _invoke(project, *extra)
+
+    assert result.exit_code == 0, result.output
+    lines = result.stdout.splitlines()
+    start = lines.index("Cited elsewhere, not changed: 1")
+    assert lines[start - 2 : start] == [
+        "Warning: scope core: a folder of source_dirs outside the project is not scanned",
+        "Warning: scope core: a folder of test_dirs outside the project is not scanned",
+    ]
+    assert result.stdout.count("Warning: ") == 2
+    assert "unseen-" not in result.output
+    if not extra:
+        assert _snapshot(project) == before
+    for name, data in _snapshot(project).items():
+        if data != before.get(name) and data is not None and name != "requirements/config.yml":
+            assert b"unseen-" not in data and b"not scanned" not in data, name
+
+
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="preview", extra=[])
+@Parametrization.case(name="apply", extra=["--yes"])
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-025#S1
+def test_a_purged_id_in_another_letter_case_is_listed(tmp_path: Path, extra: list[str]) -> None:
+    project = _project(tmp_path, ANY_CASE_CONFIG)
+    files = {
+        "src/export.py": f"# @implements_req {OLD.lower()}\n",
+        "docs/notes.md": f"Once {OTHER.lower()}.\n",
+        # A scanned file that git ignores: only the marker scan reads it.
+        "src/build/gen.py": f"# @tests_req {GONE.lower()}#S1\n",
+    }
+    for name, text in files.items():
+        _write(project / name, text)
+    _write(project / ".gitignore", "build/\n")
+    _git(project, "init")
+
+    result = _invoke(project, *extra)
+
+    assert result.exit_code == 0, result.output
+    assert _cited(result) == [
+        f"docs/export.md:12: {OLD}",
+        f"docs/notes.md:1: {OTHER.lower()}",
+        f"src/build/gen.py:1: {GONE.lower()}",
+        f"src/export.py:1: {OLD.lower()}",
+    ]
+    for name, text in files.items():
+        assert _text(project, name) == text
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-025#S1
+def test_the_default_pattern_does_not_list_another_letter_case(tmp_path: Path) -> None:
+    project = _project(tmp_path)
+    _write(project / "src" / "export.py", f"# @implements_req {OLD.lower()}\n")
+    _write(project / "docs" / "notes.md", f"Once {OTHER.lower()}.\n")
+
+    result = _invoke(project)
+
+    assert result.stdout == PREVIEW
+
+
+def _purged_list(before: str, newline: str) -> tuple[str, str]:
+    """Return the file with the list *before* and the same file without X and Y."""
+    text = f"---\ntitle: T\nsupersedes:{before}status: s\n---\nBody.\n".replace("\n", newline)
+    view = purge_module._universal(text)
+    frontmatter, _ = purge_module.extract_frontmatter(view)
+    node = YAML(typ="safe", pure=True).compose(frontmatter)
+    return text, purge_module._apply(text, purge_module._list_edits(view, node, {_X, _Y}))
+
+
+# A, B and C stay; X and Y are purged. Each case is a list before and after the purge.
+@Parametrization.autodetect_parameters()
+@Parametrization.case(
+    name="first",
+    before=f" [\n  {_X}\n  , {_A}\n  , {_B}\n  ]\n",
+    after=f" [\n  {_A}\n  , {_B}\n  ]\n",
+)
+@Parametrization.case(
+    name="middle",
+    before=f" [\n  {_A}\n  , {_X}\n  , {_B}\n  ]\n",
+    after=f" [\n  {_A}\n  , {_B}\n  ]\n",
+)
+@Parametrization.case(
+    name="middle_commented",
+    before=f" [\n  {_A}  # a\n  , {_X}  # x\n  , {_B}  # b\n  ]\n",
+    after=f" [\n  {_A}  # a\n  , {_B}  # b\n  ]\n",
+)
+@Parametrization.case(
+    name="two_in_a_row",
+    before=f" [\n  {_A}\n  , {_X}  # x\n  , {_Y}\n  , {_B}\n  ]\n",
+    after=f" [\n  {_A}\n  , {_B}\n  ]\n",
+)
+@Parametrization.case(
+    name="last",
+    before=f" [\n  {_A}\n  , {_B}\n  , {_X}\n  ]\n",
+    after=f" [\n  {_A}\n  , {_B}\n  ]\n",
+)
+@Parametrization.case(
+    name="last_two_commented",
+    before=f" [\n  {_A}\n  , {_X}  # x\n  , {_Y}  # y\n  ]\n",
+    after=f" [\n  {_A}\n  ]\n",
+)
+@Parametrization.case(
+    name="comma_on_both_sides",
+    before=f" [\n  {_A}\n  , {_X},\n  {_B}\n  ]\n",
+    after=f" [\n  {_A}\n  , {_B}\n  ]\n",
+)
+@Parametrization.case(
+    name="comma_on_both_sides_commented",
+    before=f" [\n  {_A}\n  , {_X},  # x\n  {_B}\n  ]\n",
+    after=f" [\n  {_A}\n  , {_B}\n  ]\n",
+)
+@Parametrization.case(
+    name="comma_on_both_sides_last",
+    before=f" [\n  {_A}\n  , {_X},  # x\n  ]\n",
+    after=f" [\n  {_A}\n  ]\n",
+)
+@Parametrization.case(
+    name="comment_line_after",
+    before=f" [\n  {_A}\n  , {_X},\n  # b\n  {_B}\n  ]\n",
+    after=f" [\n  {_A}\n  , # b\n  {_B}\n  ]\n",
+)
+@Parametrization.case(
+    name="blank_line_after",
+    before=f" [\n  {_A}\n  , {_X},\n\n  {_B}\n  ]\n",
+    after=f" [\n  {_A}\n  , {_B}\n  ]\n",
+)
+@Parametrization.case(
+    name="blank_lines_and_a_comment_after",
+    before=f" [\n  {_A}\n  , {_X},  # x\n  \n\n  # b\n  {_B}\n  ]\n",
+    after=f" [\n  {_A}\n  , # b\n  {_B}\n  ]\n",
+)
+@Parametrization.case(
+    name="two_with_blank_lines_after",
+    before=f" [\n  {_A}\n  , {_X},\n\n  {_Y},\n\n  {_B}\n  ]\n",
+    after=f" [\n  {_A}\n  , {_B}\n  ]\n",
+)
+@Parametrization.case(
+    name="blank_line_before_the_end",
+    before=f" [\n  {_A}\n  , {_X},\n\n  ]\n",
+    after=f" [\n  {_A}\n\n  ]\n",
+)
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-025#S2
+def test_a_list_with_leading_commas_keeps_no_comma_alone(before: str, after: str) -> None:
+    for newline in ("\n", "\r\n", "\r"):
+        _, result = _purged_list(before, newline)
+
+        assert result == f"---\ntitle: T\nsupersedes:{after}status: s\n---\nBody.\n".replace(
+            "\n", newline
+        )
+        data = YAML(typ="safe", pure=True).load(result.split("---")[1])
+        assert data["supersedes"] == [item for item in (_A, _B, _C) if item in before]
+        assert "," not in [line.strip() for line in result.splitlines()]
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-025#S2
+def test_a_comma_that_the_author_left_alone_stays() -> None:
+    before = f" [\n  {_A}\n  ,\n  {_B}\n  , {_X}\n  ]\n"
+
+    _, result = _purged_list(before, "\n")
+
+    assert f"supersedes: [\n  {_A}\n  ,\n  {_B}\n  ]\n" in result

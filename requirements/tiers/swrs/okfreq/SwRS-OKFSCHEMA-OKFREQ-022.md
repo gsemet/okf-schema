@@ -69,7 +69,9 @@ The references carried are the relation fields, `superseded_by`, whole IDs in fr
 frontmatter text and requirement bodies, links and schema-resolved paths, and the
 markers of the configured source and test directories with their `#S<n>` fragments.
 `external_id`, `external_url`, web addresses and the history of `tiers/log.md` stay.
-IDs found in other files of the project are listed, not changed.
+IDs found in other files of the project are listed, not changed. With a
+`markers.id_pattern` that reads any letter case, a marker that names a moved ID in another
+case is carried too, and any other mention in another case is listed.
 
 ### Scenario S1: Move one requirement
 
@@ -80,6 +82,10 @@ IDs found in other files of the project are listed, not changed.
   file record both IDs, and the trace check finds nothing lost
 - AND every other byte of a source or test file is kept, and an approved requirement
   stays approved by the same owner at the same time
+- AND with a case-insensitive `markers.id_pattern`, a marker that names the old ID in another
+  letter case gets the new ID and the trace check accepts it, any other mention in another
+  case is listed as written and not changed, and a text that is exactly the ID of another
+  requirement is left to that requirement
 
 ### Scenario S2: Move many requirements at once
 
@@ -97,6 +103,10 @@ IDs found in other files of the project are listed, not changed.
   requirements that name a moved one with the approved ones that cite it marked, the
   markers per file, the IDs cited elsewhere and a change of owner of an approved
   requirement
+- AND it says, each only when there is one and again with `--yes`, that a folder of the
+  source or test directories outside the project is not scanned, without its path; each
+  `W008` warning that `okfreq validate` gives only after the move; and each reference
+  definition whose path should change and is not computed again, with its file and line
 
 ### Scenario S4: Refuse a move
 

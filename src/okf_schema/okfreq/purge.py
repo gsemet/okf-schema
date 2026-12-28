@@ -30,6 +30,7 @@ from __future__ import annotations
 import os
 import re
 from bisect import bisect_right
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -60,6 +61,7 @@ from okf_schema.okfreq.move import (
     _GENERATED_RELATIONS,
     _LINE_BREAK,
     _all_or_nothing,
+    _any_case,
     _apply,
     _as_scanned,
     _Change,
@@ -77,6 +79,7 @@ from okf_schema.okfreq.move import (
     _mapping_bytes,
     _mapping_target,
     _newline,
+    _not_scanned,
     _real,
     _remove,
     _Requirements,
@@ -236,20 +239,33 @@ def _replacement_of(
 
 
 def _marked(
+    root: Path,
     config: dict[str, Any],
     project: Path,
     identifiers: set[str],
+    existing: Iterable[str],
     known: dict[str, _Text],
-) -> dict[str, list[str]]:
-    """Return ``file:line`` of every marker that names one of *identifiers*.
+) -> tuple[dict[str, list[str]], list[tuple[str, int, str]], list[str]]:
+    """Return the markers that name one of *identifiers*, and what the scan does not see.
 
     Every configured keyword counts, in source and in test folders alike. The scanned files
     join *known*, so that they are read once.
+
+    Returns:
+        ``file:line`` of the markers of each ID; then, with a case-insensitive
+        ``markers.id_pattern``, the markers outside the bundle that name one in another letter
+        case and are none of *existing*; then the warnings of the folders not scanned.
     """
     pattern = _marker_pattern(config)
     found: dict[str, set[tuple[str, int]]] = {}
+    folded = {item.casefold() for item in identifiers} if _any_case(config) else set()
+    exact = set(existing)
+    respelled: list[tuple[str, int, str]] = []
+    bundle = _real(root)
+    warnings: list[str | None] = []
     seen: set[str] = set()
-    for _, _, files, _ in _scanned_directories(config, project):
+    for _, _, files, warning in _scanned_directories(config, project):
+        warnings.append(warning)
         for file in files:
             real = _real(file)
             if real in seen:
@@ -260,13 +276,25 @@ def _marked(
                 known.setdefault(real, _Text(text, [], [], file))
             view, _ = _as_scanned(text)
             for match in pattern.finditer(view):
-                if match["identifier"] in identifiers:
-                    line = view.count("\n", 0, match.start("identifier")) + 1
-                    found.setdefault(match["identifier"], set()).add((_shown(file, project), line))
-    return {
+                identifier = match["identifier"]
+                blocking = identifier in identifiers
+                if not blocking and (
+                    identifier.casefold() not in folded
+                    or identifier in exact
+                    or _within(real, bundle)  # the citations of the bundle are read apart
+                ):
+                    continue
+                name = _shown(file, project)
+                line = view.count("\n", 0, match.start("identifier")) + 1
+                if blocking:
+                    found.setdefault(identifier, set()).add((name, line))
+                else:
+                    respelled.append((name, line, identifier))
+    markers = {
         identifier: [f"{name}:{line}" for name, line in sorted(places)]
         for identifier, places in found.items()
     }
+    return markers, respelled, _not_scanned(warnings)
 
 
 def _field_at(node: Node | None, position: int) -> str:
@@ -308,9 +336,19 @@ def _flow_item_cuts(
     comma = following.end() if flow.startswith(",", following.end()) else None
     line = flow.rfind("\n", 0, start) + 1
     line_end = _ITEM_LINE_END.match(flow, end)
-    if line_end and not flow[line:start].strip() and (comma is None or line_end[1]):
+    leading = flow[line:start].strip()
+    if line_end and not leading and (comma is None or line_end[1]):
         # Alone on its line: the line leaves, as in a block list.
         return [(line, line_end.end())]
+    if line_end and leading == ",":
+        # Alone with a leading comma: the line leaves too, so that no comma stays alone.
+        rest = _FLOW_BLANKS.match(flow, line_end.end())
+        assert rest is not None  # it matches the empty text too
+        if not line_end[1] or flow.startswith("]", rest.end()):
+            return [(line, line_end.end())]
+        # It ends with a comma too: the leading one then separates what follows, so blank
+        # lines leave with the item.
+        return [(start, len(flow) - len(flow[line_end.end() :].lstrip()))]
     if comma is None:
         if previous_end is not None:
             blanks = _FLOW_BLANKS.match(flow, previous_end)
@@ -451,6 +489,7 @@ def _report(
     changed: list[str],
     cited: list[tuple[str, int, str]],
     log_links: int,
+    warnings: list[str],
 ) -> list[str]:
     lines = [
         f"To purge: {_counted(len(plan.purged), 'requirement')} ({_totals(plan.purged)}), {where}"
@@ -466,6 +505,7 @@ def _report(
         lines.append(f"  {item.identifier} ({state}): {_shown(item.file, plan.project)}")
     lines.append(f"Requirements whose generated fields change: {len(changed)}")
     lines.extend(f"  {name}" for name in sorted(changed, key=natural_key))
+    lines.extend(warnings)
     lines.append(f"Cited elsewhere, not changed: {len(cited)}")
     lines.extend(f"  {name}:{line}: {identifier}" for name, line, identifier in cited)
     if log_links:
@@ -489,6 +529,9 @@ def plan_purge(
     .. versionchanged:: 0.23.0
         A bundle without ``config.yml`` raises :class:`RequirementError` instead of
         ``FileNotFoundError``.
+        The report names the folders outside the project, which are not scanned, and with a
+        case-insensitive ``markers.id_pattern`` lists the purged IDs in another letter case.
+        No line with only a comma is left in a list with leading commas.
 
     Args:
         root:
@@ -568,7 +611,7 @@ def plan_purge(
     purged = set(selected)
     pattern = _id_regex(purged)
     known: dict[str, _Text] = {}
-    markers = _marked(config, project, purged, known)
+    markers, respelled, warnings = _marked(root, config, project, purged, requirements, known)
     # The rewriting of a move finds every citation: each purged file gets a target that no
     # text names, so that every way of writing it is an edit. Nothing is written from them.
     context = _Requirements(
@@ -692,8 +735,15 @@ def plan_purge(
     ]
     if problems:
         raise RequirementError("\n".join(problems))
-    cited = _cited(plan, context.escaped, known, plan.removed)
-    plan.report = _report(plan, where, changed, cited, log_links)
+    cited = _cited(
+        plan,
+        _id_regex(purged, escapes=True, any_case=_any_case(config)),
+        known,
+        plan.removed,
+        others=frozenset(requirements).difference(purged),
+        found=respelled,
+    )
+    plan.report = _report(plan, where, changed, cited, log_links, warnings)
     return plan
 
 

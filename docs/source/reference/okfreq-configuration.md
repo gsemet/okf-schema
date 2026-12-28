@@ -105,7 +105,8 @@ place the marker in the file itself instead of forcing a misleading code marker.
 
 A relative entry may lead out of the project, such as `../shared/src`. A folder given as an absolute
 path outside the project is not scanned, and no such path is written into a requirement. The scan
-warning, in the `warnings` of `okfreq trace --json`, names no path.
+warning, in the `warnings` of `okfreq trace --json` and in the report of
+{ref}`okfreq move <okfreq-move>` and {ref}`okfreq purge <okfreq-purge>`, names no path.
 
 (okfreq-strs-test-coverage-modes)=
 

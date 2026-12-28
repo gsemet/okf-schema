@@ -12,7 +12,7 @@ import subprocess
 import sys
 import tempfile
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -1859,3 +1859,495 @@ def test_a_closed_folder_of_copies_is_removed_without_a_warning(
 
     assert result.stderr == ""
     assert not list((tmp_path / "temporary").iterdir())
+
+
+# --- what a move does not see or rewrite ----------------------------------------------------------
+
+ANY_CASE = r"(?i)(swrs|strs)-[a-z0-9-]+-\d+"
+LOWER = MOVED.lower()
+
+
+def _outside(scope: str, key: str) -> str:
+    return f"Warning: scope {scope}: a folder of {key} outside the project is not scanned"
+
+
+def _by_hand(result: Result) -> list[str]:
+    """Return the lines under ``Link definitions to check by hand``, checking their count."""
+    lines = result.stdout.splitlines()
+    for index, line in enumerate(lines):
+        if line.startswith("Link definitions to check by hand: "):
+            listed = []
+            for entry in lines[index + 1 :]:
+                if not entry.startswith("  "):
+                    break
+                listed.append(entry.strip())
+            assert line == f"Link definitions to check by hand: {len(listed)}"
+            return listed
+    return []
+
+
+def _any_case_project(tmp_path: Path) -> Path:
+    """Return the sample project with an ``id_pattern`` that reads IDs in any letter case."""
+    config = CONFIG.replace("'[A-Za-z][A-Za-z0-9_-]*'", f"'{ANY_CASE}'")
+    assert config != CONFIG
+    return _project(tmp_path, config=config)
+
+
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="preview", extra=[])
+@Parametrization.case(name="apply", extra=["--yes"])
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-022#S3
+def test_a_folder_outside_the_project_is_named_once(tmp_path: Path, extra: list[str]) -> None:
+    folders = [(tmp_path / f"unseen-{number}").as_posix() for number in range(4)]
+    config = CONFIG.replace(
+        "    source_dirs: [src]\n    test_dirs: [tests]\n  export:",
+        f"    source_dirs: [src, '{folders[0]}', '{folders[1]}', gone]\n"
+        f"    test_dirs: [tests, '{folders[2]}', '{folders[3]}']\n  export:",
+    )
+    for folder in folders:
+        _write(Path(folder) / "old.py", f"{IMPLEMENTS} {MOVED}\n")
+    project = _project(tmp_path, config=config)
+    before = _snapshot(project)
+
+    result = _move(project, MOVED, "export", *extra)
+
+    assert result.exit_code == 0, result.output
+    lines = result.stdout.splitlines()
+    start = lines.index("Markers: 5 in 2 files")
+    assert lines[start + 3 : start + 6] == [
+        _outside("core", "source_dirs"),
+        _outside("core", "test_dirs"),
+        "Cited elsewhere, not changed: 2",
+    ]
+    assert result.stdout.count("Warning: ") == 2
+    assert "unseen-" not in result.output
+    after = _snapshot(project)
+    # config.yml names the folders already: only its retired IDs differ.
+    settings = before.pop("requirements/config.yml")
+    assert settings is not None
+    written = after.pop("requirements/config.yml")
+    if extra:
+        settings = settings.replace(b"retired_ids: []", f"retired_ids: [{MOVED}]".encode())
+    assert written == settings
+    for name, data in after.items():
+        if data != before.get(name):
+            assert data is None or (b"unseen-" not in data and b"not scanned" not in data), name
+    for folder in folders:
+        assert (Path(folder) / "old.py").read_text(encoding="utf-8").endswith(f"{MOVED}\n")
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-022#S1
+def test_a_marker_in_another_letter_case_follows(tmp_path: Path) -> None:
+    project = _any_case_project(tmp_path)
+    tests = project / "tests" / "test_export.py"
+    tests.write_bytes(tests.read_bytes() + f"{TESTS} {LOWER}#S1  # kept\r\n".encode())
+    _write(project / "docs" / "notes.md", f"# Notes\n\nSee {LOWER}.\n")
+    _replace(project / CITER_FILE, f"rows of {MOVED}.\n", f"rows of {MOVED}.\nAlso {LOWER}.\n")
+    markers = tests.read_bytes()
+    citer = _text(project, CITER_FILE)
+    line = citer.split("\n").index(f"Also {LOWER}.") + 1
+
+    preview = _move(project)
+    result = _moved(project)
+
+    for output in (preview, result):
+        assert "Markers: 6 in 2 files\n  src/export.py: 1\n  tests/test_export.py: 5\n" in (
+            output.stdout
+        )
+        assert f"{CITER_FILE}:{line}: {LOWER}" in _listed(output)
+        assert f"docs/notes.md:3: {LOWER}" in _listed(output)
+    assert "Trace check: " in result.stdout
+    assert tests.read_bytes() == markers.replace(MOVED.encode(), NEW.encode()).replace(
+        LOWER.encode(), NEW.encode()
+    )
+    assert f"Also {LOWER}.\n" in _text(project, CITER_FILE)
+    assert _text(project, "docs/notes.md") == f"# Notes\n\nSee {LOWER}.\n"
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-022#S1
+def test_an_id_that_names_another_requirement_exactly_is_that_one(tmp_path: Path) -> None:
+    project = _any_case_project(tmp_path)
+    # Another scope folder: some file systems do not tell the two file names apart.
+    _requirement(project, LOWER, "Twin rows", scope="export", exempt=True)
+    tests = project / "tests" / "test_export.py"
+    tests.write_bytes(tests.read_bytes() + f"{TESTS} {LOWER}\n".encode())
+    _write(project / "docs" / "notes.md", f"See {LOWER}.\n")
+
+    result = _moved(project)
+
+    assert "Markers: 5 in 2 files\n" in result.stdout
+    assert f"{TESTS} {LOWER}\n" in _text(project, "tests/test_export.py")
+    assert not [entry for entry in _listed(result) if entry.endswith(LOWER)]
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-022#S5
+def test_a_lost_marker_fails_the_check_with_markers_of_another_case(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = _any_case_project(tmp_path)
+    tests = project / "tests" / "test_export.py"
+    tests.write_bytes(tests.read_bytes() + f"{TESTS} {LOWER}#S3\n".encode())
+    before = _snapshot(project)
+    original = move_module._write
+
+    def lose_a_marker(step: str, path: Path, data: bytes) -> None:
+        if path.name == "export.py":
+            data = b""
+        original(step, path, data)
+
+    monkeypatch.setattr(move_module, "_write", lose_a_marker)
+
+    result = _move(project, MOVED, "export", "--yes")
+
+    assert result.exit_code == 1, result.output
+    assert "src/export.py" in result.stderr
+    assert "Nothing was changed." in result.stderr
+    assert _snapshot(project) == before
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-022#S1
+def test_the_default_pattern_keeps_the_letter_case_apart(tmp_path: Path) -> None:
+    project = _project(tmp_path)
+    tests = project / "tests" / "test_export.py"
+    tests.write_bytes(tests.read_bytes() + f"{TESTS} {LOWER}\n".encode())
+    _write(project / "docs" / "notes.md", f"See {LOWER}.\n")
+
+    result = _moved(project)
+
+    assert "Markers: 5 in 2 files\n" in result.stdout
+    assert f"{TESTS} {LOWER}\n" in _text(project, "tests/test_export.py")
+    assert not [entry for entry in _listed(result) if LOWER in entry]
+
+
+def _followed(project: Path, scope: str) -> None:
+    _replace(
+        project / "requirements" / "config.yml",
+        f"    folder: {scope}\n",
+        f"    folder: {scope}\n    follows: {{name: DO-178C}}\n",
+    )
+
+
+DEVIATION = "known_deviation: Rows are not reviewed.\n"
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-022#S3
+def test_a_w008_that_the_move_adds_is_announced(tmp_path: Path) -> None:
+    project = _project(tmp_path, moved=DEVIATION)
+    _followed(project, "core")
+    assert not [line for line in _validate(project) if line.startswith("W008 ")]
+
+    preview = _move(project)
+    result = _moved(project)
+
+    found = [line for line in _validate(project) if line.startswith("W008 ")]
+    assert len(found) == 1
+    for output in (preview, result):
+        lines = output.stdout.splitlines()
+        (warning,) = [line for line in lines if line.startswith("W008 ")]
+        assert warning.startswith(f"W008 {NEW_FILE}: {NEW} has a known_deviation")
+        assert warning.split(".md: ")[1] == found[0].split(".md: ")[1]
+        assert lines[lines.index(warning) + 1] == "Cited elsewhere, not changed: 2"
+
+
+@Parametrization.autodetect_parameters()
+@Parametrization.case(
+    name="target_follows", followed=["core", "export"], moved=DEVIATION, retired=False
+)
+@Parametrization.case(name="source_followed_none", followed=[], moved=DEVIATION, retired=False)
+@Parametrization.case(name="retired", followed=["core"], moved=DEVIATION, retired=True)
+@Parametrization.case(name="no_deviation", followed=["core"], moved="", retired=False)
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-022#S3
+def test_a_move_that_adds_no_w008_announces_none(
+    tmp_path: Path, followed: list[str], moved: str, retired: bool
+) -> None:
+    project = _project(tmp_path, moved=moved)
+    for scope in followed:
+        _followed(project, scope)
+    if retired:
+        _replace(project / OLD_FILE, "req_lifecycle: approved", "req_lifecycle: deprecated")
+
+    preview = _move(project)
+    result = _moved(project)
+
+    assert "W008" not in preview.output + result.output
+
+
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="next_line", place="[a]:\n{to}\n", listed=False)
+@Parametrization.case(name="in_a_quote", place="> [a]: {to}\n", listed=False)
+@Parametrization.case(name="on_a_list_marker", place="- [a]: {to}\n", listed=False)
+@Parametrization.case(name="in_a_list_item", place="- item\n\n    [a]: {to}\n", listed=False)
+@Parametrization.case(name="after_a_comment", place="<!--\nnote\n-->\n[a]: {to}\n", listed=False)
+@Parametrization.case(name="after_indented_code", place="    code\n[a]: {to}\n", listed=False)
+@Parametrization.case(
+    name="after_one_of_these", place="- [w]: https://x.org\n[a]: {to}\n", listed=False
+)
+@Parametrization.case(name="after_a_tab", place=">\t[a]: {to}\n", listed=True)
+@Parametrization.case(
+    name="indented_after_another", place="[w]: https://x.org\n    [a]: {to}\n", listed=True
+)
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-022#S1
+def test_a_definition_in_an_unusual_place_is_computed_or_listed(
+    tmp_path: Path, place: str, listed: bool
+) -> None:
+    """A path is computed again, but after a tab or indented after another definition."""
+    # A link of the moved file to a file that stays, and a link to the moved file.
+    out = f"{CITER}.md"
+    into = f"{MOVED}.md"
+    project = _project(tmp_path, body=place.format(to=out))
+    citer = project / CITER_FILE
+    citer.write_bytes(citer.read_bytes() + b"\n" + place.format(to=into).encode())
+    lines = {
+        NEW_FILE: _text(project, OLD_FILE).split("\n").index(_line_with(place, out)) + 1,
+        CITER_FILE: _text(project, CITER_FILE).split("\n").index(_line_with(place, into)) + 1,
+    }
+
+    preview = _move(project)
+    result = _moved(project)
+
+    if listed:
+        expected = sorted(
+            [f"{NEW_FILE}:{lines[NEW_FILE]}: {out}", f"{CITER_FILE}:{lines[CITER_FILE]}: {into}"]
+        )
+        assert _by_hand(preview) == _by_hand(result) == expected
+        return
+    assert "Link definitions" not in preview.output + result.output
+    outward = f"../core/{CITER}.md"
+    inward = f"../export/{NEW}.md"
+    assert place.format(to=outward) in _text(project, NEW_FILE)
+    assert place.format(to=inward) in _text(project, CITER_FILE)
+    assert ((project / NEW_FILE).parent / outward).is_file()
+    assert (citer.parent / inward).is_file()
+
+
+def _line_with(place: str, destination: str) -> str:
+    return next(line for line in place.format(to=destination).split("\n") if destination in line)
+
+
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="in_a_label", place="[a\tb]: {to}\n", listed=False)
+@Parametrization.case(name="on_a_later_label_line", place="[a\n2.\tb]: {to}\nAfter\n", listed=False)
+@Parametrization.case(name="indented_label_line", place="[a\n\tb]: {to}\nAfter\n", listed=False)
+@Parametrization.case(name="indented_destination", place="[a]:\n\t{to}\nAfter\n", listed=False)
+@Parametrization.case(name="after_the_colon", place="[a]:\t{to}\t'T'\n", listed=False)
+@Parametrization.case(name="quoted_label_line", place="> [a\n>\t2.\tb]: {to}\n", listed=False)
+@Parametrization.case(name="quoted_destination", place="> [a]:\n>\t{to}\n", listed=False)
+@Parametrization.case(name="listed_label_line", place="- [a\n\t2.\tb]: {to}\n", listed=False)
+@Parametrization.case(name="listed_destination", place="1. [a]:\n\t{to}\n", listed=False)
+@Parametrization.case(name="before_a_quote", place=">\t[a]: {to}\n", listed=True)
+@Parametrization.case(name="before_a_list_item", place="-\t[a]: {to}\n", listed=True)
+@Parametrization.case(name="before_the_definition", place="- item\n\n\t[a]: {to}\n", listed=True)
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-022#S1
+def test_a_tab_never_shifts_what_a_move_writes(tmp_path: Path, place: str, listed: bool) -> None:
+    """Each file holds its old text, with the path computed again or listed, in every ending."""
+    out = f"{CITER}.md"
+    outward = f"../core/{CITER}.md"
+    for ending in ENDINGS.values():
+        project = _project(
+            tmp_path / str(len(ending)) / str(ord(ending[0])), body=place.format(to=out)
+        )
+        _end_lines_with(project, ending)
+
+        result = _moved(project)
+
+        kept = place.format(to=out if listed else outward)
+        assert kept.replace("\n", ending).encode() in (project / NEW_FILE).read_bytes()
+        if listed:
+            (entry,) = _by_hand(result)
+            assert entry.endswith(f": {out}")
+        else:
+            assert "Link definitions" not in result.output
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-022#S1
+def test_a_span_that_is_not_the_destination_is_listed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    body = f"> [a]: {CITER}.md\n"
+    project = _project(tmp_path, body=body)
+    found = move_module._block_definitions
+
+    def shifted(text: str) -> Iterator[tuple[int, int, int, str, bool]]:
+        for position, start, end, destination, sure in found(text):
+            yield position, start + 1, end + 1, destination, sure
+
+    monkeypatch.setattr(move_module, "_block_definitions", shifted)
+
+    result = _moved(project)
+
+    assert body in _text(project, NEW_FILE)
+    (entry,) = _by_hand(result)
+    assert entry.endswith(f": {CITER}.md")
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-022#S1
+def test_a_link_inside_a_destination_is_rewritten_alone(tmp_path: Path) -> None:
+    project = _project(tmp_path, body=f"> [a]: x/]({CITER}.md)\n")
+
+    result = _moved(project)
+
+    assert f"> [a]: x/](../core/{CITER}.md)\n" in _text(project, NEW_FILE)
+    (entry,) = _by_hand(result)
+    assert entry.endswith(f": x/]({CITER}.md)")
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-022#S1
+def test_contiguous_definitions_are_read_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = []
+    followed = move_module._continued
+
+    def counted(line: str, containers: Sequence[int | None]) -> tuple[int, int]:
+        calls.append(line)
+        return followed(line, containers)
+
+    monkeypatch.setattr(move_module, "_continued", counted)
+    body = "".join(f"[a{number}]: x{number}.md\n" for number in range(500))
+
+    definitions = list(move_module._block_definitions(body))
+
+    assert [destination for *_, destination, _ in definitions] == [
+        f"x{number}.md" for number in range(500)
+    ]
+    assert len(calls) <= 3 * len(definitions)  # once to follow the blocks, once to read
+
+
+@Parametrization.autodetect_parameters()
+@Parametrization.case(
+    name="brackets_in_a_quote", first="> [u]: https://x.org/<id>\n> ", listed=False
+)
+@Parametrization.case(
+    name="brackets_on_a_list_marker", first="- [u]: https://x.org/<id>\n  ", listed=False
+)
+@Parametrization.case(
+    name="brackets_at_the_margin", first="[u]: https://x.org/<id>\n", listed=False
+)
+@Parametrization.case(
+    name="parentheses_in_a_quote", first="> [u]: https://x.org/a(b(c))\n> ", listed=False
+)
+@Parametrization.case(
+    name="parentheses_on_a_list_marker", first="- [u]: https://x.org/a(b(c))\n  ", listed=False
+)
+@Parametrization.case(
+    name="parentheses_at_the_margin", first="[u]: https://x.org/a(b(c))\n", listed=False
+)
+@Parametrization.case(
+    name="brackets_before_a_tab", first="> [u]: https://x.org/<id>\n>\t", listed=True
+)
+@Parametrization.case(
+    name="parentheses_before_an_indent", first="[u]: https://x.org/a(b(c))\n    ", listed=True
+)
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-022#S1
+def test_a_definition_does_not_hide_the_one_after_it(
+    tmp_path: Path, first: str, listed: bool
+) -> None:
+    project = _project(tmp_path, body=f"{first}[a]: {CITER}.md\n")
+
+    result = _moved(project)
+
+    if listed:
+        (entry,) = _by_hand(result)
+        assert entry.startswith(f"{NEW_FILE}:")
+        assert entry.endswith(f": {CITER}.md")
+    else:
+        assert f"{first}[a]: ../core/{CITER}.md\n" in _text(project, NEW_FILE)
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-022#S1
+def test_indented_code_after_an_empty_item_keeps_its_path(tmp_path: Path) -> None:
+    body = f"-\n\n    [a]: ../core/{CITER}.md\n"
+    project = _project(tmp_path, body=body)
+
+    result = _moved(project)
+
+    assert "Link definitions" not in result.output
+    assert body in _text(project, NEW_FILE)
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-022#S3
+def test_text_that_stays_text_is_not_listed(tmp_path: Path) -> None:
+    prose = (
+        "> [Note]: values are rounded\n\n"
+        "- [Status]: deprecated\n\n"
+        f"Running paragraph\n> quoted\n[See]: docs/later.md\n{CITER}.md\n\n"
+        f"```\n> [a]: {CITER}.md\n```\n\n"
+        f"- item\n\n  ```\n  [b]: {CITER}.md\n  ```\n\n"
+        f"Text `[c]:\n{CITER}.md` here.\n"
+    )
+    project = _project(tmp_path, body=prose)
+
+    result = _move(project)
+
+    assert result.exit_code == 0, result.output
+    assert "Link definitions" not in result.output
+
+
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="two_quotes", body="> > [a]: x.md\n", found=["x.md"])
+@Parametrization.case(name="quote_in_a_list", body="1. > [a]: x.md\n", found=["x.md"])
+@Parametrization.case(name="quote_next_line", body="> [a]:\n> x.md 'T'\n", found=["x.md"])
+@Parametrization.case(name="lazy_next_line", body="> [a]:\nx.md\n", found=["x.md"])
+@Parametrization.case(name="angle", body="- [a]: <my x.md>\n", found=["my x.md"])
+@Parametrization.case(name="after_a_heading", body="# H\n[a]: x.md\n", found=["x.md"])
+@Parametrization.case(name="after_a_setext_heading", body="H\n===\n[a]: x.md\n", found=["x.md"])
+@Parametrization.case(name="after_a_break", body="***\n[a]: x.md\n", found=["x.md"])
+@Parametrization.case(name="after_a_fence", body="```\ny\n```\n[a]: x.md\n", found=["x.md"])
+@Parametrization.case(name="fence_left_with_a_quote", body="> ```\n[a]: x.md\n", found=["x.md"])
+@Parametrization.case(name="html_to_a_blank", body="<div>\n\n[a]: x.md\n", found=["x.md"])
+@Parametrization.case(name="after_a_tag", body="<em>\n\n[a]: x.md\n", found=["x.md"])
+@Parametrization.case(name="second_item", body="- one\n- [a]: x.md\n", found=["x.md"])
+@Parametrization.case(name="nested_item", body="- one\n  - [a]: x.md\n", found=["x.md"])
+@Parametrization.case(name="after_an_empty_item", body="-\n  [a]: x.md\n", found=["x.md"])
+@Parametrization.case(name="item_after_text", body="text\n- [a]: x.md\n", found=["x.md"])
+@Parametrization.case(name="in_a_paragraph", body="text\n[a]: x.md\n", found=[])
+@Parametrization.case(name="number_after_text", body="text\n2. [a]: x.md\n", found=[])
+@Parametrization.case(name="lazy_line_of_a_quote", body="> text\n[a]: x.md\n", found=[])
+@Parametrization.case(name="in_a_fence", body="~~~\n[a]: x.md\n~~~\n", found=[])
+@Parametrization.case(name="in_a_quoted_fence", body="> ```\n> [a]: x.md\n", found=[])
+@Parametrization.case(name="in_a_comment", body="<!--\n[a]: x.md\n-->\n", found=[])
+@Parametrization.case(name="in_a_block_tag", body="<div>\n[a]: x.md\n", found=[])
+@Parametrization.case(name="in_a_tag", body="<em>\n[a]: x.md\n", found=[])
+@Parametrization.case(name="indented_code", body="    [a]: x.md\n", found=[])
+@Parametrization.case(name="code_in_an_item", body="-\n\n      [a]: x.md\n", found=[])
+@Parametrization.case(name="code_after_an_empty_item", body="-\n\n    [a]: x.md\n", found=[])
+@Parametrization.case(
+    name="code_after_an_empty_quoted_item", body="> -\n>\n>     [a]: x.md\n", found=[]
+)
+@Parametrization.case(
+    name="after_an_empty_item_and_a_blank", body="-\n\n  [a]: x.md\n", found=["x.md"]
+)
+@Parametrization.case(
+    name="after_nested_parentheses",
+    body="> [u]: a(b(c)).md\n> [a]: x.md\n",
+    found=["a(b(c)).md", "x.md"],
+)
+@Parametrization.case(
+    name="after_brackets_in_a_url",
+    body="- [u]: http://x/<id>\n  [a]: x.md\n",
+    found=["http://x/<id>", "x.md"],
+)
+@Parametrization.case(name="arrow_as_destination", body="[a]:\n-->\n", found=["-->"])
+@Parametrization.case(name="open_parenthesis", body="> [a]: x((y).md\n", found=[])
+@Parametrization.case(name="closing_parenthesis", body="> [a]: x).md\n", found=[])
+@Parametrization.case(
+    name="underline_after_a_label", body="> [a]:\n> ===\n> [b]: y.md\n", found=["y.md"]
+)
+@Parametrization.case(name="underline_in_a_label", body="- [a\n  -\n  b]: x.md\n", found=[])
+@Parametrization.case(name="footnote", body="[^a]: x.md\n", found=[])
+@Parametrization.case(name="blank_label", body="[ ]: x.md\n", found=[])
+@Parametrization.case(name="words_after", body="> [a]: x.md and more\n", found=[])
+@Parametrization.case(name="backticks_are_no_fence", body="[a\n```a`b\n]: x.md\n", found=["x.md"])
+@Parametrization.case(name="lazy_backticks", body="> [a]:\n```a`b\n", found=["```a`b"])
+@Parametrization.case(name="tildes_are_a_fence", body="[a\n~~~a`b\n]: x.md\n", found=[])
+@Parametrization.case(
+    name="after_a_lazy_tag", body="> text\n<x-tag>\n- [a]: x.md\n", found=["x.md"]
+)
+@Parametrization.case(name="lazy_line_after_a_tag", body="> text\n<x-tag>\n[a]: x.md\n", found=[])
+@Parametrization.case(name="tab_in_a_label", body="[a\n2.\tb]: x.md\nAfter\n", found=["x.md"])
+@Parametrization.case(name="tabs_in_a_quote", body="> [a\n>\t2.\tb]:\n>\t\tx.md\n", found=["x.md"])
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-022#S1
+def test_definitions_are_found_where_commonmark_reads_them(body: str, found: list[str]) -> None:
+    for text in (body.replace("\n", ending) for ending in ENDINGS.values()):
+        definitions = list(move_module._block_definitions(text))
+
+        assert [destination for _, _, _, destination, _ in definitions] == found
+        assert all(text[start:end] == value for _, start, end, value, _ in definitions)

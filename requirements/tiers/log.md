@@ -2,6 +2,18 @@
 
 ## 2026-12-28
 
+### `okfreq move` and `okfreq purge` say what they did not see or rewrite
+
+- Why: a folder outside the project was not scanned without a word, an ID in another letter
+  case was left behind, a move could add a `W008` and leave a reference definition pointing
+  nowhere unsaid, and a purge left lines with only a comma (CR-136).
+- Changed: [SwRS-OKFSCHEMA-OKFREQ-022](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-022.md) (S1 and S3)
+  and [SwRS-OKFSCHEMA-OKFREQ-025](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-025.md) (S1 and S2).
+  Lifecycles unchanged.
+- Decision: a reference definition is computed again where CommonMark reads one, without a
+  Markdown parser at run time; one behind a tab, or indented four spaces or more after
+  another definition, is listed for the user instead.
+
 ### Unreadable files and impossible dates give an error
 
 - Why: a `.md` file that is not UTF-8, or a date such as `2026-13-45`, ended in a traceback, and
