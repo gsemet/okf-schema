@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **okfreq**: say what move and purge did not see or rewrite
 - **validate**: warn about four breaks of OKF 0.3 that passed silently
 
 ### Fix
