@@ -9,7 +9,6 @@ exit codes.
 from __future__ import annotations
 
 import datetime
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -19,7 +18,12 @@ from okf_schema import __version__
 from okf_schema._internal.findings_output import echo_findings, echo_unreadable
 from okf_schema._internal.models import BundleStats
 from okf_schema._internal.reading import unreadable_file
-from okf_schema._internal.utils import RESERVED_FILES, BundleBoundaryError, unreadable_findings
+from okf_schema._internal.utils import (
+    RESERVED_FILES,
+    BundleBoundaryError,
+    unreadable_findings,
+    use_utf8_output,
+)
 from okf_schema._internal.yaml import make_yaml
 from okf_schema.api import (
     _resolve_concept_file,
@@ -60,12 +64,7 @@ class _HelpGroup(click.Group):
 
 # Force UTF-8 output so Unicode characters (e.g. backlink arrows)
 # print correctly on Windows consoles that default to cp1252.
-_stdout: Any = sys.stdout
-if hasattr(_stdout, "reconfigure"):
-    _stdout.reconfigure(encoding="utf-8")
-_stderr: Any = sys.stderr
-if hasattr(_stderr, "reconfigure"):
-    _stderr.reconfigure(encoding="utf-8")
+use_utf8_output()
 
 
 @click.group(

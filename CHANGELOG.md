@@ -3,6 +3,7 @@
 ### Fix
 
 - **okfkb**: write nothing with `update --check` and `--diff`, and report the indexes and rewritten links
+- **okfkb**: write UTF-8 output, as `okf-schema` does, instead of a `UnicodeEncodeError` on a redirected Windows output
 - **okfreq**: name the cause of an unreadable base requirement schema
 
 ## v0.23.0 (2026-12-28)

@@ -12,6 +12,9 @@
   Lifecycles unchanged.
 - Decision: a pending index or rewritten link makes `--check` exit 1, as a pending lint fix
   does; a skipped index does not.
+- Added: scenario S7 of SwRS-OKFSCHEMA-OKFKB-004. `okfkb` writes UTF-8 as `okf-schema`
+  does: on a redirected Windows output, `--diff` of a title outside cp1252 and the
+  `Superseded links` line ended in a `UnicodeEncodeError`.
 
 ### `okfreq move` and `okfreq purge` say what they did not see or rewrite
 

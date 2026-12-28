@@ -536,7 +536,7 @@ A file that cannot be read (not UTF-8, or a frontmatter value such as the date
 Save the file as UTF-8, or correct the value; do not rewrite it from a guess of its
 encoding. A requirement schema file with either fault gives `W17`, and a command that needs
 it, `base.schema.yaml` included, says `missing requirement schema … (W17 …)`. The same line
-with no `W17` means the file is absent.
+with no `W17` means the file is absent or holds no schema (empty, or comments only).
 
 For structural errors repair the indicated file, do not delete it to reduce the
 error count. For `E10` fix the target, filename ambiguity, or annotation; for
