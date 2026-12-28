@@ -53,6 +53,8 @@ look at where or how a test runs. See
 |---|---|---|---|
 | SwRS is test-covered when | at least one `@tests_req SwRS-ID` (any suffix) | same | no `scenarios:`: at least one fragmentless `@tests_req`; with `scenarios:`: every declared `S<n>` has a `@tests_req SwRS-ID#S<n>` |
 | StRS is covered when | it has a linked SwRS and all are covered | same, plus one `@tests_req StRS-ID` (any suffix) | same linked-SwRS rule (a SwRS with a justified `annotation_exemption` counts as `exempt`), plus **accepted** or a justified whole-StRS acceptance waiver |
+| A linked SwRS with `annotation_exemption` | is covered with a test marker, `missing` without | same | counts as `exempt` with its `exemption_reason`, with or without a test |
+| A retired SwRS (`superseded`, `deprecated`, `archived`) | is not linked: a StRS whose SwRS are all retired is `missing` | same | same |
 | `@tests_req` on a StRS | no effect on coverage | the StRS validation test | the **tested** counter (per path, or fragmentless without `scenarios:`) |
 | `@accepts_req` | counts toward nothing | counts toward nothing | the **accepted** counter (per path, or fragmentless without `scenarios:`); an error on a SwRS |
 | `scenarios:` and `#S<n>` | accepted, nothing required | accepted, nothing required | declared paths and transitions, fragments mandatory when declared |

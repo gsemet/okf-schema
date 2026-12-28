@@ -2,6 +2,21 @@
 
 ## 2026-12-28
 
+### The reports leave out retired requirements and read the tests of exempt ones
+
+- Why: a use case read `missing` in the JSON and Markdown reports for a superseded
+  behavior, or for an exempt one that had a test, while the HTML read the first case
+  as tested; retired requirements also counted as coverage targets (CR-139).
+- Changed: [SwRS-OKFSCHEMA-OKFREQ-004](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-004.md) (new
+  scenarios S6 and S7) and
+  [SwRS-OKFSCHEMA-OKFREQ-016](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-016.md) (S10: the
+  three reports now agree). Lifecycles unchanged.
+- Decision: in the two linked-SwRS modes an exempt SwRS with no test still keeps its
+  use case `missing`, and `format_version` stays 3.
+- Also: [SwRS-OKFSCHEMA-OKFKB-004](swrs/okfkb/SwRS-OKFSCHEMA-OKFKB-004.md) (S7) now
+  says that a file name that is not valid Unicode is printed with its escape instead of
+  ending the command.
+
 ### `okfkb update --check` and `--diff` write nothing
 
 - Why: both options wrote the indexes while saying they only reported, `--check` could exit 0

@@ -172,7 +172,7 @@ When okfreq generate-report receives --html-single or --html-site, okfreq SHALL 
 - GIVEN a use case with a retired behaviour, in each coverage mode
 - WHEN either HTML report is written
 - THEN the use case reads tested by the rule of its mode applied to its active
-  behaviours only, which can differ from the JSON and Markdown reports
+  behaviours only, as in the JSON and Markdown reports
 
 ### Scenario S11: Name the areas by their title and description
 

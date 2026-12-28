@@ -24,6 +24,7 @@ from okf_schema.okfreq.core import (
     marker_scan,
     merge_config,
     owner_policy,
+    project_path,
     report,
     retire_requirement,
     supersede_requirement,
@@ -34,6 +35,7 @@ from okf_schema.okfreq.core import (
 )
 from okf_schema.projection import strip_links_section
 from tests.scope_support import write_markers
+from tests.test_okfreq_html_report import _make, _retire, states
 
 
 def make_bundle(tmp_path: Path) -> Path:
@@ -2830,3 +2832,203 @@ def test_markdown_report_sorts_undescribed_scopes_after_the_described_ones(
     write_markdown_report(root, destination)
     rows = _scope_rows(destination.read_text(encoding="utf-8"))
     assert [row[0] for row in rows[2:]] == ["beta", "gamma", "alpha"]
+
+
+# --- retired and exempt requirements in the reports ----------------------------------------------
+
+LINKED, VALIDATION, ACCEPTANCE = (
+    "linked-swrs",
+    "linked-swrs-and-validation-test",
+    "linked-swrs-and-acceptance-paths",
+)
+
+
+def _in_every_mode(function):  # noqa: ANN001, ANN202 - the three coverage modes of one test
+    for name, mode in (("acceptance", ACCEPTANCE), ("validation", VALIDATION), ("linked", LINKED)):
+        function = Parametrization.case(name=name, mode=mode)(function)
+    return Parametrization.autodetect_parameters()(function)
+
+
+def _set_mode(root: Path, mode: str) -> None:
+    """Set the coverage mode once the documents exist, so that none declares scenarios."""
+    _edit_config(root, "strs_test_coverage_mode: linked-swrs", f"strs_test_coverage_mode: {mode}")
+
+
+def _mark(root: Path, implemented: list[str], tested: list[str], use_cases: list[str]) -> None:
+    """Write one source and one test file; each use case gets a test and an acceptance marker."""
+    source = project_path(root) / "src" / "m.py"
+    tests = project_path(root) / "tests" / "test_m.py"
+    source.parent.mkdir(exist_ok=True)
+    tests.parent.mkdir(exist_ok=True)
+    source.write_text("".join(f"# {'@implements_req'} {i}\n" for i in implemented), "utf-8")
+    tests.write_text(
+        "".join(f"# {'@tests_req'} {i}\n" for i in [*tested, *use_cases])
+        + "".join(f"# {'@accepts_req'} {i}\n" for i in use_cases),
+        "utf-8",
+    )
+
+
+def _use_case_states(root: Path, out: Path) -> dict[str, dict[str, str]]:
+    """Return the state of each use case in the JSON, Markdown and one-page HTML reports."""
+    result = CliRunner().invoke(
+        okfreq,
+        [
+            "generate-report",
+            str(root),
+            "--output-json",
+            str(out / "r.json"),
+            "--output-summary-md",
+            str(out / "r.md"),
+            "--html-single",
+            str(out / "one.html"),
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    records = json.loads((out / "r.json").read_text(encoding="utf-8"))["requirements"]
+    markdown = (out / "r.md").read_text(encoding="utf-8")
+    single = (out / "one.html").read_text(encoding="utf-8")
+    cells = [line.split("|") for line in markdown.splitlines() if line.startswith("| default |")]
+    return {
+        "json": {
+            r["id"]: r["stakeholder_test_coverage"]["status"]
+            for r in records
+            if r["tier"] == "StRS" and r["frontmatter"]["req_lifecycle"] == "draft"
+        },
+        "markdown": {c[3].strip(): c[5].split()[-1] for c in cells if c[2].strip() == "StRS"},
+        "html": {
+            r["id"]: "covered" if states(single, r["id"])[1] == "yes" else "missing"
+            for r in records
+            if r["tier"] == "StRS" and r["frontmatter"]["req_lifecycle"] == "draft"
+        },
+    }
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-004#S6
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-004#S7
+@_in_every_mode
+def test_reports_leave_out_retired_requirements_and_read_the_tests_of_exempt_ones(
+    tmp_path: Path, mode: str
+) -> None:
+    root = make_bundle(tmp_path / "requirements")
+    replaced, all_retired, dropped, exempt_tested, exempt_untested = (
+        _make(root, "StRS", title).stem
+        for title in ("Replaced", "All retired", "Dropped", "Exempt tested", "Exempt untested")
+    )
+    live = _make(root, "SwRS", "Live", [replaced]).stem
+    old = _make(root, "SwRS", "Old", [replaced])
+    _retire(old, "superseded", superseded_by=live)
+    gone = _make(root, "SwRS", "Gone", [replaced])
+    _retire(gone, "deprecated", annotation_exemption=True, exemption_reason="declarative")
+    # Its test must not cover a use case that has nothing left in force.
+    past = _make(root, "SwRS", "Past", [all_retired])
+    _retire(past, "deprecated")
+    archived = _make(root, "SwRS", "Archived", [all_retired])
+    _retire(archived, "archived")
+    orphan = _make(root, "SwRS", "Orphan", [dropped]).stem
+    # A declared path, so that summing a retired StRS would show in the ``paths`` totals.
+    _retire(
+        next(root.rglob(f"{dropped}.md")), "deprecated", scenarios=[{"id": "S1", "title": "Drop"}]
+    )
+    exempt = {"annotation_exemption": True, "exemption_reason": "declarative"}
+    with_test = _make(root, "SwRS", "With test", [exempt_tested], **exempt).stem
+    without_test = _make(root, "SwRS", "Without test", [exempt_untested], **exempt).stem
+    use_cases = [replaced, all_retired, dropped, exempt_tested, exempt_untested]
+    _set_mode(root, mode)
+    marked = [f"{i}#S1" if i == dropped else i for i in use_cases]
+    _mark(root, [live], [live, past.stem, orphan, with_test], marked)
+
+    data = report(root)
+    records = {r["id"]: r for r in data["requirements"]}
+    linked = {
+        i: {c["id"]: c["status"] for c in records[i]["stakeholder_test_coverage"]["linked_swrs"]}
+        for i in use_cases
+    }
+    old_mode = mode != ACCEPTANCE
+    assert linked[replaced] == {live: "covered"}
+    assert linked[all_retired] == {}
+    assert linked[exempt_tested] == {with_test: "covered" if old_mode else "exempt"}
+    assert linked[exempt_untested] == {without_test: "missing" if old_mode else "exempt"}
+    expected = {
+        replaced: "covered",
+        all_retired: "missing",
+        exempt_tested: "covered",
+        exempt_untested: "missing" if old_mode else "covered",
+    }
+    assert _use_case_states(root, tmp_path / "out") == {
+        "json": expected,
+        "markdown": expected,
+        "html": expected,
+    }
+    covered = sum(status == "covered" for status in expected.values())
+    assert data["stakeholder_test_coverage"]["requirements"] == 4
+    assert data["stakeholder_test_coverage"]["covered"] == covered
+    if not old_mode:
+        assert data["stakeholder_test_coverage"]["paths"] == {
+            key: sum(records[i]["stakeholder_test_coverage"]["paths"][key] for i in expected)
+            for key in ("total", "tested", "accepted")
+        }
+    for identifier in (old.stem, gone.stem, past.stem, archived.stem):
+        assert records[identifier]["coverage_target"] is False
+    for identifier in (with_test, without_test):
+        assert records[identifier]["coverage_target"] is False
+    assert [e["id"] for e in data["marker_coverage"]["exemptions"]] == [with_test, without_test]
+    # The retired requirement keeps its record: its lifecycle, links and files.
+    assert records[past.stem]["frontmatter"]["req_lifecycle"] == "deprecated"
+    assert records[past.stem]["derives_from"] == [all_retired]
+    assert records[past.stem]["tests"]["files"] == ["tests/test_m.py"]
+    assert "retired requirements" in data["coverage_definition"]["population"]
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-004#S6
+@_in_every_mode
+def test_report_figures_before_and_after_a_requirement_is_superseded(
+    tmp_path: Path, mode: str
+) -> None:
+    root = make_bundle(tmp_path / "requirements")
+    use_case = _make(root, "StRS", "Export").stem
+    new = _make(root, "SwRS", "New", [use_case]).stem
+    old = _make(root, "SwRS", "Old", [use_case], scope="legacy").stem
+    _mark(root, [new, old], [new], [use_case])
+    _set_mode(root, mode)
+
+    def figures() -> tuple[object, ...]:
+        data = report(root)
+        totals, markers = data["totals"], data["marker_coverage"]
+        record = next(r for r in data["requirements"] if r["id"] == old)
+        return (
+            [totals["requirements"], totals["coverage_target_requirements"], totals["tested"]],
+            totals["combined_coverage_percent"],
+            sorted(data["scopes"]),
+            markers["missing_implementation"],
+            markers["missing_tests"],
+            data["stakeholder_test_coverage"]["covered"],
+            record["coverage_target"],
+            record["implementation"]["files"],
+        )
+
+    assert figures() == (
+        [3, 2, 1], 50.0, ["default", "legacy"], [], [old], 0, True, ["src/m.py"]
+    )  # fmt: skip
+
+    supersede_requirement(root, old, [new])
+
+    # A scope with nothing in force is no row any more.
+    assert figures() == ([2, 1, 1], 100.0, ["default"], [], [], 1, False, ["src/m.py"])
+    destination = tmp_path / "report.md"
+    write_markdown_report(root, destination)
+    assert old not in destination.read_text(encoding="utf-8")
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-004#S6
+def test_report_reads_retired_from_the_configured_lifecycle_field(tmp_path: Path) -> None:
+    root = make_bundle(tmp_path / "requirements")
+    use_case = _make(root, "StRS", "Export").stem
+    rule = _make(root, "SwRS", "Rule", [use_case])
+    _set_fields(rule, state="archived")
+    assert report(root)["totals"]["requirements"] == 2
+    _edit_config(root, "field: req_lifecycle", "field: state")
+
+    data = report(root)
+
+    assert data["totals"]["requirements"] == 1
+    assert data["totals"]["coverage_target_requirements"] == 0

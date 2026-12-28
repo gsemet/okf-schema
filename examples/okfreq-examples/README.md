@@ -68,7 +68,7 @@ The scope `Core` follows [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180), dat
 `known_deviations` keys of the scope in the manifest. This reports what the project wrote; it
 is not a proof of conformance.
 
-## A retired behaviour, and why the coverage is lower
+## A retired behaviour
 
 The example holds a third behaviour, `SwRS-CORE-003` "The export writes TSV output", that the recipe
 creates with `okfreq new swrs` and retires with `okfreq supersede SwRS-CORE-003
@@ -76,11 +76,11 @@ SwRS-CORE-001 --yes` (`okfreq retire` would delete the file). No source or test 
 is there so that the embeddable report's manifest shows every key: a retired requirement has
 its scope, `active: false` and `path: null`.
 
-The JSON and Markdown reports still count a retired requirement as a coverage target, so
-`dist/requirements-report.md` reads 2 of 3 behaviours implemented and tested, and the use case
-`StRS-CORE-001` is "missing". This is how those reports count today. The manifest and the HTML
-reports count active requirements only, so `dist/requirements-manifest.json` gives 2 of 2,
-100 %. Neither figure is a fault of the example.
+A retired requirement is in no figure. `dist/requirements-report.md`,
+`dist/requirements-manifest.json` and the HTML reports all read 2 of 2 behaviours implemented and
+tested, and the use case `StRS-CORE-001` is "covered". The JSON report keeps the record of
+`SwRS-CORE-003`, with `coverage_target: false`. Reports written by okfreq 0.23.0 counted it: 2 of 3,
+with the use case "missing".
 
 ## The embeddable report
 

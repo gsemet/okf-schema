@@ -53,6 +53,13 @@ rule is selected by `strs_test_coverage_mode` in `config.yml`:
 | `linked-swrs-and-validation-test` | The `linked-swrs` rule is satisfied and at least one validation test is defined directly for the StRS. |
 | `linked-swrs-and-acceptance-paths` | The `linked-swrs` rule is satisfied and the StRS is accepted: every declared main path has an `@accepts_req StRS-ID#S<n>` marker, or a justified acceptance waiver applies. |
 
+"Linked" means in force. A retired SwRS (`superseded`, `deprecated`, `archived`)
+no longer states a behavior the software owes, so it neither covers its StRS nor
+keeps it `missing`, and it is counted in no total. An exempt SwRS
+(`annotation_exemption`) is no coverage target either, but in the first two modes
+its StRS is covered only if a test names it; the third mode counts it as
+`exempt`.
+
 A validation test is defined by placing the normal test marker on the StRS ID
 in a configured test file:
 

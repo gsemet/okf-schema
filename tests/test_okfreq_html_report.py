@@ -818,8 +818,8 @@ def _mark_both_use_cases(project: Path, mode: str) -> None:
 @Parametrization.case(name="validation-test", mode="linked-swrs-and-validation-test")
 @Parametrization.case(name="acceptance-paths", mode=NEW_MODE)
 def test_retired_behaviours_do_not_decide_a_use_case_in_any_mode(tmp_path: Path, mode: str) -> None:
-    """A use case whose active behaviours meet the rule is tested in both HTML reports, as the
-    JSON report of the same run says ``missing``; one with only retired behaviours is not."""
+    """A use case whose active behaviours meet the rule is tested in both HTML reports, as in the
+    JSON report of the same run; one with only retired behaviours is not."""
     root = make_project(tmp_path / "p", mode)
     project = tmp_path / "p"
     _retire(_make(root, "SwRS", "Gone", [STRS_1]), "deprecated")  # untested, retired
@@ -838,8 +838,8 @@ def test_retired_behaviours_do_not_decide_a_use_case_in_any_mode(tmp_path: Path,
         "--html-site",
         out / "site",
     )
-    assert _json_status(out / "r.json", STRS_1) == "missing"  # the retired one is counted there
-    assert _json_status(out / "r.json", STRS_2) == "covered"  # and here its tested one is
+    assert _json_status(out / "r.json", STRS_1) == "covered"  # the retired one is not counted
+    assert _json_status(out / "r.json", STRS_2) == "missing"  # nothing left to be tested
     single = (out / "one.html").read_text(encoding="utf-8")
     assert states(single, STRS_1) == ("n/a", "yes")
     assert states(single, STRS_2) == ("n/a", "no")  # nothing left to be tested
@@ -926,8 +926,8 @@ def test_retired_requirements_of_every_lifecycle_change_no_figure(tmp_path: Path
         "archived": {"SwRS": 1},
     }
     assert after.stats.retired_total == 4 and before.stats.retired_total == 0
-    # the JSON report counts the retired requirement that has no marker exemption
-    assert report(retired)["totals"] != report(plain)["totals"]
+    # nor does the JSON report count a retired requirement
+    assert report(retired)["totals"] == report(plain)["totals"]
     one_page = {
         name: html_report.build_html_reports(root, single=True, site=False).single
         for name, root in (("a", plain), ("b", retired))

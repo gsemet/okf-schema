@@ -4140,6 +4140,11 @@ def update_coverage(
     return changed
 
 
+def _is_retired(data: Mapping[str, Any], config: dict[str, Any]) -> bool:
+    """Return whether the frontmatter *data* holds a retired lifecycle."""
+    return str(data.get(lifecycle_field(config))) in RETIRED_LIFECYCLES
+
+
 def report(root: Path) -> dict[str, Any]:
     """Build a detailed requirements-linkage report.
 
@@ -4162,6 +4167,13 @@ def report(root: Path) -> dict[str, Any]:
         An empty ``scopes:`` key gives ``{}``, not ``null``.
         A bundle without ``config.yml`` raises :class:`RequirementError` instead of
         ``FileNotFoundError``.
+
+    .. versionchanged:: 0.23.1
+        A retired requirement (``superseded``, ``deprecated`` or ``archived``) keeps its record
+        and is left out of the coverage targets, the totals, the scopes, the missing lists, the
+        exemptions and ``linked_swrs``. In modes ``linked-swrs`` and
+        ``linked-swrs-and-validation-test``, an exempt SwRS with a test marker is ``covered``
+        for its use case.
 
     Args:
         root:
@@ -4198,6 +4210,11 @@ def report(root: Path) -> dict[str, Any]:
         lifecycle[value] = lifecycle.get(value, 0) + 1
     leaf_levels = _leaf_levels(config)
     acceptance_mode = _acceptance_mode(config)
+    in_force = {
+        identifier: entry
+        for identifier, entry in requirements.items()
+        if not _is_retired(entry[1], config)
+    }
     state: dict[str, dict[str, Any]] = {}
     counting_tests: dict[str, list[str]] = dict(trace["tested"])
     counting_acceptance: dict[str, list[str]] = {}
@@ -4230,7 +4247,7 @@ def report(root: Path) -> dict[str, Any]:
     missing_implementation: list[str] = []
     missing_tests: list[str] = []
     exemptions: list[dict[str, str]] = []
-    for identifier, (_, data, _) in requirements.items():
+    for identifier, (_, data, _) in in_force.items():
         if data.get("type") not in leaf_levels:
             continue
         if data.get("annotation_exemption") is True:
@@ -4242,7 +4259,7 @@ def report(root: Path) -> dict[str, Any]:
             missing_tests.append(identifier)
     coverage_targets = {
         identifier: (file, data, text)
-        for identifier, (file, data, text) in requirements.items()
+        for identifier, (file, data, text) in in_force.items()
         if data.get("type") in leaf_levels and data.get("annotation_exemption") is not True
     }
     implemented = set(trace["implemented"]) & set(coverage_targets)
@@ -4256,7 +4273,7 @@ def report(root: Path) -> dict[str, Any]:
         linked_swrs = sorted(
             child
             for child in graph_result["derived_by"].get(identifier, [])
-            if child in requirements and requirements[child][1].get("type") == "SwRS"
+            if child in in_force and in_force[child][1].get("type") == "SwRS"
         )
         if acceptance_mode:
             stakeholder_coverage[identifier] = _acceptance_stakeholder_coverage(
@@ -4267,12 +4284,13 @@ def report(root: Path) -> dict[str, Any]:
                 tested,
             )
             continue
+        # An exempt SwRS is no coverage target, so ``tested`` does not hold it: ask its markers.
         linked_swrs_report = [
-            {"id": child, "status": "covered" if child in tested else "missing"}
+            {"id": child, "status": "covered" if test_covered(child) else "missing"}
             for child in linked_swrs
         ]
         validation_files = trace["validation_tests"].get(identifier, [])
-        linked_swrs_covered = bool(linked_swrs) and all(child in tested for child in linked_swrs)
+        linked_swrs_covered = bool(linked_swrs) and all(map(test_covered, linked_swrs))
         validation_defined = bool(validation_files)
         covered = linked_swrs_covered and (
             strs_test_coverage_mode == "linked-swrs" or validation_defined
@@ -4288,10 +4306,12 @@ def report(root: Path) -> dict[str, Any]:
             },
         }
 
-    stakeholder_total = len(stakeholder_coverage)
-    stakeholder_covered = sum(
-        coverage["status"] == "covered" for coverage in stakeholder_coverage.values()
-    )
+    # A retired StRS keeps its block for its record, and is in no total.
+    counted_coverage = [
+        coverage for identifier, coverage in stakeholder_coverage.items() if identifier in in_force
+    ]
+    stakeholder_total = len(counted_coverage)
+    stakeholder_covered = sum(coverage["status"] == "covered" for coverage in counted_coverage)
 
     def percentage(count: int, total: int) -> float:
         """Return a percentage rounded to two decimal places."""
@@ -4400,7 +4420,10 @@ def report(root: Path) -> dict[str, Any]:
             "description": "Only linked test markers were scanned.",
         },
         "coverage_definition": {
-            "population": "configured leaf requirements without annotation exemptions",
+            "population": (
+                "configured leaf requirements without annotation exemptions; retired "
+                "requirements (superseded, deprecated, archived) are left out"
+            ),
             "source": "at least one @implements_req marker for each SwRS coverage target",
             "tests": (
                 ACCEPTANCE_PATHS_TESTS_DEFINITION
@@ -4412,7 +4435,7 @@ def report(root: Path) -> dict[str, Any]:
             "stakeholder_test_coverage_mode": strs_test_coverage_mode,
         },
         "totals": {
-            "requirements": len(requirements),
+            "requirements": len(in_force),
             "coverage_target_requirements": total,
             "implemented": len(implemented),
             "tested": len(tested),
@@ -4429,9 +4452,7 @@ def report(root: Path) -> dict[str, Any]:
             **(
                 {
                     "paths": {
-                        key: sum(
-                            coverage["paths"][key] for coverage in stakeholder_coverage.values()
-                        )
+                        key: sum(coverage["paths"][key] for coverage in counted_coverage)
                         for key in ("total", "tested", "accepted")
                     }
                 }
@@ -4952,6 +4973,9 @@ def write_markdown_report(root: Path, destination: Path) -> None:
         A bundle without ``config.yml`` raises :class:`RequirementError` instead of
         ``FileNotFoundError``.
 
+    .. versionchanged:: 0.23.1
+        A retired StRS has no row under "By stakeholder requirement".
+
     Args:
         root:
             Bundle root to report on.
@@ -5036,7 +5060,9 @@ def write_markdown_report(root: Path, destination: Path) -> None:
         ),
     )
     stakeholder_requirements = [
-        requirement for requirement in requirements if requirement["tier"] == "StRS"
+        requirement
+        for requirement in requirements
+        if requirement["tier"] == "StRS" and not _is_retired(requirement["frontmatter"], config)
     ]
     lines.extend(_markdown_standards(config, data.get("conformance", [])))
     lines.extend(
