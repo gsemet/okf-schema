@@ -90,7 +90,11 @@ required: [type, title, description]
    with frontmatter and no `type`, is an annex. The tool gives `W19` for it and runs no
    other check on it, apart from the one of rule 8 (`W26`). An annex is left out of `list`, `graph`, `backlinks`, the generated
    indexes and the concept counts of `stats`, and `lint` never writes it.
-5. Frontmatter MUST be a YAML mapping. Unreadable YAML gives `E1`.
+5. A `.md` file MUST be UTF-8 (OKF section 4), and frontmatter MUST be a YAML mapping.
+   Unreadable YAML gives `E1`, and so does a value that cannot be read, such as the date
+   `2026-13-45` or the time `2026-01-01T25:00:00`. A file that is not UTF-8, an `index.md`
+   or a `log.md` included, gives `E1` and no other finding: nothing in it is read, and the
+   tool neither guesses nor converts its encoding.
 6. A folder below the bundle root that holds a concept SHOULD hold an `index.md`. `W4` is given when
    such a folder, or one that holds a `log.md`, does not.
    `okf-schema index` writes it.
@@ -134,6 +138,22 @@ title: [unclosed
 ```
 
 `E1`: the frontmatter opens and cannot be read as a YAML mapping. The author corrects the YAML.
+
+<!-- invalid: impossible-date file=dated.md expect=E1 -->
+```markdown
+---
+type: note
+title: Cache sizing
+description: How the cache is sized.
+generated: {at: 2026-13-45, by: "human:ann"}
+---
+
+# Cache sizing
+```
+
+`E1`: there is no month 13, so the frontmatter cannot be read. The message gives what the
+parser refuses. The author corrects the value. A quoted `"2026-13-45"` is a text and gives no
+`E1`.
 
 <!-- invalid: annex-without-frontmatter file=readme.md expect=W19 -->
 ```markdown
@@ -880,7 +900,7 @@ new `W` code.
 | Code | Severity | Meaning | Written or fixed by |
 |---|---|---|---|
 | `E0` | error | The bundle path is not a directory | author |
-| `E1` | error | Frontmatter cannot be read as a mapping | author |
+| `E1` | error | Frontmatter cannot be read as a mapping, or the file is not UTF-8 | author |
 | `E3` | error | A reserved file has frontmatter it must not have | author |
 | `E4` | error | The frontmatter breaks the schema of its type | author |
 | `E8` | error | Two `sources` entries have the same `id` | author |

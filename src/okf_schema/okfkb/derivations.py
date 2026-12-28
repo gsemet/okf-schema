@@ -11,6 +11,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from ruamel.yaml.error import YAMLError
+
+from okf_schema._internal.reading import Undecodable, decode_file
 from okf_schema._internal.utils import RESERVED_FILES, collect_markdown_files, is_concept_file
 from okf_schema._internal.yaml import extract_frontmatter, make_yaml, parse_yaml
 
@@ -39,13 +42,17 @@ def document_id(path: Path, bundle: Path) -> str:
 
 
 def supports_derivation_graph(bundle: Path) -> bool:
-    """Return whether *bundle* advertises the OKFKB derivation contract."""
+    """Return whether *bundle* advertises the OKFKB derivation contract.
+
+    ``False`` too when ``Base.schema.yaml`` cannot be read; validation reports
+    that file as W17.
+    """
     schema_path = bundle / "_schema" / "Base.schema.yaml"
     if not schema_path.is_file():
         return False
     try:
         data = make_yaml().load(schema_path.read_text(encoding="utf-8"))
-    except OSError:
+    except (OSError, ValueError, YAMLError):
         return False
     if not isinstance(data, dict):
         return False
@@ -58,7 +65,10 @@ def supports_derivation_graph(bundle: Path) -> bool:
 
 def _load_frontmatter(path: Path) -> dict:
     """Load mapping frontmatter from *path*, returning an empty mapping on failure."""
-    fm_text, _body = extract_frontmatter(path.read_text(encoding="utf-8"))
+    text = decode_file(path)
+    if isinstance(text, Undecodable):
+        return {}
+    fm_text, _body = extract_frontmatter(text)
     if fm_text is None:
         return {}
     parsed = parse_yaml(fm_text)

@@ -251,6 +251,10 @@ holds a link leaving it (see Exit codes below) is refused with exit code 2
 before anything is read or written. See
 {doc}`../how-to/write-custom-schema`.
 
+A file that is not UTF-8, or whose frontmatter holds a value that cannot be read, is
+printed with E1 and left as it is; the other files are linted and the exit code is not
+changed. See {ref}`unreadable files <cli-unreadable-files>`.
+
 ---
 
 ## `okf-schema list`
@@ -263,7 +267,9 @@ okf-schema list --path BUNDLE
 
 Output format: `path  type  title`. A concept whose `stale_after` has been reached is
 marked `[STALE]`; one whose `stale_after` cannot be read is marked `[STALE?]`, so it
-is never presented as fresh. Files that are not concepts (W19) are not listed.
+is never presented as fresh. Files that are not concepts (W19) are not listed. A file
+that cannot be read is listed by its file name and reported on standard error
+({ref}`unreadable files <cli-unreadable-files>`).
 
 ---
 
@@ -406,7 +412,7 @@ stale: true
 
 | Code | Case |
 |------|------|
-| `0` | Every tier, including `unverified`. A file without frontmatter or with invalid YAML gives `trust: unverified`. |
+| `0` | Every tier, including `unverified`. A file without frontmatter, with invalid YAML or with a value that cannot be read (such as the date `2026-13-45`) gives `trust: unverified`; for the last one, E1 is also printed on standard error. |
 | `2` | A missing concept, or a path leaving the bundle: `Error: ...`, as for `show`. |
 | `2` | A file that is not valid UTF-8, which `show` prints as is: the single line `Error: Concept file is not valid UTF-8: <path>`. |
 
@@ -493,6 +499,12 @@ A directory with nothing to list holds the sentence `No concepts or
 subdirectories found.` in its zone.
 The command prints how many indexes it updated, created and left unchanged.
 
+A concept that cannot be read keeps its entry, under its file name and without
+description; the next run after the file is corrected restores both. An `index.md`
+that is not UTF-8 is left as it is and counted under `skipped`. Each is reported with
+E1 on standard error, and the exit code stays 0
+({ref}`unreadable files <cli-unreadable-files>`).
+
 ### Concept descriptions
 
 At each run, the description of a concept entry is the `description` of the concept's
@@ -570,6 +582,9 @@ Broken links are counted in concept bodies with the same check as the
 percent-decoded. Each one costs 10 health points (at most 30). Links in
 `index.md` and `log.md` are not counted; run `validate` for those.
 
+A file that cannot be read is counted as a concept, without its links, and reported
+on standard error ({ref}`unreadable files <cli-unreadable-files>`).
+
 ---
 
 ## `okf-schema backlinks`
@@ -581,7 +596,9 @@ okf-schema backlinks --path BUNDLE TARGETS...
 ```
 
 One line is printed per backlink in the form `target ← source`.
-Multiple target paths may be provided. The `.md` extension is optional.
+Multiple target paths may be provided. The `.md` extension is optional. The links of
+a file that cannot be read are unknown: it is reported on standard error and the links
+of the other files are printed ({ref}`unreadable files <cli-unreadable-files>`).
 
 ---
 
@@ -609,6 +626,18 @@ command.
 | `0` | Success. |
 | `1` | Validation or lint failure. |
 | `2` | Runtime error (file not found, etc.), or a bundle that holds a link leaving it (below). |
+
+(cli-unreadable-files)=
+
+### A file that cannot be read
+
+A file that is not UTF-8, or whose frontmatter holds a value that cannot be read, is
+named with E1 on standard error, the other files are handled and the file is never
+written. `validate` and `validate-md` exit 1; `lint`, `list`, `index`, `stats` and
+`backlinks` exit 0, as for invalid YAML; `lint --check` and `lint --diff` exit as the
+pending changes decide. `trust` on that file exits 0 with `trust: unverified` for such a
+value, and 2 when the file is not UTF-8; `show` prints the stored bytes. The exit code of
+every command is in [E1](validation-codes.md).
 
 ### A link that leaves the bundle
 

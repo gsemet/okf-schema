@@ -19,6 +19,7 @@ from typing import Any, Literal
 
 import click
 
+from okf_schema._internal.reading import Undecodable, decode_file, not_utf8_error
 from okf_schema._internal.utils import BundleBoundaryError
 from okf_schema.okfreq.core import (
     GUIDELINE_NAME,
@@ -833,11 +834,17 @@ def purge(
 def in_file(file: str) -> None:
     """Show a requirement file.
 
+    .. versionchanged:: 0.23.0
+        A file that is not UTF-8 is refused in one line, instead of a traceback.
+
     Args:
         file:
             Existing requirement-document path.
     """
-    click.echo(Path(file).read_text(encoding="utf-8"))
+    text = decode_file(Path(file))
+    if isinstance(text, Undecodable):
+        raise click.ClickException(not_utf8_error(Path(file), text).message)
+    click.echo(text)
 
 
 @okfreq.command()

@@ -123,6 +123,21 @@ into the project's schemas. Never use `okfkb init --force` for this: it overwrit
 `index.md` and `log.md`. A link that leaves the bundle (`_schema/` included) is refused
 with exit code 2.
 
+A `.md` file that is not UTF-8, or whose frontmatter holds a value that cannot be read
+(the date `2026-13-45`), gives `E1` with the cause and the fix. Save the file as UTF-8,
+or correct the value; do not rewrite it from a guess of its encoding. No command changes
+such a file. A Finding that cannot be read is reported to the user before you repair it.
+
+| Command | Result | Exit code |
+|---|---|---|
+| `okfkb validate` | `E1`, the others checked | 1 |
+| `okfkb update`, `--check`, `--diff` | `E1`, the others updated | by the pending changes |
+| `okfkb search`, `read`, `query` | `E1` on stderr, the results of the others | 0 |
+| `okfkb get` on that file | `E1`, no content | 1 |
+
+A `_schema/Base.schema.yaml` that cannot be read gives `W17`: the derivations are not
+computed and `derives_to` is left as written.
+
 Do not migrate existing bundles or overwrite local schemas to add annotations.
 New scaffolds include the metadata; existing values and normal validation stay
 unchanged. Continue authoring `derived_from` and leave `derives_to` generated.

@@ -24,6 +24,7 @@ tested_in_files:
 - tests/test_api.py
 - tests/test_cli_core.py
 - tests/test_okfreq.py
+- tests/test_unreadable_files.py
 - tests/test_validator.py
 owner: okf-schema maintainers
 verification_method: test
@@ -60,8 +61,8 @@ When a schema file in a schema database is empty, cannot be parsed or is not a m
 
 ### Scenario S2: Warn about an unparsable or non-mapping schema file
 
-- GIVEN a schema file with a syntax error, an unreadable file, or a top-level value that is not a
-  mapping
+- GIVEN a schema file with a syntax error, one that is not valid UTF-8, one with a value that
+  cannot be read, an unreadable file, or a top-level value that is not a mapping
 - WHEN the schema database is loaded for validation
 - THEN the report contains warning `W17` naming the file and the parser error, and the type stays
   without schema

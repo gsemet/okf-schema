@@ -22,6 +22,7 @@ from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
 from ruamel.yaml.error import YAMLError
 
+from okf_schema._internal.reading import Undecodable, decode_file
 from okf_schema._internal.utils import (
     RESERVED_FILES,
     build_link_graph,
@@ -55,14 +56,14 @@ class FormattedResult:
 
 
 def _load_round_trip(y: YAML, fm_text: str) -> Any:
-    """Load *fm_text* in round-trip mode, ``None`` when it is not valid YAML.
+    """Load *fm_text* in round-trip mode, ``None`` when it cannot be read.
 
     A file whose frontmatter cannot be parsed is left untouched; ``validate`` and
     ``lint`` report it as E1.
     """
     try:
         return y.load(fm_text)
-    except YAMLError:
+    except (YAMLError, ValueError):
         return None
 
 
@@ -298,6 +299,10 @@ def format_file(
     Returns:
         ``True`` if the file needed formatting changes.
 
+    .. versionchanged:: 0.23.0
+        A file that is not UTF-8, or that holds a value that cannot be read, is
+        left as it is and gives ``False``.
+
     Examples:
         >>> from tempfile import TemporaryDirectory
         >>> from pathlib import Path
@@ -307,7 +312,9 @@ def format_file(
         ...     format_file(path, check=True, diff=False)
         False
     """
-    text = path.read_text(encoding="utf-8")
+    text = decode_file(path)
+    if isinstance(text, Undecodable):
+        return False
     result = format_frontmatter(text)
     if result is None or result == text:
         return False
@@ -338,6 +345,10 @@ def format_bundle(
     Returns:
         A list of results, one per markdown file found in the bundle.
 
+    .. versionchanged:: 0.23.0
+        A file that is not UTF-8, or that holds a value that cannot be read, is
+        given as not changed instead of raising.
+
     Examples:
         >>> from tempfile import TemporaryDirectory
         >>> from pathlib import Path
@@ -351,7 +362,10 @@ def format_bundle(
         if path.name not in RESERVED_FILES and not is_concept_file(path):
             results.append(FormattedResult(path=path, changed=False))  # not a concept
             continue
-        text = path.read_text(encoding="utf-8")
+        text = decode_file(path)
+        if isinstance(text, Undecodable):
+            results.append(FormattedResult(path=path, changed=False))
+            continue
         original = text
         formatted = format_frontmatter(text)
 
@@ -394,8 +408,9 @@ def lint_bundle(
         Links section.
 
     .. versionchanged:: 0.23.0
-        A root ``index.md`` holding a date that does not exist is left as written
-        instead of raising ``ValueError``.
+        A file that is not UTF-8, or that holds a value that cannot be read, is
+        left as written and given as not changed instead of raising. The other
+        files are linted without it.
 
     Args:
         bundle:
@@ -445,15 +460,12 @@ def lint_bundle(
         if path.name not in RESERVED_FILES and not is_concept_file(path):
             results.append(FormattedResult(path=path, changed=False))  # not a concept
             continue
-        text = path.read_text(encoding="utf-8")
+        text = decode_file(path)
+        if isinstance(text, Undecodable):
+            results.append(FormattedResult(path=path, changed=False))
+            continue
         original = text
-        try:
-            linted = lint_frontmatter(text)
-        except ValueError:
-            # A date that does not exist in the root index.md: left as written, W25 reports it.
-            if path != bundle / "index.md":
-                raise
-            linted = None
+        linted = lint_frontmatter(text)
 
         # Apply link updates if requested
         if links and linted is not None:

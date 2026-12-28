@@ -9,11 +9,12 @@ from __future__ import annotations
 import contextlib
 import os
 import re
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from pathlib import Path
 from urllib.parse import unquote
 
-from okf_schema._internal.models import ConceptInfo
+from okf_schema._internal.models import ConceptInfo, Finding
+from okf_schema._internal.reading import Undecodable, decode_file, unreadable_file
 from okf_schema._internal.yaml import extract_frontmatter, load_frontmatter, parse_yaml
 from okf_schema.projection import strip_links_section
 
@@ -175,12 +176,15 @@ def is_concept_file(path: Path) -> bool:
     bundle's relations. A file whose frontmatter cannot be parsed is still a
     concept, so that validation reports it.
 
+    .. versionchanged:: 0.23.0
+        A file that is not UTF-8 is a concept too, as one with invalid YAML is.
+
     Args:
         path:
             Markdown file to inspect.
 
     Returns:
-        ``True`` for a concept, an unparseable-frontmatter file included.
+        ``True`` for a concept, an unreadable file included.
 
     Examples:
         >>> from tempfile import TemporaryDirectory
@@ -193,9 +197,11 @@ def is_concept_file(path: Path) -> bool:
     if path.name in RESERVED_FILES:
         return False
     try:
-        text = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
+        text = decode_file(path)
+    except OSError:
         return False
+    if isinstance(text, Undecodable):
+        return True
     fm_text, _body = extract_frontmatter(text)
     if fm_text is None:
         return False
@@ -490,12 +496,52 @@ def has_concept_files(dir_path: Path) -> bool:
     )
 
 
+def unreadable_findings(bundle: Path, *, reserved: Collection[str] = ()) -> list[Finding]:
+    r"""Return the ``E1`` findings of the files of *bundle* that cannot be read.
+
+    .. versionadded:: 0.23.0
+
+    For the commands that do not validate the bundle. A file whose frontmatter is
+    invalid YAML is not reported.
+
+    Args:
+        bundle:
+            Root directory of the bundle.
+        reserved:
+            Reserved file names whose content the command reads; they are
+            reported when they are not UTF-8.
+
+    Returns:
+        One finding per unreadable file, in path order.
+
+    Raises:
+        BundleBoundaryError:
+            When the bundle holds a link to the outside.
+
+    Examples:
+        >>> from tempfile import TemporaryDirectory
+        >>> with TemporaryDirectory() as directory:
+        ...     _ = (Path(directory) / "a.md").write_bytes(b"caf\xe9\n")
+        ...     [finding.code for finding in unreadable_findings(Path(directory))]
+        ['E1']
+    """
+    findings: list[Finding] = []
+    for path in collect_markdown_files(bundle):
+        is_reserved = path.name in RESERVED_FILES
+        if is_reserved and path.name not in reserved:
+            continue
+        finding = unreadable_file(path, values=not is_reserved)
+        if finding is not None:
+            findings.append(finding)
+    return findings
+
+
 def get_concept_info(path: Path) -> ConceptInfo:
     """Extract title, description, and type from a concept file.
 
     Falls back to a title derived from the file stem (replacing ``-`` and
-    ``_`` with spaces, title-cased) when frontmatter is missing or
-    incomplete.
+    ``_`` with spaces, title-cased) when frontmatter is missing, incomplete or
+    cannot be read.
 
     Args:
         path:
@@ -504,8 +550,8 @@ def get_concept_info(path: Path) -> ConceptInfo:
     Returns:
         Extracted concept metadata with fallback values applied.
     """
-    text = path.read_text(encoding="utf-8")
-    fm_text, _body = extract_frontmatter(text)
+    text = decode_file(path)
+    fm_text = None if isinstance(text, Undecodable) else extract_frontmatter(text)[0]
 
     fallback_title = path.stem.replace("-", " ").replace("_", " ").title()
     info = ConceptInfo(title=fallback_title, description="", type="")
@@ -618,7 +664,9 @@ def build_link_graph(bundle: Path) -> tuple[dict[str, list[str]], dict[str, list
         if not is_concept_file(path):
             annexes.add(rel)  # a file that is not a concept is in no relation
             continue
-        text = path.read_text(encoding="utf-8")
+        text = decode_file(path)
+        if isinstance(text, Undecodable):
+            continue  # its own links are unknown
         _fm_text, body = extract_frontmatter(text)
         # The generated Links section mirrors frontmatter relations, not authored links.
         links = extract_outgoing_links(strip_links_section(body), path, bundle)

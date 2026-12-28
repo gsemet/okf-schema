@@ -145,12 +145,34 @@ okf-schema validate --path my-bundle --strict
 | `lint --path <bundle>` | Lint frontmatter: convert block-style lists to inline (nested lists are never flattened, unchanged lines keep their bytes), then print every error and warning left, as `validate` would |
 | `list --path <bundle>` | List all concepts in a bundle |
 | `show --path <bundle> <concept>` | Print a concept file exactly as stored (not reformatted, not validated, no trust line); `.md` is optional; names start from the bundle root (a leading `/` is allowed); paths and symlinks leaving the bundle are refused (exit 2) |
-| `trust --path <bundle> <concept>` | Print `trust: <tier>` (`unverified`, `machine-confirmed`, `human-reviewed`, from `verified`) and `stale: true` once `stale_after` is reached; exit 0 for every tier; a file that is not valid UTF-8 is refused (exit 2); writes nothing |
+| `trust --path <bundle> <concept>` | Print `trust: <tier>` (`unverified`, `machine-confirmed`, `human-reviewed`, from `verified`) and `stale: true` once `stale_after` is reached; exit 0 for every tier; a file that is not valid UTF-8 is refused (exit 2); a value that cannot be read gives `E1` on stderr and `trust: unverified` (exit 0); writes nothing |
 | `index --path <bundle>` | Maintain one zone (between `<!-- okf:index:start -->` and `<!-- okf:index:end -->`, each alone on its line) in each `index.md`; everything outside it is never changed, so write your own text outside the zone, never inside it, and a new zone goes at the end of a file that has none. Warns on stderr (also with `--quiet`) about outside list entries that reach no concept, and skips (file untouched) an index whose comments are unpaired, repeated, reversed or hidden by an unclosed fence. Uses schema `title` and `x-okf-summary` for richer headings and descriptions when a directory contains a single concept type. Entries in the zone are rebuilt at each run, so text edited there is replaced: a concept entry shows the `description` of the concept (on one line; none when it has none), a subdirectory entry the schema summary or else the whole introduction before the first list of the subdirectory `index.md` (links rewritten, cut at 120 characters; never a list entry or heading), else a generic sentence. To change an entry, edit the concept or the introduction (or the schema `x-okf-summary`), never the entry; own words go outside the zone |
 | `stats --path <bundle>` | Show bundle statistics. Broken links are counted in concept bodies as W2 counts them (`#...` anchors ignored, paths percent-decoded) |
 | `backlinks --path <bundle> <target>...` | List concepts that link to the given target(s) |
 
 Global options: `--version`, `--verbose` (`-v`), `--quiet` (`-q`).
+
+### A file that cannot be read
+
+A `.md` file that is not UTF-8, or whose frontmatter holds a value that cannot be read (the date
+`2026-13-45`, the time `2026-01-01T25:00:00`), gives `E1` with the path, the cause and the fix.
+Save the file as UTF-8, or correct the value; do not rewrite a file from a guess of its encoding
+(a file written by `>` in Windows PowerShell 5.1 is UTF-16). No command changes such a file.
+
+| Command | Result | Exit code |
+|---|---|---|
+| `validate`, `validate-md` | `E1`, the other files are checked | 1 |
+| `lint` | `E1`, the other files are linted | 0 |
+| `lint --check`, `--diff` | `E1`, nothing written | by the pending changes |
+| `list`, `index` | `E1`; the file is listed or indexed by its file name | 0 |
+| `stats`, `backlinks` | `E1`; the file counts as a concept; the links that can be read | 0 |
+| `trust` on that file | not UTF-8: one `Error:` line. Value: `E1` and `trust: unverified` | 2, or 0 |
+| `show` | the stored bytes, as for any file | 0 |
+
+Every command of the table that prints `E1` prints it on stderr, the two `validate` included, so
+`--format json` still parses. A root `index.md` with a value that cannot be read is `W25`; on
+another `index.md` or a `log.md` it is `E3`. A schema file in `_schema/` with either fault gives
+`W17` with the cause.
 
 ## Why schemas declare file links
 
@@ -353,7 +375,7 @@ E2, E5, E6, E7 and E9 are retired in OKF 0.3 (no current code uses them): a file
 | Code | Rule | Description |
 |------|------|-------------|
 | E0 | Bundle path | Bundle validation target is not a directory |
-| E1 | Parseable frontmatter | Frontmatter that is present must be valid YAML |
+| E1 | Readable file | The file is UTF-8 (`index.md` and `log.md` too); frontmatter that is present is valid YAML with values that can be read. Save the file as UTF-8, correct the value, or fix the YAML |
 | E3 | Reserved file frontmatter | Only bundle-root `index.md` may have frontmatter; `log.md` must not |
 | E4 | Schema validation | Frontmatter must validate against its type's JSONSchema |
 | E8 | Duplicate source id | Two entries of `sources` share an `id` (a source with no `resource` is `W20`) |
@@ -381,7 +403,7 @@ E2, E5, E6, E7 and E9 are retired in OKF 0.3 (no current code uses them): a file
 | W14 | KB derivation graph | Authored derivation paths are invalid or computed `derives_to` is stale |
 | W15 | Skipped file-link check | Opt-in target checking lacks a root or filesystem access prevents inspection |
 | W16 | Unparseable `stale_after` | Value is not an ISO 8601 datetime with UTC offset (or bare date), so W11 cannot run; fix or remove it |
-| W17 | Unusable schema file | `schema file '<name>' cannot be parsed: <reason>`: syntax error, unreadable, or not a mapping; the type has no schema |
+| W17 | Unusable schema file | `schema file '<name>' cannot be parsed: <reason>`: syntax error, not UTF-8, a value that cannot be read, unreadable, or not a mapping; the type has no schema |
 | W18 | Log order | `log.md` date headings repeat or are not newest first; `lint --check` fails on W5 and W18 |
 | W19 | Not a concept | A `.md` file has no frontmatter, or no `type`: an annex (`README.md`, notes); it is left out of the relations. Not a failure for `okfkb validate` |
 | W20 | Source without resource | A `sources` entry has no `resource` |

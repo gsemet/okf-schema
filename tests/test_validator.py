@@ -157,10 +157,10 @@ def test_diagnostics_report_unreadable_schema_file_as_w17(tmp_path: Path, monkey
     """A schema file that cannot be read is W17 with the operating-system error."""
     (tmp_path / "bad.schema.json").write_text("{}")
 
-    def unreadable(self: Path, *args: object, **kwargs: object) -> str:
+    def unreadable(self: Path) -> bytes:
         raise PermissionError("denied")
 
-    monkeypatch.setattr(Path, "read_text", unreadable)
+    monkeypatch.setattr(Path, "read_bytes", unreadable)
     schemas, diagnostics = load_schema_database_with_diagnostics(tmp_path)
     assert schemas == {}
     assert [d.code for d in diagnostics] == ["W17"]

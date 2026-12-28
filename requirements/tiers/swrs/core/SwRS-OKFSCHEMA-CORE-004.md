@@ -27,6 +27,7 @@ tested_in_files:
 - tests/test_cli_remaining.py
 - tests/test_kb_cli.py
 - tests/test_okf03_rules.py
+- tests/test_unreadable_files.py
 owner: okf-schema maintainers
 verification_method: test
 verification_criteria: Focused regression tests and the complete project
@@ -46,6 +47,8 @@ scenarios:
   title: Keep the text outside the maintained zone
 - id: S7
   title: Refresh the description of existing entries
+- id: S8
+  title: Index a folder with a file that cannot be read
 default_owner_email: gaetan@xeberon.net
 ---
 
@@ -130,6 +133,15 @@ When bundle maintenance is requested, okf-schema SHALL maintain, in each `index.
   summary, its introduction or the generic sentence, the text edited by hand in the
   zone is replaced, the bytes outside the zone are unchanged, and a second run
   changes nothing
+
+### Scenario S8: Index a folder with a file that cannot be read
+
+- GIVEN a concept that is not UTF-8 or holds a value that cannot be read, or an `index.md` that
+  is not UTF-8
+- WHEN index or update maintenance runs
+- THEN `E1` names the file and the command exits as before; the concept keeps its entry, under
+  the title made from its file name and with no description, until the file is corrected; the
+  `index.md` is left untouched and counted as skipped, and the other indexes are maintained
 
 ### Verification notes
 

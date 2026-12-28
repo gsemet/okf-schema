@@ -50,13 +50,24 @@ Errors represent conformance violations that must be fixed before the validation
 
 ---
 
-### E1: Unparseable Frontmatter
+(e1-unreadable-file)=
+### E1: Unparseable Frontmatter or Unreadable File
 
 **Severity**: Error
 
-**Description**: A markdown file opens a frontmatter block (`---`) that contains unparseable YAML, or frontmatter that is not a YAML mapping. A file with no frontmatter at all is not an error: it is not a concept (W19).
+**Description**: One of three things stops the file from being read:
 
-**Example**:
+- a markdown file opens a frontmatter block (`---`) that contains invalid YAML,
+  or frontmatter that is not a YAML mapping;
+- the file is not valid UTF-8 (Latin-1, Windows-1252 and UTF-16 files, for
+  example). This also applies to `index.md` and `log.md`;
+- a frontmatter value is one the parser cannot read, such as the date
+  `2026-13-45` or the time `2026-01-01T25:00:00`.
+
+A file with no frontmatter at all is not an error: it is not a concept (W19). A
+UTF-8 byte order mark is not an E1 by itself.
+
+**Example** (invalid YAML):
 ```markdown
 ---
 type: concept
@@ -64,8 +75,37 @@ title: [unclosed
 ---
 ```
 
+```text
+ERROR   [E1] File 'my-bundle/note.md' has unparseable YAML frontmatter
+```
+
+**Example** (a value that cannot be read):
+```markdown
+---
+type: concept
+created: 2026-13-45
+---
+```
+
+```text
+ERROR   [E1] File 'my-bundle/note.md' has frontmatter that cannot be read: month must be in 1..12. Fix: correct the value.
+```
+
+**Example** (not UTF-8):
+```text
+ERROR   [E1] File 'my-bundle/note.md' is not valid UTF-8 (line 3, byte 0xe9), so nothing in it was read. Fix: save the file as UTF-8.
+```
+
+A file that is not UTF-8 gets this finding and no other one.
+
 **How to Fix**:
-Correct the YAML so that the frontmatter is a mapping:
+
+- Invalid YAML: correct the YAML so that the frontmatter is a mapping.
+- A value that cannot be read: correct the value. To keep it as text, quote it
+  (`created: "2026-13-45"`); a quoted value is never checked as a date.
+- Not UTF-8: save the file as UTF-8 from the editor or tool that knows its
+  encoding. No command guesses the encoding, converts the file or changes it.
+
 ```markdown
 ---
 type: concept
@@ -77,6 +117,39 @@ description: A brief description
 
 Document content here.
 ```
+
+#### Commands on a file that cannot be read
+
+The other files are always handled, and no command writes the unreadable file.
+The E1 lines go to standard error, so `--format json` output still parses.
+
+| Command | What happens to the file | Exit code |
+|---------|--------------------------|-----------|
+| `validate`, `validate-md` | E1 | 1 |
+| `lint` | E1; left as it is | 0 |
+| `lint --check`, `lint --diff` | E1; left as it is | as the pending changes decide |
+| `list` | E1; listed by its file name | 0 |
+| `index` | E1; its entry is its file name | 0 |
+| `stats` | E1; counted as a concept | 0 |
+| `backlinks` | E1; its own links are unknown | 0 |
+| `trust` on that file, value that cannot be read | E1 and `trust: unverified` | 0 |
+| `trust` on that file, not UTF-8 | one `Error:` line | 2 |
+| `show` | the stored bytes, no finding | 0 |
+| `okfkb validate` | E1 | 1 |
+| `okfkb update`, with or without `--check` or `--diff` | E1; left as it is | as the pending changes decide |
+| `okfkb search`, `read`, `query` | E1; the results of the other files | 0 |
+| `okfkb get` on that file | E1; no content | 1 |
+
+`okf-schema kb` behaves as `okfkb`. `list`, `stats`, `backlinks`, `index`,
+`search`, `read` and `query` read only the concepts, so they say nothing of an
+`index.md` or `log.md`, except `index` on an `index.md` that is not UTF-8: it
+reports E1 and counts the index as skipped. `validate`, `lint`,
+`okfkb validate` and `okfkb update` report an `index.md` or `log.md` that is not
+UTF-8, with the exit code they give any E1. An impossible date in the
+frontmatter of the root `index.md` stays W25, and in a `log.md` or a nested
+`index.md` it stays E3. `validate-md` reads its inputs only.
+
+For `okfreq`, see {ref}`okfreq-unreadable-file`.
 
 ---
 
@@ -707,7 +780,8 @@ Stable code: `W16`
 
 **Description**: A schema file in the schema directory (`_schema/` or the
 directory given with `--schema-db` / `--schemas-dir`) cannot be used. The file
-has a syntax error (JSON, JSON5 or YAML), cannot be read, or its top-level value
+has a syntax error (JSON, JSON5 or YAML), is not UTF-8, holds a value the parser
+cannot read (such as the date `2026-13-45`), cannot be opened, or its top-level value
 is not a mapping (for example a list or a number). The type named by the file
 stays **without schema**, so its documents are not checked against it and
 receive `W6`. The message always carries the file name and the reason:
@@ -715,6 +789,8 @@ receive `W6`. The message always carries the file name and the reason:
 ```text
 schema file 'note.schema.json' cannot be parsed: Expecting property name enclosed in double quotes: line 2 column 1 (char 19)
 schema file 'task.schema.yaml' cannot be parsed: top-level value must be a mapping, got list
+schema file 'task.schema.yaml' cannot be parsed: not valid UTF-8 (line 1, byte 0xe9)
+schema file 'task.schema.yaml' cannot be parsed: month must be in 1..12
 ```
 
 The finding's path is the schema file. The rule is identical for
@@ -1067,7 +1143,7 @@ Tools built on okf-schema should show the same outcomes for the same file:
 | File content | Code | Message | Type has schema |
 |--------------|------|---------|-----------------|
 | Empty or whitespace-only (any format), or comments only (JSON5, YAML) | `I1` (info) | `schema file '<name>' is empty` | No |
-| Syntax error or unreadable file | `W17` (warning) | `schema file '<name>' cannot be parsed: <parser error>` | No |
+| Syntax error, not UTF-8, a value that cannot be read, or unreadable file | `W17` (warning) | `schema file '<name>' cannot be parsed: <parser error>` | No |
 | Valid syntax but top-level value is not a mapping | `W17` (warning) | `schema file '<name>' cannot be parsed: top-level value must be a mapping, got <type>` | No |
 | A mapping | none | none | Yes |
 
@@ -1130,7 +1206,7 @@ When validating an OKF bundle, the following checks are applied:
 **All Markdown files**: E1, E4, E8, E10, W1, W2, W3, W6-W13, W16, W19-W23, W26 (a file that is not a concept gets W19 only, with W26 when a frontmatter line is not exactly `---`)
 **Root `index.md`**: W24, W25, W26
 **Schema directory**: W17, I1 (reported for every schema file that yields no schema)
-**Reserved files**: E3, W2 for `index.md` and `log.md`, W27 for `index.md`, W5, W18 and W28 for `log.md`
+**Reserved files**: E1 (not UTF-8), E3, W2 for `index.md` and `log.md`, W27 for `index.md`, W5, W18 and W28 for `log.md`
 **Bundle structure**: W4
 
 Non-Markdown files are not concept documents and are ignored by document
@@ -1141,7 +1217,7 @@ Markdown concepts.
 
 When validating standalone markdown files without a bundle, the following checks are applied:
 
-**All files**: E1, E4, E8, E10, W1, W3, W6-W13, W15, W16, W19-W23, W26
+**All files**: E1 (an `index.md` or `log.md` input too, when it is not UTF-8), E4, E8, E10, W1, W3, W6-W13, W15, W16, W19-W23, W26
 **Schema directory** (`--schemas-dir`): W17, I1
 
 **Not applied** (bundle-specific):

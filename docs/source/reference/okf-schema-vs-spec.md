@@ -363,7 +363,7 @@ The other codes in force are not stricter rules. A code that follows OKF 0.3
 reports something that comes from the named section. It does not check every rule
 of that section, as the known cases at the top of this page show.
 
-**Follow OKF 0.3**: E1 (§4, §11.1), E3 (§8 and §9), W9 (§4.2), W11 and W16 (§5.5),
+**Follow OKF 0.3**: E1 (§4, §11.1, a file that is not UTF-8 included), E3 (§8 and §9), W9 (§4.2), W11 and W16 (§5.5),
 W18 (§9), W19 (§3.2), W20 (§5.1, §11.2), W21 (§5.2, §11.2), W22 (§5, §5.2),
 W23 (§5.4), W24 (§12), W25 (§4, §8.1, §11.1), W26 (§4, §11.1), W27 (§8), W28 (§9).
 

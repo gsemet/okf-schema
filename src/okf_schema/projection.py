@@ -42,6 +42,7 @@ from typing import Any
 from ruamel.yaml.comments import CommentedMap
 from ruamel.yaml.error import YAMLError
 
+from okf_schema._internal.reading import Undecodable, decode_file
 from okf_schema._internal.yaml import (
     _normalize_yaml_value,
     extract_frontmatter,
@@ -352,7 +353,8 @@ class LinkResolver:
     def title(self, path: Path) -> str:
         """Return the frontmatter ``title`` of *path*, or an empty string."""
         if path not in self._titles:
-            frontmatter, _ = extract_frontmatter(path.read_text(encoding="utf-8"))
+            text = decode_file(path)
+            frontmatter = None if isinstance(text, Undecodable) else extract_frontmatter(text)[0]
             data = parse_yaml(frontmatter) if frontmatter is not None else None
             title = data.get("title") if isinstance(data, dict) else None
             self._titles[path] = " ".join(str(title).split()) if title else ""
@@ -415,7 +417,7 @@ def project_text(
     yaml = make_yaml()
     try:
         data = yaml.load(frontmatter)
-    except YAMLError:  # unparseable frontmatter is E1, reported by validation
+    except (YAMLError, ValueError):  # unreadable frontmatter is E1, reported by validation
         return text
     if not isinstance(data, CommentedMap):
         return text

@@ -23,6 +23,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from okf_schema._internal.models import Finding
+from okf_schema._internal.reading import Undecodable, decode_file, unreadable_file, value_problem
 from okf_schema._internal.utils import RESERVED_FILES, collect_markdown_files, is_concept_file
 from okf_schema._internal.yaml import extract_frontmatter, parse_yaml
 
@@ -134,29 +136,51 @@ def normalize_tier(label: str) -> str:
     raise ValueError(f"Unknown tier {label!r}. Valid tiers: {', '.join(_TIER_FOLDERS)}.")
 
 
+class UnreadableNodeError(FileNotFoundError):
+    """The node asked for is in a file that cannot be read.
+
+    .. versionadded:: 0.23.0
+
+    Attributes:
+        finding:
+            The ``E1`` finding of the file.
+    """
+
+    def __init__(self, finding: Finding) -> None:
+        self.finding = finding
+        super().__init__(finding.message)
+
+
+def _is_node_file(path: Path, bundle: Path) -> bool:
+    """Return whether *path* holds a node: a concept, not reserved, outside ``_schema/``."""
+    if path.name in RESERVED_FILES or path.relative_to(bundle).parts[0] == "_schema":
+        return False
+    return is_concept_file(path)
+
+
 def _load_node(path: Path, bundle: Path) -> KbNode | None:
     """Load a single :class:`KbNode` from *path*, or ``None`` to skip it.
 
-    Reserved files, documents in ``_schema/`` and files that are not concepts
-    (no frontmatter, or no ``type``) are skipped.
+    Reserved files, documents in ``_schema/``, files that are not concepts
+    (no frontmatter, or no ``type``) and files that cannot be read are skipped.
     """
-    if path.name in RESERVED_FILES:
+    if not _is_node_file(path, bundle):
         return None
     rel = path.relative_to(bundle).as_posix()
     parts = rel.split("/")
-    if parts[0] == "_schema":
-        return None
     tier = parts[0] if len(parts) > 1 else ""
 
-    if not is_concept_file(path):
+    text = decode_file(path)
+    if isinstance(text, Undecodable):
         return None
-    text = path.read_text(encoding="utf-8")
     fm_text, body = extract_frontmatter(text)
     frontmatter: dict[str, Any] = {}
     if fm_text is not None:
         parsed = parse_yaml(fm_text)
         if isinstance(parsed, dict):
             frontmatter = parsed
+        elif value_problem(fm_text) is not None:
+            return None
 
     return KbNode(
         path=rel,
@@ -172,6 +196,14 @@ def _load_node(path: Path, bundle: Path) -> KbNode | None:
         frontmatter=frontmatter,
         body=body,
     )
+
+
+def _refuse_unreadable(path: Path, bundle: Path) -> None:
+    """Raise :class:`UnreadableNodeError` when *path* is a node file that cannot be read."""
+    if _is_node_file(path, bundle):
+        finding = unreadable_file(path)
+        if finding is not None:
+            raise UnreadableNodeError(finding)
 
 
 def load_nodes(bundle: Path) -> list[KbNode]:
@@ -293,6 +325,9 @@ def get(bundle: Path, node_id: str) -> KbNode:
     Raises:
         FileNotFoundError:
             When no node matches *node_id*.
+        UnreadableNodeError:
+            When the file that matches *node_id* cannot be read. A
+            :class:`FileNotFoundError`.
     """
     wanted = node_id.strip()
     candidate = bundle / wanted
@@ -300,17 +335,22 @@ def get(bundle: Path, node_id: str) -> KbNode:
         node = _load_node(candidate, bundle)
         if node is not None:
             return node
+        _refuse_unreadable(candidate, bundle)
 
     with_ext = wanted if wanted.endswith(".md") else f"{wanted}.md"
-    nodes = load_nodes(bundle)
-    for node in nodes:
-        if node.path == wanted or node.path == with_ext:
-            return node
+    files = {
+        path.relative_to(bundle).as_posix(): path
+        for path in collect_markdown_files(bundle)
+        if _is_node_file(path, bundle)
+    }
+    exact = [path for rel, path in files.items() if rel in (wanted, with_ext)]
     # Fall back to matching by filename or stem.
-    for node in nodes:
-        name = node.path.rsplit("/", 1)[-1]
-        if name == with_ext or name[:-3] == wanted:
+    named = [path for path in files.values() if path.name == with_ext or path.name[:-3] == wanted]
+    for path in exact + named:
+        node = _load_node(path, bundle)
+        if node is not None:
             return node
+        _refuse_unreadable(path, bundle)
 
     raise FileNotFoundError(f"No node matches id {node_id!r} in bundle {bundle}.")
 

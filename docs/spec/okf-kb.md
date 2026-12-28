@@ -732,6 +732,15 @@ and exit with 2. Nothing is written and nothing outside the bundle is read. `okf
 `okfkb new-finding` do not walk the bundle and do not refuse. The rule and its test are the same as
 in [OKF-schema](okf-schema.md#the-bundle-boundary).
 
+## A file that cannot be read
+
+A `.md` file that is not UTF-8, or a concept whose frontmatter holds a value that cannot be read,
+gives `E1`, as in [OKF-schema](okf-schema.md#bundle-and-documents). `okfkb validate` fails on it
+with exit 1. `okfkb update` leaves its bytes, maintains the other files and keeps the exit code of
+its pending changes; it counts such an `index.md` as `skipped`. `search`, `read` and `query` print
+`E1` and give the results of the other files with exit 0. `get` on that file prints `E1` and no
+content, and exits with 1.
+
 ## Who may do what
 
 | Action | Agent | Human |

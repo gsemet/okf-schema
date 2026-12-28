@@ -86,6 +86,29 @@ The exit code is 1, nothing is printed on standard output and nothing is created
 requirement; an unknown ID is reported as before. `index`, `search` and `graph`
 need no `config.yml`. To create one, run `okfreq init`.
 
+(okfreq-unreadable-file)=
+
+### A file that cannot be read
+
+A file that is not UTF-8, or that holds a value the parser cannot read (such as the date
+`2026-13-45`), stops the command with one `Error:` line that names the file and the
+cause, exit code 1. Nothing is written, and the command stops at the first such file.
+
+| File | Commands | Line |
+|------|----------|------|
+| Requirement document under `tiers/` | every command that loads the requirements (`new strs`, `new swrs`, `validate`, `lint`, `index`, `search`, `trace`, `move`, `purge`, `status`, `update-coverage`, `graph`, `generate-report`, `archive`, `retire`, `supersede`) | `Error: <path>: missing or invalid mapping frontmatter: <cause>; ...` |
+| `index.md` or `log.md` under `tiers/`, not UTF-8 | `validate`, `lint` (also with `--check` and `--diff`), `status`, `generate-report` | `Error: E1 <path>: ...` |
+| `tiers/log.md`, not UTF-8 | `retire`, which reads it before it deletes anything | `Error: E1 <path>: ...` |
+| `config.yml`, or the file given to `import` or `config-merge` | every command that reads it | `Error: invalid configuration: <path>: <cause>; ...` |
+| File given to `in-file`, not UTF-8 | `in-file` | `Error: File '<path>' is not valid UTF-8 ...` |
+| Installed guideline, not UTF-8 | `init --force`, which leaves it as it is | `Error: File '<path>' is not valid UTF-8 ...` |
+
+A requirement schema that cannot be read behaves as one with a syntax error: `validate`
+ends with `Error: missing requirement schema ...`, which holds the `W17` finding when the
+file is a type schema. `scope`, `import`, `config-merge` and `trace-compare` read no
+Markdown file of the bundle. Save a file that is not UTF-8 as UTF-8 from the tool that
+knows its encoding; correct a value that cannot be read, or quote it to keep it as text.
+
 (okfreq-tiers-link)=
 
 ### A link that leaves `tiers/`

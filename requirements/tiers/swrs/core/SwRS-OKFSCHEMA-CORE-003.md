@@ -28,6 +28,7 @@ tested_in_files:
 - tests/test_cli_core.py
 - tests/test_formatter.py
 - tests/test_okf03_lint_output.py
+- tests/test_unreadable_files.py
 owner: okf-schema maintainers
 verification_method: test
 verification_criteria: Focused regression tests and the complete project
@@ -43,6 +44,8 @@ scenarios:
   title: A nested list keeps its structure
 - id: S5
   title: Lint prints what it leaves
+- id: S6
+  title: Leave a file that cannot be read
 default_owner_email: gaetan@xeberon.net
 ---
 
@@ -89,6 +92,13 @@ When formatting or linting is requested, okf-schema SHALL normalize supported fr
   leaves, or on the files as they are when nothing is written, each naming the
   file, the field, the value, the rule and the change to make, and the exit codes
   do not depend on what is printed except for the refusal of a bundle (exit 2)
+
+### Scenario S6: Leave a file that cannot be read
+
+- GIVEN a `.md` file that is not UTF-8 or holds a value that cannot be read
+- WHEN `lint` or `okfkb update` runs, with or without `--check` or `--diff`
+- THEN the file keeps its bytes, the other files are normalized, `E1` names the file, and the
+  exit code is the one of the same run on a file with invalid YAML
 
 ### Verification notes
 
