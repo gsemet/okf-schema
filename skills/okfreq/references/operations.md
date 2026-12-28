@@ -104,10 +104,14 @@ HTML reports are white, light only, with no option for another look; a host of `
 replaces the `--okfreq-*` settings it needs (default values in `embedding.md`). The
 site writer overwrites its own files, keeps any other file and deletes nothing, so
 empty the folder first for a clean site. A bundle that cannot be read writes nothing.
-Both HTML reports ignore retired behaviours (`superseded`, `deprecated`, `archived`)
-when they decide whether a use case is tested, and count active requirements only, so
-a use case can read as tested in the HTML where the JSON and Markdown reports say
-`missing`. That is expected, not a fault: do not "fix" it by editing requirements.
+All the reports leave retired requirements (`superseded`, `deprecated`, `archived`,
+read from the configured lifecycle field) out of every figure and out of the decision
+on a use case: a use case whose behaviours are all retired is `missing`. A retired
+requirement keeps its record in the JSON report, with `coverage_target: false`. In the
+modes `linked-swrs` and `linked-swrs-and-validation-test`, an exempt SwRS
+(`annotation_exemption: true`) is no coverage target but still needs a `@tests_req`
+marker for its use case: with one it is `covered`, without one `missing`, so report that
+gap; in `linked-swrs-and-acceptance-paths` it counts as `exempt`.
 
 The home page of `--html-site` and of `--html-chunks` shows one example requirement with
 coloured excerpts of its code and test markers; the one-page report has no example. The

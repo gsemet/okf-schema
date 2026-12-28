@@ -5,6 +5,8 @@
 - **okfkb**: write nothing with `update --check` and `--diff`, and report the indexes and rewritten links
 - **okfkb**: write UTF-8 output, as `okf-schema` does, instead of a `UnicodeEncodeError` on a redirected Windows output
 - **okfreq**: name the cause of an unreadable base requirement schema
+- **okfreq**: leave retired requirements out of the figures, lists and use case states of the JSON and Markdown reports
+- **okfreq**: read an exempt SwRS with a test as `covered` for its use case in the modes `linked-swrs` and `linked-swrs-and-validation-test`
 
 ## v0.23.0 (2026-12-28)
 

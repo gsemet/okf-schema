@@ -33,7 +33,7 @@
     "description": "Only linked test markers were scanned."
   },
   "coverage_definition": {
-    "population": "configured leaf requirements without annotation exemptions",
+    "population": "configured leaf requirements without annotation exemptions; retired requirements (superseded, deprecated, archived) are left out",
     "source": "at least one @implements_req marker for each SwRS coverage target",
     "tests": "every declared transition has a test marker with its fragment, or at least one test marker when none is declared",
     "combined": "at least one source marker and one test marker",
@@ -41,20 +41,20 @@
     "stakeholder_test_coverage_mode": "linked-swrs-and-acceptance-paths"
   },
   "totals": {
-    "requirements": 4,
-    "coverage_target_requirements": 3,
+    "requirements": 3,
+    "coverage_target_requirements": 2,
     "implemented": 2,
     "tested": 2,
     "fully_traceable": 2,
-    "source_coverage_percent": 66.67,
-    "test_coverage_percent": 66.67,
-    "combined_coverage_percent": 66.67
+    "source_coverage_percent": 100.0,
+    "test_coverage_percent": 100.0,
+    "combined_coverage_percent": 100.0
   },
   "stakeholder_test_coverage": {
     "mode": "linked-swrs-and-acceptance-paths",
     "requirements": 1,
-    "covered": 0,
-    "coverage_percent": 0.0,
+    "covered": 1,
+    "coverage_percent": 100.0,
     "paths": {
       "total": 1,
       "tested": 1,
@@ -63,16 +63,16 @@
   },
   "scopes": {
     "Core": {
-      "requirements": 3,
+      "requirements": 2,
       "implemented": 2,
       "tested": 2,
       "fully_traceable": 2,
       "configured": true,
       "title": "Report export",
       "description": "Selecting rows and writing them as a *CSV* report for offline review.",
-      "source_coverage_percent": 66.67,
-      "test_coverage_percent": 66.67,
-      "combined_coverage_percent": 66.67
+      "source_coverage_percent": 100.0,
+      "test_coverage_percent": 100.0,
+      "combined_coverage_percent": 100.0
     }
   },
   "conformance": [
@@ -141,7 +141,7 @@
         "count": 0
       },
       "tests": {
-        "status": "missing",
+        "status": "covered",
         "files": [
           "tests/test_acceptance_export.py"
         ],
@@ -156,7 +156,7 @@
         "errors": []
       },
       "stakeholder_test_coverage": {
-        "status": "missing",
+        "status": "covered",
         "mode": "linked-swrs-and-acceptance-paths",
         "linked_swrs": [
           {
@@ -166,10 +166,6 @@
           {
             "id": "SwRS-CORE-002",
             "status": "covered"
-          },
-          {
-            "id": "SwRS-CORE-003",
-            "status": "missing"
           }
         ],
         "validation_tests": {
@@ -411,7 +407,7 @@
       "replaced_by": [],
       "supersedes": [],
       "relates_to": [],
-      "coverage_target": true,
+      "coverage_target": false,
       "implementation": {
         "status": "missing",
         "files": [],
@@ -446,12 +442,8 @@
     "duplicates": [],
     "non_leaf": [],
     "warnings": [],
-    "missing_implementation": [
-      "SwRS-CORE-003"
-    ],
-    "missing_tests": [
-      "SwRS-CORE-003"
-    ],
+    "missing_implementation": [],
+    "missing_tests": [],
     "validation_tests": {
       "StRS-CORE-001": [
         "tests/test_acceptance_export.py"
@@ -483,12 +475,8 @@
       "duplicates": [],
       "non_leaf": [],
       "warnings": [],
-      "missing_implementation": [
-        "SwRS-CORE-003"
-      ],
-      "missing_tests": [
-        "SwRS-CORE-003"
-      ],
+      "missing_implementation": [],
+      "missing_tests": [],
       "validation_tests": {
         "StRS-CORE-001": [
           "tests/test_acceptance_export.py"

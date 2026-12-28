@@ -216,9 +216,9 @@ Each body is one HTML fragment, UTF-8: what `<main>` holds in the site, in one w
   that shows the lines of a marker opens the files and cuts them itself.
 - The percentages of the manifest have two decimals (`33.33`); the pages of the report keep one
   (`33.3%`). A host that wants a page's one decimal rounds the manifest's value itself.
-- The figures can differ from the totals of the JSON report, which count differently:
-  the JSON report counts retired requirements as coverage targets, and reads 100 % when there
-  is no target, where the manifest reads `null`. `figures.fully_traceable_percent` is the home
+- The JSON report, like the manifest, leaves retired requirements out of its totals. The
+  figures can still differ from those totals: when there is no target, the JSON report reads
+  100 % where the manifest reads `null`. `figures.fully_traceable_percent` is the home
   page's "fully traceable" share, which the JSON report gives as
   `totals.combined_coverage_percent`.
 

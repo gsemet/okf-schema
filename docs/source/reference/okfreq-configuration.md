@@ -141,6 +141,18 @@ parse test-runner results, so it cannot infer whether that test executed or
 passed. StRS source coverage is not computed; StRS requirements are reported
 in a separate stakeholder table without a source column.
 
+In every mode, a retired SwRS (`superseded`, `deprecated` or `archived`, read
+from the configured lifecycle field) is not linked to its StRS: it neither
+covers it nor keeps it `missing`, and a StRS whose SwRS are all retired is
+`missing`, like a StRS with none. A retired requirement is also no coverage
+target, so it is in no total, scope figure, list of missing implementation or
+tests, or list of exemptions.
+
+In these two modes an exempt SwRS (`annotation_exemption: true`) is no coverage
+target either, but it still needs a test for its StRS: with a `@tests_req`
+marker it is `covered`, without one it is `missing`. In the third mode, below,
+it counts as `exempt` and needs no test.
+
 The third mode measures a StRS by its declared main paths instead:
 
 ```yaml

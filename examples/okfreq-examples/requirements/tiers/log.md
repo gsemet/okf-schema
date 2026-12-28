@@ -1,5 +1,12 @@
 # Update Log
 
+## 2026-12-28
+
+- Regenerated the JSON and Markdown reports: they now leave the retired behaviour
+  `SwRS-CORE-003` out, so the example reads 2 of 2 behaviours implemented and tested
+  and `StRS-CORE-001` is covered, where they read 2 of 3 and "missing". No requirement
+  changed.
+
 ## 2026-12-16
 
 - Added a `### Use case diagram` section to `StRS-CORE-001`, a Markdown mark in the `Core`

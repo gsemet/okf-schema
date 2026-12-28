@@ -274,8 +274,11 @@ def _tested_rule(mode: str) -> str:
             "case is accepted by a test or waived"
         )
     if mode == VALIDATION_MODE:
-        return "has behaviours, every one of them is tested, and a test names the use case itself"
-    return "has behaviours and every one of them is tested"
+        return (
+            "has behaviours, every one of them is tested (an exempt one too), and a test names the "
+            "use case itself"
+        )
+    return "has behaviours and every one of them is tested (an exempt one too)"
 
 
 # @implements_req SwRS-OKFSCHEMA-OKFREQ-016
@@ -380,8 +383,7 @@ def render_single(model: Model) -> str:
         f"(<code>{esc(k['tests'])}</code>, <code>{esc(k['accepts'])}</code>); it does not say "
         "that the test ran or passed.</li>"
         f"<li>A use case counts as tested when it {esc(_tested_rule(model.mode))}. Its retired "
-        "behaviours do not count, so it can read tested here and missing in the JSON and "
-        "Markdown reports.</li>"
+        "behaviours do not count, as in the JSON and Markdown reports.</li>"
         "<li><b>exempt</b> means the requirement is excused from code and test markers; "
         "<b>n/a</b> means the figure does not apply, as for the implemented state of a use "
         "case, which its behaviours carry.</li>"
