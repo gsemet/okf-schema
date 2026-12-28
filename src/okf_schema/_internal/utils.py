@@ -30,10 +30,13 @@ BOUNDARY_REFUSAL = "Concept path is outside the bundle"
 
 
 def use_utf8_output() -> None:
-    """Make standard output and standard error write UTF-8.
+    r"""Make standard output and standard error write UTF-8.
 
     A redirected Windows output defaults to cp1252, which cannot write an arrow or
-    a CJK title. A stream that cannot be reconfigured is left as it is.
+    a CJK title. A character that UTF-8 cannot write either, the lone surrogate of
+    a file name that is not valid Unicode, is written as an escape (``\udc80``)
+    instead of raising :class:`UnicodeEncodeError`. A stream that cannot be
+    reconfigured is left as it is.
 
     .. versionadded:: 0.23.1
 
@@ -43,7 +46,7 @@ def use_utf8_output() -> None:
     streams: tuple[Any, ...] = (sys.stdout, sys.stderr)
     for stream in streams:
         if hasattr(stream, "reconfigure"):
-            stream.reconfigure(encoding="utf-8")
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
 
 
 class BundleBoundaryError(FileNotFoundError):
