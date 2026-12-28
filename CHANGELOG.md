@@ -6,6 +6,7 @@
 
 ### Fix
 
+- report unreadable files as errors instead of a traceback
 - **okfreq**: report errors as errors and end without a traceback
 
 ## v0.22.0 (2026-12-27)
