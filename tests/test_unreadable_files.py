@@ -802,6 +802,20 @@ def test_okfreq_unreadable_base_schema_is_refused_in_one_line(tmp_path: Path, fa
     line = one_error_line(CliRunner().invoke(okfreq, ["validate", str(bundle)]))
 
     assert "missing requirement schema: " in line and "base.schema.yaml" in line
+    assert "(W17 " in line and "schema file 'base.schema.yaml' cannot be parsed: " in line
+    if fault in CAUSES:
+        assert CAUSES[fault] in line
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFREQ-014#S6
+def test_okfreq_absent_base_schema_keeps_its_line(tmp_path: Path) -> None:
+    bundle, _ = make_requirements(tmp_path)
+    base_schema = bundle / "tiers" / "_schema" / "base.schema.yaml"
+    base_schema.unlink()
+
+    line = one_error_line(CliRunner().invoke(okfreq, ["validate", str(bundle)]))
+
+    assert line.endswith(f"missing requirement schema: {base_schema.resolve()}")
 
 
 # @tests_req SwRS-OKFSCHEMA-OKFREQ-014#S6

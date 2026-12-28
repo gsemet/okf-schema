@@ -105,7 +105,8 @@ cause, exit code 1. Nothing is written, and the command stops at the first such 
 
 A requirement schema that cannot be read behaves as one with a syntax error: `validate`
 ends with `Error: missing requirement schema ...`, which holds the `W17` finding when the
-file is a type schema. `scope`, `import`, `config-merge` and `trace-compare` read no
+file is `base.schema.yaml` or a type schema. An absent `base.schema.yaml` gives the same
+line with its path only. `scope`, `import`, `config-merge` and `trace-compare` read no
 Markdown file of the bundle. Save a file that is not UTF-8 as UTF-8 from the tool that
 knows its encoding; correct a value that cannot be read, or quote it to keep it as text.
 

@@ -198,8 +198,13 @@ def update(
 
     It then prints every error and every warning it did not fix, the findings of
     ``okfkb validate`` without ``--check-links``. ``--check`` and ``--diff`` write
-    nothing, so they print what validation reports on the files as they are. Exit
-    codes do not change.
+    nothing, so they print what validation reports on the files as they are. These
+    findings do not change the exit code.
+
+    ``--check`` names each index that would change (``Would index:``) and each
+    file that would be linted, and exits 1 when an index would be created or
+    updated, a link to a superseded concept rewritten or a file linted.
+    ``--diff`` shows the unified diff of each of these changes and exits 0.
 
     .. versionchanged:: 0.20.0
         Print every remaining finding.
@@ -207,6 +212,10 @@ def update(
     .. versionchanged:: 0.23.0
         A file that cannot be read gives ``E1`` and keeps its bytes; the other
         files are updated, instead of a traceback.
+
+    .. versionchanged:: 0.23.1
+        ``--check`` and ``--diff`` no longer write anything, and report the
+        indexes and the rewritten links too.
 
     Args:
         path:
@@ -260,8 +269,12 @@ def update(
 
     # Report lint results
     changed = [r for r in result.lint_results if r.changed]
+    indexes = [u for u in result.index_updates if u.action in ("created", "updated")]
 
     if diff:
+        for patch in [*result.rewrite_diffs, *(u.diff for u in indexes)]:
+            if patch:
+                click.echo(patch)
         for r in changed:
             if r.diff:
                 click.echo(r.diff)
@@ -269,7 +282,10 @@ def update(
         return
 
     if check:
-        if changed:
+        if indexes or changed or result.superseded_rewrites:
+            root = target.expanduser().resolve()
+            for index_update in indexes:
+                click.echo(f"Would index: {root / index_update.path}")
             for r in changed:
                 click.echo(f"Would lint: {r.path}")
             _echo_remaining_findings(target)

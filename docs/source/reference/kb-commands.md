@@ -174,8 +174,8 @@ This is equivalent to running `okf-schema index` followed by `okf-schema lint`
 — the recommended workflow after editing concepts. It then prints every error and
 every warning it did not fix (the findings of `okfkb validate` without
 `--check-links`), each with the change to make. `--check` and `--diff` write
-nothing, so they print what validation reports on the files as they are; exit codes
-do not change. A nested list is never flattened and unchanged lines keep their
+nothing, so they print what validation reports on the files as they are; these
+findings do not change the exit code. A nested list is never flattened and unchanged lines keep their
 bytes. A `.md` file that is not a concept (W19) never gets `links`, `backlinks` or
 `derives_to`.
 
@@ -202,8 +202,8 @@ okfkb update [PATH]
 
 | Option | Description |
 |--------|-------------|
-| `--check` | Report what would change without modifying files. |
-| `--diff` | Show unified diff for lint changes without modifying files. |
+| `--check` | Name each index and each file that would change, without modifying files; exit 1 when anything would. |
+| `--diff` | Show the unified diff of each index, rewritten link and linted file, without modifying files; exit 0. |
 | `--links` / `--no-links` | Update `links` and `backlinks` frontmatter fields (default: `--links`). |
 
 **Example:**
@@ -220,6 +220,37 @@ Index: 2 updated, 1 created, 5 unchanged, 0 skipped
 Linted: concepts/test.md
 Linted 1 file(s).
 ```
+
+### Preview with `--check` and `--diff`
+
+Neither option creates, changes or removes a file or a folder; with both, `--diff`
+applies. The `Index:`, `Warning:` and `Superseded links ...` lines are the ones the
+real run would print from the files as they are.
+
+`--check` exits 1 when an index would be created or updated, a link to a superseded
+concept rewritten, or a file linted. Otherwise it prints
+`All files are properly linted.` and exits 0, as after a real `okfkb update`. An
+index that is skipped is not a change. A knowledge base fresh from `okfkb init`
+needs one `okfkb update` first, which adds the marked zone to the root index.
+
+```
+$ okfkb update my-kb --check
+Index: 1 updated, 1 created, 0 unchanged, 0 skipped
+Would index: /home/me/my-kb/index.md
+Would index: /home/me/my-kb/concepts/index.md
+Would lint: /home/me/my-kb/concepts/cache.md
+```
+
+The `Would lint:` lines come from the files as they are. When a link would be
+rewritten, the real run can also lint the files that the new link reaches.
+
+`--diff` prints the unified diff of each index that would change (from an empty file
+for one that would be created), of each link that would be rewritten and of each file
+that would be linted, and exits 0.
+
+A real run rewrites a link one step. When the replacement is itself deprecated with a
+`superseded_by`, the next `--check` reports that link again, and the next run moves it
+one step further.
 
 ## `okfkb validate`
 

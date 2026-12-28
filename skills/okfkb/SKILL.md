@@ -138,6 +138,12 @@ such a file. A Finding that cannot be read is reported to the user before you re
 A `_schema/Base.schema.yaml` that cannot be read gives `W17`: the derivations are not
 computed and `derives_to` is left as written.
 
+Run `okfkb update <knowledge> --check` to see what an update would do: it has no effect
+on the files. It names each index (`Would index:`) and each file (`Would lint:`) that
+would change, and exits 1 when an index, a link to a superseded concept or a lint fix
+is pending; a skipped index is not a change. `--diff` writes nothing either, shows the
+diff of each change and exits 0.
+
 Do not migrate existing bundles or overwrite local schemas to add annotations.
 New scaffolds include the metadata; existing values and normal validation stay
 unchanged. Continue authoring `derived_from` and leave `derives_to` generated.

@@ -1,5 +1,12 @@
 ## Unreleased
 
+### Fix
+
+- **okfkb**: write nothing with `update --check` and `--diff`, and report the indexes and rewritten links
+- **okfreq**: name the cause of an unreadable base requirement schema
+
+## v0.23.0 (2026-12-28)
+
 ### Feat
 
 - **okfreq**: say what move and purge did not see or rewrite

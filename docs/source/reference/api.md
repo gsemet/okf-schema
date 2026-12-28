@@ -145,6 +145,11 @@ read (the date `2026-13-45`): they return the results of the other files.
 as not changed and leave its bytes. `show_bundle` reads one document and keeps
 raising `UnicodeDecodeError` for a file that is not UTF-8.
 
+With `check=True` or `diff=True`, `update_bundle` and `index_bundle` write nothing
+(since 0.23.1). They return the index actions and warnings of a real run; with
+`diff=True` the diffs are in `IndexUpdate.diff`, `UpdateResult.rewrite_diffs` and the
+lint results.
+
 `ConceptSummary` and `ConceptDetail` carry `stale` (`stale_after` reached) and
 `stale_malformed` (`stale_after` present but unreadable, so the concept is not
 considered fresh; `stale` stays `False`). Files that are not concepts (`W19`) are

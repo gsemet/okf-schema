@@ -2,6 +2,17 @@
 
 ## 2026-12-28
 
+### `okfkb update --check` and `--diff` write nothing
+
+- Why: both options wrote the indexes while saying they only reported, `--check` could exit 0
+  on a knowledge base that the next run changed, and an unreadable `base.schema.yaml` was
+  called missing without its cause (CR-138).
+- Changed: [SwRS-OKFSCHEMA-OKFKB-004](swrs/okfkb/SwRS-OKFSCHEMA-OKFKB-004.md) (new scenario
+  S6) and [SwRS-OKFSCHEMA-OKFREQ-014](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-014.md) (S6).
+  Lifecycles unchanged.
+- Decision: a pending index or rewritten link makes `--check` exit 1, as a pending lint fix
+  does; a skipped index does not.
+
 ### `okfreq move` and `okfreq purge` say what they did not see or rewrite
 
 - Why: a folder outside the project was not scanned without a word, an ID in another letter
