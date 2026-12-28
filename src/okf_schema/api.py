@@ -35,6 +35,7 @@ from okf_schema._internal.models import (
     Report,
     SearchResult,
 )
+from okf_schema._internal.reading import Undecodable, decode_file, value_problem
 from okf_schema._internal.utils import (
     MARKDOWN_LINK_RE,
     RESERVED_FILES,
@@ -495,6 +496,11 @@ def list_bundle(bundle_path: str | Path) -> list[ConceptSummary]:
         ``True`` once ``stale_after`` has been reached, and ``stale_malformed``
         when it cannot be read.
 
+    .. versionchanged:: 0.23.0
+        A concept that is not UTF-8, or that holds a value that cannot be read,
+        is listed with a title made from its file name instead of being left out
+        or raising.
+
     Raises:
         FileNotFoundError: When *bundle_path* does not exist.
         NotADirectoryError: When *bundle_path* is not a directory.
@@ -508,7 +514,8 @@ def list_bundle(bundle_path: str | Path) -> list[ConceptSummary]:
         info = get_concept_info(path)
         stale = False
         stale_malformed = False
-        fm_text, _body = extract_frontmatter(path.read_text(encoding="utf-8"))
+        text = decode_file(path)
+        fm_text = None if isinstance(text, Undecodable) else extract_frontmatter(text)[0]
         fm = load_frontmatter(fm_text) if fm_text is not None else None
         if fm is not None:
             stale = _is_stale(fm)
@@ -681,6 +688,11 @@ def index_bundle(bundle_path: str | Path) -> list[IndexUpdate]:
     Returns:
         List of :class:`IndexUpdate` records describing what changed.
 
+    .. versionchanged:: 0.23.0
+        A concept that is not UTF-8, or that holds a value that cannot be read,
+        is listed by its file name. An ``index.md`` that is not UTF-8 is left as
+        it is and reported as ``skipped``, with no warning.
+
     Raises:
         FileNotFoundError: When *bundle_path* does not exist.
         NotADirectoryError: When *bundle_path* is not a directory.
@@ -720,7 +732,12 @@ def index_bundle(bundle_path: str | Path) -> list[IndexUpdate]:
         if not is_root and nothing_to_list and not exists:
             continue
 
-        old: str | None = index_path.read_bytes().decode("utf-8") if exists else None
+        try:
+            old: str | None = index_path.read_bytes().decode("utf-8") if exists else None
+        except UnicodeDecodeError:
+            # Left as it is; validation reports it as E1.
+            updates.append(IndexUpdate(path=rel, action="skipped"))
+            continue
         scan: _ZoneScan | None = None
         if old is not None:
             scan = _scan_zone(old, rel)
@@ -838,6 +855,10 @@ def rewrite_superseded_links(
         FileNotFoundError: When *bundle_path* does not exist.
         NotADirectoryError: When *bundle_path* is not a directory.
 
+    .. versionchanged:: 0.23.0
+        A file that is not UTF-8, or that holds a value that cannot be read, is
+        not rewritten and does not stop the pass.
+
     Examples:
         >>> from pathlib import Path
         >>> from tempfile import TemporaryDirectory
@@ -860,7 +881,9 @@ def rewrite_superseded_links(
     for path in collect_markdown_files(bundle):
         if path.name in RESERVED_FILES:
             continue
-        text = path.read_text(encoding="utf-8")
+        text = decode_file(path)
+        if isinstance(text, Undecodable):
+            continue
         fm_text, _body = extract_frontmatter(text)
         if fm_text is None:
             continue
@@ -908,8 +931,12 @@ def rewrite_superseded_links(
     for source_path in collect_markdown_files(bundle):
         if source_path.name in RESERVED_FILES:
             continue
-        text = source_path.read_text(encoding="utf-8")
+        text = decode_file(source_path)
+        if isinstance(text, Undecodable):
+            continue
         fm_text, body = extract_frontmatter(text)
+        if fm_text is not None and value_problem(fm_text) is not None:
+            continue  # a file that cannot be read keeps its bytes
 
         new_body, doc_rewrites = _rewrite_body_links(
             body, source_path.resolve(), bundle.resolve(), redirect_map
@@ -961,6 +988,10 @@ def update_bundle(
     Returns:
         An :class:`UpdateResult` with index, lint, and rewrite results.
 
+    .. versionchanged:: 0.23.0
+        A file that is not UTF-8, or that holds a value that cannot be read, is
+        left as written and the other files are updated, instead of raising.
+
     Raises:
         FileNotFoundError: When *bundle_path* does not exist.
         NotADirectoryError: When *bundle_path* is not a directory.
@@ -998,6 +1029,9 @@ def search_bundle(bundle_path: str | Path, query: str) -> list[SearchResult]:
     Returns:
         Sorted list of matching :class:`SearchResult` objects.
 
+    .. versionchanged:: 0.23.0
+        A concept that cannot be read matches nothing; it no longer raises.
+
     Raises:
         FileNotFoundError: When *bundle_path* does not exist.
         NotADirectoryError: When *bundle_path* is not a directory.
@@ -1009,7 +1043,9 @@ def search_bundle(bundle_path: str | Path, query: str) -> list[SearchResult]:
 
     for path in collect_concept_files(bundle):
         rel = path.relative_to(bundle).as_posix()
-        text = path.read_text(encoding="utf-8")
+        text = decode_file(path)
+        if isinstance(text, Undecodable):
+            continue
         fm_text, _body = extract_frontmatter(text)
         if fm_text is None:
             continue
@@ -1066,6 +1102,9 @@ def graph_bundle(bundle_path: str | Path) -> dict[str, list[str]]:
     Returns:
         Adjacency dict: ``{concept_path: [linked_path, ...]}``.
 
+    .. versionchanged:: 0.23.0
+        A concept that is not UTF-8 adds no link of its own instead of raising.
+
     Raises:
         FileNotFoundError: When *bundle_path* does not exist.
         NotADirectoryError: When *bundle_path* is not a directory.
@@ -1076,7 +1115,9 @@ def graph_bundle(bundle_path: str | Path) -> dict[str, list[str]]:
 
     for path in collect_concept_files(bundle):
         rel = path.relative_to(bundle).as_posix()
-        text = path.read_text(encoding="utf-8")
+        text = decode_file(path)
+        if isinstance(text, Undecodable):
+            continue  # its own links are unknown
         _fm_text, body = extract_frontmatter(text)
         links: list[str] = []
 
@@ -1123,6 +1164,10 @@ def backlinks_bundle(
         Sorted list of :class:`BacklinkResult` records, one per backlink.
         Results are ordered by ``(target, source)``.
 
+    .. versionchanged:: 0.23.0
+        A concept that is not UTF-8 is the source of no backlink instead of
+        raising.
+
     Raises:
         FileNotFoundError: When *bundle_path* does not exist.
         NotADirectoryError: When *bundle_path* is not a directory.
@@ -1134,7 +1179,9 @@ def backlinks_bundle(
 
     for path in collect_concept_files(bundle):
         source_rel = path.relative_to(bundle).as_posix()
-        text = path.read_text(encoding="utf-8")
+        text = decode_file(path)
+        if isinstance(text, Undecodable):
+            continue  # its own links are unknown
         _fm_text, body = extract_frontmatter(text)
 
         for _text_part, target in link_re.findall(body):
@@ -1160,6 +1207,10 @@ def stats_bundle(bundle_path: str | Path) -> BundleStats:
     .. versionchanged:: 0.19.0
         Broken links are counted with the same check as the W2 warning:
         ``#...`` anchors are ignored and paths are percent-decoded.
+
+    .. versionchanged:: 0.23.0
+        A file that is not UTF-8 is counted as a concept, as one with invalid
+        YAML is, instead of raising. Its links are not counted.
 
     Links are counted in concept bodies only (``index.md``, ``log.md`` and
     files that are not concepts are skipped). A file with no frontmatter is
@@ -1198,7 +1249,10 @@ def stats_bundle(bundle_path: str | Path) -> BundleStats:
         if path.name in RESERVED_FILES:
             continue
 
-        text = path.read_text(encoding="utf-8")
+        text = decode_file(path)
+        if isinstance(text, Undecodable):
+            total_concepts += 1
+            continue
         fm_text, body = extract_frontmatter(text)
         if fm_text is None:
             files_without_frontmatter += 1

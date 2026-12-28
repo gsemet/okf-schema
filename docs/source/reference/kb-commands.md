@@ -179,6 +179,13 @@ do not change. A nested list is never flattened and unchanged lines keep their
 bytes. A `.md` file that is not a concept (W19) never gets `links`, `backlinks` or
 `derives_to`.
 
+A {ref}`file that cannot be read <e1-unreadable-file>`
+(not UTF-8, or a frontmatter value such as the date `2026-13-45`) gives `E1` on the
+error stream. It is left as it is, byte for byte, the other files are updated, and the
+exit code follows the pending changes, as without it. An `index.md` that is not UTF-8
+is counted as `skipped`. A KB schema `_schema/Base.schema.yaml` that cannot be read
+gives `W17`; the derivations are then not computed and `derives_to` is left as written.
+
 Links to a concept with `status: deprecated` and a `superseded_by` path are
 rewritten to that path. A `superseded_by` that is a list, missing or outside the
 bundle leaves the links as they are and is printed as deferred, with its reason. A
@@ -223,6 +230,9 @@ that is not a concept, such as an annex or a `README.md`), and `W25` to `W28`
 (a bundle that does not follow OKF 0.3, see
 [validation codes](validation-codes.md)). Any other warning still fails. When
 those are the only findings, the exit code is 0. `okfkb update` prints them too.
+A file that is not UTF-8 (a concept, an `index.md` or a `log.md`), or a concept with a
+frontmatter value that cannot be read, is an `E1` error: the other files are still
+checked and the exit code is 1.
 
 ```bash
 okfkb validate [PATH] [--check-links] [--project-root DIR]
@@ -307,6 +317,21 @@ context. The four commands mirror a natural drill-down:
 
 A typical top-down navigation is: `read principles` → `read concepts` → `query`/`search` to
 locate supporting findings → `get` a specific finding for evidence-level detail.
+
+### A file that cannot be read
+
+A concept that is not UTF-8, or whose frontmatter holds a value that cannot be read
+(the date `2026-13-45`), gives `E1` with the file, the cause and the fix, on the error
+stream, so `--format json` output still parses. Save the file as UTF-8, or correct the
+value; do not rewrite it from a guess of its encoding.
+
+| Command | Result | Exit code |
+|---|---|---|
+| `search`, `read`, `query` | `E1`, and the results of the other files | 0 |
+| `get` on that file | `E1`, no content | 1 |
+| `get` on another file | that file; nothing is said about the unreadable one | 0 |
+
+`okf-schema kb` runs the same commands with the same results.
 
 ## `okfkb search`
 

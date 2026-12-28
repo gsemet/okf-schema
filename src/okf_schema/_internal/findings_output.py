@@ -11,7 +11,25 @@ from collections.abc import Callable
 
 import click
 
-from okf_schema._internal.models import Report
+from okf_schema._internal.models import Finding, Report
+
+
+def echo_unreadable(findings: list[Finding]) -> None:
+    """Print the ``E1`` findings of unreadable files on the error stream, grouped by file.
+
+    For the commands that do not validate: their output on standard output keeps
+    its form.
+
+    .. versionadded:: 0.23.0
+
+    Args:
+        findings:
+            Findings of the files that cannot be read; nothing is printed for none.
+
+    Examples:
+        >>> echo_unreadable([])
+    """
+    echo_findings(Report(errors=list(findings)), header=lambda text: click.echo(text, err=True))
 
 
 def echo_findings(

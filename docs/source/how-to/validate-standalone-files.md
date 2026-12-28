@@ -160,7 +160,7 @@ The `validate-md` command checks the following (unless noted as bundle-only):
 
 | Code | Check | Example Fix |
 |------|-------|-------------|
-| **E1** | Frontmatter, when present, is valid YAML and a mapping | Fix the YAML |
+| **E1** | The file is UTF-8; frontmatter, when present, is valid YAML, a mapping, with values that can be read. An `index.md` or `log.md` input that is not UTF-8 gets it too | Save the file as UTF-8, correct the value, or fix the YAML |
 | **E4** | Frontmatter matches the schema | Match schema requirements |
 | **E8** | Source IDs are unique | Give every `sources[]` item a distinct `id` |
 | **W25** | With `--bundle-root`: the frontmatter of the root `index.md` can be read | Follow the fix of the message |
@@ -243,6 +243,21 @@ Validation failed: 2 error(s), 0 warning(s).
 ```
 
 A file with no `type` is not an error: it gets `W19` and is left out of the relations.
+
+A file that is not UTF-8, or that holds a value that cannot be read, such as the date
+`2026-13-45`, gives `E1` with the cause and the fix; the other files are still checked:
+
+```text
+docs/latin.md
+  ERROR   [E1] File 'docs/latin.md' is not valid UTF-8 (line 1, byte 0xe9), so nothing in it was read. Fix: save the file as UTF-8.
+
+docs/dated.md
+  ERROR   [E1] File 'docs/dated.md' has frontmatter that cannot be read: month must be in 1..12. Fix: correct the value.
+```
+
+Save the file as UTF-8 from the editor that wrote it; do not rewrite it from a guess of
+its encoding. A file that Windows PowerShell 5.1 wrote with `>` is UTF-16, so it is not
+UTF-8.
 
 Exit code: **1** ❌
 

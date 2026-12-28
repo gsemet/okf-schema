@@ -138,6 +138,13 @@ junction, `_schema/` included). The message is `Concept path is outside the bund
 PATH (bundle: BUNDLE)`; the CLI prints it and exits with 2. Nothing is written and
 nothing outside the bundle is read.
 
+Since 0.23.0 those functions raise neither `UnicodeDecodeError` nor `ValueError` for
+a `.md` file that is not UTF-8, or whose frontmatter holds a value that cannot be
+read (the date `2026-13-45`): they return the results of the other files.
+`validate_bundle` reports the file as `E1`; `format_bundle` and `lint_bundle` give it
+as not changed and leave its bytes. `show_bundle` reads one document and keeps
+raising `UnicodeDecodeError` for a file that is not UTF-8.
+
 `ConceptSummary` and `ConceptDetail` carry `stale` (`stale_after` reached) and
 `stale_malformed` (`stale_after` present but unreadable, so the concept is not
 considered fresh; `stale` stays `False`). Files that are not concepts (`W19`) are

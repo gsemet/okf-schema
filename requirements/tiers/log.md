@@ -1,5 +1,23 @@
 # Update Log
 
+## 2026-12-28
+
+### Unreadable files and impossible dates give an error
+
+- Why: a `.md` file that is not UTF-8, or a date such as `2026-13-45`, ended in a traceback, and
+  some commands left such a file out in silence (CR-137).
+- Changed: [SwRS-OKFSCHEMA-CORE-001](swrs/core/SwRS-OKFSCHEMA-CORE-001.md) (new scenario S11),
+  [SwRS-OKFSCHEMA-CORE-003](swrs/core/SwRS-OKFSCHEMA-CORE-003.md) (S6),
+  [SwRS-OKFSCHEMA-CORE-004](swrs/core/SwRS-OKFSCHEMA-CORE-004.md) (S8),
+  [SwRS-OKFSCHEMA-CORE-005](swrs/core/SwRS-OKFSCHEMA-CORE-005.md) (S6),
+  [SwRS-OKFSCHEMA-CORE-008](swrs/core/SwRS-OKFSCHEMA-CORE-008.md) (S2 names the two causes),
+  [SwRS-OKFSCHEMA-OKFKB-004](swrs/okfkb/SwRS-OKFSCHEMA-OKFKB-004.md) (S5) and
+  [SwRS-OKFSCHEMA-OKFREQ-014](swrs/okfreq/SwRS-OKFSCHEMA-OKFREQ-014.md) (S6). Lifecycles
+  unchanged.
+- Decision: a file that cannot be read is treated as a file with invalid YAML, with the same
+  exit code, and no command rewrites it.
+- Decision: no encoding is guessed or converted.
+
 ## 2026-12-27
 
 ### No traceback, and no error counted as a warning

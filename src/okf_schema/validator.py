@@ -66,6 +66,12 @@ from ruamel.yaml.error import YAMLError
 
 from okf_schema._internal.markdown import has_section_of_links, outline
 from okf_schema._internal.models import Finding, Report
+from okf_schema._internal.reading import (
+    Undecodable,
+    decode_file,
+    frontmatter_error,
+    not_utf8_error,
+)
 from okf_schema._internal.supersession import (
     bundle_lookup,
     list_message,
@@ -143,7 +149,7 @@ def _resolve_ref(
     for candidate in candidates:
         try:
             text = candidate.read_text(encoding="utf-8")
-        except OSError:
+        except (OSError, UnicodeDecodeError):
             continue
 
         name = candidate.name
@@ -156,7 +162,7 @@ def _resolve_ref(
                 data = y.load(text)
                 if isinstance(data, dict):
                     return dict(data)
-        except (json.JSONDecodeError, pyjson5.Json5DecoderException, YAMLError):
+        except (pyjson5.Json5DecoderException, YAMLError, ValueError):
             continue
     return None
 
@@ -238,7 +244,10 @@ def _load_schema_file(path: Path, y: Any) -> tuple[str, dict | None, Finding | N
         return type_key, None, Finding("W17", message, path)
 
     try:
-        text = path.read_text(encoding="utf-8-sig")
+        decoded = decode_file(path)
+        if isinstance(decoded, Undecodable):
+            return unparsable(decoded.cause)
+        text = decoded.removeprefix("\ufeff")
         if suffix == ".schema.json":
             data = json.loads(text) if text.strip() else None
         elif suffix == ".schema.json5":
@@ -250,7 +259,7 @@ def _load_schema_file(path: Path, y: Any) -> tuple[str, dict | None, Finding | N
         if reason.startswith("No JSON data found"):  # JSON5 holding only comments
             return type_key, None, Finding("I1", f"schema file '{name}' is empty", path)
         return unparsable(" ".join(reason.split()))
-    except (json.JSONDecodeError, YAMLError, OSError) as exc:
+    except (YAMLError, OSError, ValueError) as exc:
         return unparsable(" ".join(str(exc).split()))
     if data is None:
         return type_key, None, Finding("I1", f"schema file '{name}' is empty", path)
@@ -662,10 +671,7 @@ def bundle_version(bundle_root: Path | None) -> str | None:
     fm_text, _body = extract_frontmatter(text)
     if fm_text is None:
         return None
-    try:
-        frontmatter = load_frontmatter(fm_text)
-    except ValueError:  # a date that does not exist: W25 reports it
-        return None
+    frontmatter = load_frontmatter(fm_text)
     if frontmatter is None:
         return None
     value = frontmatter.get("okf_version")
@@ -1362,15 +1368,9 @@ def _validate_document(
         return
 
     # E1 — parseable frontmatter
-    try:
-        frontmatter = load_frontmatter(fm_text)
-    except ValueError:
-        # Only the root index.md, which W25 reports, is read past an impossible value.
-        if bundle_root is None or path.resolve() != (bundle_root / "index.md").resolve():
-            raise
-        frontmatter = None
+    frontmatter = load_frontmatter(fm_text)
     if frontmatter is None:
-        report.add_error("E1", f"File '{path}' has unparseable YAML frontmatter", path)
+        report.errors.append(frontmatter_error(path, fm_text))
         return
 
     # W19 — no type: the file is not a concept
@@ -1499,7 +1499,8 @@ def validate_concept(
 
     .. versionchanged:: 0.23.0
         A line that opens or closes the frontmatter and is not exactly ``---``
-        gives W26.
+        gives W26. A file that is not UTF-8 gives E1 alone, and a value that
+        cannot be read gives E1, instead of raising.
 
     Args:
         path:
@@ -1526,9 +1527,13 @@ def validate_concept(
         ...     validate_concept(path, report, Path(directory), schemas=None)
     """
     version = bundle_version(bundle_root) if _version is False else cast("str | None", _version)
+    text = decode_file(path)
+    if isinstance(text, Undecodable):
+        report.errors.append(not_utf8_error(path, text))
+        return
     _validate_document(
         path,
-        path.read_text(encoding="utf-8"),
+        text,
         report,
         root=bundle_root,
         schemas=schemas,
@@ -1555,7 +1560,8 @@ def validate_index(
 
     .. versionchanged:: 0.23.0
         The root index gets W26, and an index with no section of links gets W27
-        when its folder holds a concept.
+        when its folder holds a concept. A file that is not UTF-8 gives E1 alone
+        instead of raising ``UnicodeDecodeError``.
 
     Checks E3 (non-root index.md must NOT have frontmatter), W2 (broken
     cross-links in the body, frontmatter excluded), W26 (root index only: a
@@ -1583,7 +1589,10 @@ def validate_index(
         ...     report = Report()
         ...     validate_index(path, report, Path(directory))
     """
-    text = path.read_text(encoding="utf-8")
+    text = decode_file(path)
+    if isinstance(text, Undecodable):
+        report.errors.append(not_utf8_error(path, text))
+        return
     fm_text, body = extract_frontmatter(text)
 
     # Bundle-root index.md MAY have frontmatter with okf_version
@@ -1707,7 +1716,8 @@ def validate_log(
         parameter.
 
     .. versionchanged:: 0.23.0
-        A log with entries and no date heading gets W28.
+        A log with entries and no date heading gets W28. A file that is not UTF-8
+        gives E1 alone instead of raising ``UnicodeDecodeError``.
 
     Checks E3 (no frontmatter), W5 (ISO 8601 date headings), W18
     (one heading per date, newest first), W28 (entries and no date heading, not
@@ -1733,7 +1743,10 @@ def validate_log(
         ...     [finding.code for finding in report.warnings]
         ['W2']
     """
-    text = path.read_text(encoding="utf-8")
+    text = decode_file(path)
+    if isinstance(text, Undecodable):
+        report.errors.append(not_utf8_error(path, text))
+        return
     fm_text, body = extract_frontmatter(text)
 
     if fm_text is not None:
@@ -1789,7 +1802,8 @@ def validate_bundle(
         Four breaks of OKF 0.3 are reported: W25 (the frontmatter of the root
         ``index.md`` cannot be read), W26 (a frontmatter line that is not exactly
         ``---``), W27 (an index with no section of links) and W28 (a log with no
-        date heading).
+        date heading). A file that is not UTF-8, or that holds a value that cannot
+        be read, gives E1 and the other files are validated, instead of raising.
 
     Args:
         bundle:
@@ -1874,7 +1888,9 @@ def validate_bundle(
                 path,
             )
         for identifier, path in documents.items():
-            text = path.read_text(encoding="utf-8")
+            text = decode_file(path)
+            if isinstance(text, Undecodable):
+                continue  # E1 is its only finding
             fm_text, _body = extract_frontmatter(text)
             frontmatter = parse_yaml(fm_text) if fm_text is not None else None
             actual = frontmatter.get("derives_to") if isinstance(frontmatter, dict) else None
@@ -1921,7 +1937,9 @@ def validate_markdown_files(
 
     .. versionchanged:: 0.23.0
         W26 applies to each file; W25 is reported once when the frontmatter of the
-        root ``index.md`` of *bundle_root* cannot be read.
+        root ``index.md`` of *bundle_root* cannot be read. A file that is not
+        UTF-8, or that holds a value that cannot be read, gives E1 and the other
+        files are validated, instead of raising.
 
     Validates each file using E1, E4, E8 and W1, W3, W6-W13, W16, W19-W23, W26
     rules. Bundle-specific constraints (W2, W4, W5, W27, W28) are not applied. File-link
@@ -1955,9 +1973,13 @@ def validate_markdown_files(
             report.add_warning("W0", f"Path is not a file: {path}", path)
             continue
 
+        text = decode_file(path)
+        if isinstance(text, Undecodable):
+            report.errors.append(not_utf8_error(path, text))
+            continue
         _validate_document(
             path,
-            path.read_text(encoding="utf-8"),
+            text,
             report,
             # Without a bundle root, ``/`` paths start from the folder of the file.
             root=bundle_root if bundle_root is not None else path.parent,

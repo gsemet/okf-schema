@@ -39,6 +39,12 @@ from ruamel.yaml.error import YAMLError
 from ruamel.yaml.nodes import MappingNode, SequenceNode
 from ruamel.yaml.scalarstring import LiteralScalarString
 
+from okf_schema._internal.reading import (
+    Undecodable,
+    decode_file,
+    not_utf8_error,
+    value_problem,
+)
 from okf_schema._internal.supersession import (
     LIST_MARKER,
     Match,
@@ -997,6 +1003,10 @@ def _strip_own_markers(text: str) -> str:
 def _install_guideline(root: Path, replace: bool = False) -> str:
     """Copy the packaged requirements guideline into the bundle.
 
+    .. versionchanged:: 0.23.0
+        An installed guideline that is not UTF-8 raises :class:`RequirementError` and is
+        left as it is, instead of raising ``UnicodeDecodeError``.
+
     Args:
         root:
             The bundle root.
@@ -1014,10 +1024,49 @@ def _install_guideline(root: Path, replace: bool = False) -> str:
     source = files("okf_schema.data.requirements").joinpath("guidelines").joinpath(GUIDELINE_NAME)
     with as_file(source) as resolved:
         text = _strip_own_markers(Path(resolved).read_text(encoding="utf-8"))
-    if existed and destination.read_text(encoding="utf-8") == text:
-        return "up to date"
+    if existed:
+        installed = decode_file(destination)
+        if isinstance(installed, Undecodable):
+            raise RequirementError(not_utf8_error(destination, installed).message)
+        if installed == text:
+            return "up to date"
     _atomic_write(destination, text)
     return "replaced" if existed else "installed"
+
+
+def _read_configuration(path: Path) -> dict[str, Any]:
+    """Parse the configuration file *path*, refusing it in one line that says why.
+
+    Args:
+        path:
+            A ``config.yml``, or a configuration to import.
+
+    Returns:
+        The parsed YAML.
+
+    Raises:
+        RequirementError:
+            If the file is not UTF-8, or holds no YAML that can be read.
+        OSError:
+            If the file cannot be opened.
+
+    Examples:
+        >>> from tempfile import TemporaryDirectory
+        >>> with TemporaryDirectory() as directory:
+        ...     source = Path(directory) / "config.yml"
+        ...     _ = source.write_text("custom: true\\n", encoding="utf-8")
+        ...     _read_configuration(source)["custom"]
+        True
+    """
+    refusal = f"invalid configuration: {path}"
+    text = decode_file(path)
+    if isinstance(text, Undecodable):
+        raise RequirementError(f"{refusal}: {text.cause}; save the file as UTF-8")
+    data = parse_yaml(text)
+    if data is None:
+        problem = value_problem(text)
+        raise RequirementError(f"{refusal}: {problem}; correct the value" if problem else refusal)
+    return data
 
 
 def load_config(root: Path) -> dict[str, Any]:
@@ -1034,6 +1083,10 @@ def load_config(root: Path) -> dict[str, Any]:
     .. versionchanged:: 0.23.0
         A missing ``config.yml`` raises :class:`RequirementError` instead of
         ``FileNotFoundError``.
+
+    .. versionchanged:: 0.23.0
+        A ``config.yml`` that is not UTF-8, or holds a value the parser cannot read, raises
+        :class:`RequirementError` with that cause.
 
     Args:
         root:
@@ -1058,12 +1111,9 @@ def load_config(root: Path) -> dict[str, Any]:
     """
     # @implements_req SwRS-OKFSCHEMA-OKFREQ-005
     try:
-        text = (root / "config.yml").read_text(encoding="utf-8")
+        data = _read_configuration(root / "config.yml")
     except (FileNotFoundError, NotADirectoryError) as exc:
         raise _MissingConfigError(f"missing configuration file: {root / 'config.yml'}") from exc
-    data = parse_yaml(text)
-    if data is None:
-        raise RequirementError(f"invalid configuration: {root / 'config.yml'}")
     if "tiers" not in data and "levels" not in data:
         data["tiers"] = {}
     data.setdefault("scopes", {"default": {"source_dirs": ["src"], "test_dirs": ["tests"]}})
@@ -1247,7 +1297,9 @@ def lifecycle_values(root: Path, config: dict[str, Any]) -> list[str]:
         return [str(value) for value in lifecycle["values"]]
     schema_file = tiers_path(root) / "_schema" / "base.schema.yaml"
     if schema_file.is_file():
-        schema = parse_yaml(schema_file.read_text(encoding="utf-8"))
+        # A schema that cannot be read gives no values here; validation reports it (W17).
+        text = decode_file(schema_file)
+        schema = None if isinstance(text, Undecodable) else parse_yaml(text)
         properties = schema.get("properties", {}) if isinstance(schema, dict) else {}
         field = properties.get(lifecycle_field(config)) if isinstance(properties, dict) else None
         if isinstance(field, dict) and isinstance(field.get("enum"), list):
@@ -1921,9 +1973,7 @@ def merge_config(root: Path, source: Path) -> list[str]:
         []
     """
     current = load_config(root)
-    imported = parse_yaml(source.read_text(encoding="utf-8"))
-    if imported is None:
-        raise RequirementError(f"invalid configuration: {source}")
+    imported = _read_configuration(source)
     if "tiers" in imported and "levels" in imported:
         raise RequirementError(
             f"{source} declares both tiers and the legacy levels key; keep tiers only"
@@ -2006,6 +2056,10 @@ def load_requirements(root: Path) -> dict[str, tuple[Path, dict[str, Any], str]]
         Refuse a link under ``tiers/`` that leaves the bundle, a Windows junction included,
         before any file is listed or opened.
 
+    .. versionchanged:: 0.23.0
+        A document that is not UTF-8, or whose frontmatter holds a value the parser cannot
+        read, raises :class:`RequirementError` with that cause.
+
     Args:
         root:
             The bundle root returned by :func:`bundle_path`.
@@ -2039,11 +2093,16 @@ def load_requirements(root: Path) -> dict[str, tuple[Path, dict[str, Any], str]]
             continue
         if "guidelines" in file.relative_to(tiers_path(root)).parts:
             continue
-        text = file.read_text(encoding="utf-8")
+        refusal = f"{file}: missing or invalid mapping frontmatter"
+        text = decode_file(file)
+        if isinstance(text, Undecodable):
+            raise RequirementError(f"{refusal}: {text.cause}; save the file as UTF-8{_WAYS_OUT}")
         frontmatter, _ = extract_frontmatter(text)
         data = parse_yaml(frontmatter) if frontmatter is not None else None
         if not isinstance(data, dict):
-            raise RequirementError(f"{file}: missing or invalid mapping frontmatter{_WAYS_OUT}")
+            problem = value_problem(frontmatter) if frontmatter is not None else None
+            cause = f": {problem}; correct the value" if problem else ""
+            raise RequirementError(f"{refusal}{cause}{_WAYS_OUT}")
         identifier = data.get("id")
         if not isinstance(identifier, str) or not identifier.strip():
             raise RequirementError(f"{file}: missing or invalid requirement ID{_WAYS_OUT}")
@@ -2304,14 +2363,45 @@ def _with_log_entry(text: str | None, today: str, entry: list[str]) -> str:
     return "".join(lines)
 
 
-def _log_retirement(root: Path, identifier: str, title: str, reason: str | None) -> None:
-    """Append a retirement entry to the tier ``log.md`` under today's date."""
+# @implements_req SwRS-OKFSCHEMA-OKFREQ-014
+def _refuse_non_utf8(path: Path) -> str:
+    """Return the text of the reserved file *path*, refusing one that is not UTF-8.
+
+    Args:
+        path:
+            An ``index.md`` or ``log.md``.
+
+    Returns:
+        Its text.
+
+    Raises:
+        RequirementError:
+            If the file is not UTF-8; the line is its ``E1`` finding.
+
+    Examples:
+        >>> from tempfile import TemporaryDirectory
+        >>> with TemporaryDirectory() as directory:
+        ...     log = Path(directory) / "log.md"
+        ...     _ = log.write_bytes(b"# Update Log")
+        ...     _refuse_non_utf8(log)
+        '# Update Log'
+    """
+    text = decode_file(path)
+    if isinstance(text, Undecodable):
+        finding = not_utf8_error(path, text)
+        raise RequirementError(f"{finding.code} {finding.path}: {finding.message}")
+    return text
+
+
+def _log_retirement(
+    root: Path, text: str | None, identifier: str, title: str, reason: str | None
+) -> None:
+    """Append a retirement entry under today's date to the tier ``log.md``, which reads *text*."""
     log = tiers_path(root) / "log.md"
     today = datetime.date.today().isoformat()
     entry = f"- Retired {identifier} ({title}); the number is never reused."
     if reason:
         entry += f" Reason: {reason}"
-    text = log.read_text(encoding="utf-8") if log.is_file() else None
     _atomic_write(log, _with_log_entry(text, today, [entry]))
 
 
@@ -2407,6 +2497,10 @@ def retire_requirement(root: Path, identifier: str, *, reason: str | None = None
         A bundle without ``config.yml`` raises :class:`RequirementError` instead of
         ``FileNotFoundError``.
 
+    .. versionchanged:: 0.23.0
+        A ``tiers/log.md`` that is not UTF-8 raises :class:`RequirementError` before
+        anything is written.
+
     Args:
         root:
             The bundle root.
@@ -2478,10 +2572,13 @@ def retire_requirement(root: Path, identifier: str, *, reason: str | None = None
             f"cannot retire {identifier}: referenced by markers in {', '.join(marked)}"
         )
     settings = _config_with_retired(root, [identifier])
+    # Read before the first write: a log that cannot be read refuses the whole retirement.
+    log = tiers_path(root) / "log.md"
+    logged = _refuse_non_utf8(log) if log.is_file() else None
     if settings is not None:
         _atomic_write(root / "config.yml", settings)
     file.unlink()
-    _log_retirement(root, identifier, str(data.get("title", "")), reason)
+    _log_retirement(root, logged, identifier, str(data.get("title", "")), reason)
     return file
 
 
@@ -3296,7 +3393,7 @@ def _schema_hint(root: Path) -> str:
     for candidate in sorted(schema_dir.glob("*.schema.y*ml")):
         try:
             text = candidate.read_text(encoding="utf-8")
-        except OSError:
+        except (OSError, UnicodeDecodeError):
             continue
         data = parse_yaml(text)
         declared = (data or {}).get("properties", {}).get("superseded_by")
@@ -3572,6 +3669,10 @@ def validate_requirements(
         A bundle without ``config.yml`` raises :class:`RequirementError` instead of
         ``FileNotFoundError``.
 
+    .. versionchanged:: 0.23.0
+        An ``index.md`` or ``log.md`` under ``tiers/`` that is not UTF-8 raises
+        :class:`RequirementError` with its ``E1`` finding.
+
     Args:
         root:
             The bundle root.
@@ -3606,6 +3707,10 @@ def validate_requirements(
     """
     config = load_config(root)
     requirements = load_requirements(root)
+    # lint, status and the report read these: refuse before any of them writes.
+    for reserved in sorted(tiers_path(root).glob("**/*.md")):
+        if reserved.name in {"index.md", "log.md"} and reserved.is_file():
+            _refuse_non_utf8(reserved)
     errors: list[str] = _ownership_config_findings(config)
     errors.extend(_scope_description_findings(config, requirements))
     standards, flawed_standards = _read_standards(root)

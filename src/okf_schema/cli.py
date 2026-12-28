@@ -16,9 +16,10 @@ from typing import Any
 import click
 
 from okf_schema import __version__
-from okf_schema._internal.findings_output import echo_findings
+from okf_schema._internal.findings_output import echo_findings, echo_unreadable
 from okf_schema._internal.models import BundleStats
-from okf_schema._internal.utils import BundleBoundaryError
+from okf_schema._internal.reading import unreadable_file
+from okf_schema._internal.utils import RESERVED_FILES, BundleBoundaryError, unreadable_findings
 from okf_schema._internal.yaml import make_yaml
 from okf_schema.api import (
     _resolve_concept_file,
@@ -801,6 +802,10 @@ def lint(
 def list_cmd(ctx: click.Context, bundle_path: str) -> None:
     """List all concepts in an OKF bundle.
 
+    .. versionchanged:: 0.23.0
+        A file that cannot be read gives ``E1`` on the error stream and is listed
+        by its file name.
+
     Args:
         ctx:
             Active Click command context.
@@ -822,6 +827,7 @@ def list_cmd(ctx: click.Context, bundle_path: str) -> None:
             " [STALE]" if concept.stale else (" [STALE?]" if concept.stale_malformed else "")
         )
         click.echo(f"{concept.path}  {concept.type}  {concept.title}{stale_marker}")
+    echo_unreadable(unreadable_findings(Path(bundle_path)))
 
 
 # ---------------------------------------------------------------------------
@@ -922,6 +928,10 @@ def trust(
     A file that is not valid UTF-8 is refused with exit 2.
     Nothing is written.
 
+    .. versionchanged:: 0.23.0
+        A concept holding a value that cannot be read gives ``E1`` on the error
+        stream and ``trust: unverified``, instead of a traceback.
+
     Args:
         ctx:
             Active Click command context.
@@ -944,6 +954,11 @@ def trust(
     except UnicodeDecodeError:
         click.echo(f"Error: Concept file is not valid UTF-8: {target}", err=True)
         ctx.exit(2)
+
+    if target.name not in RESERVED_FILES:
+        finding = unreadable_file(target)
+        if finding is not None:
+            echo_unreadable([finding])
 
     click.echo(f"trust: {detail.trust_tier}")
     if detail.stale:
@@ -979,6 +994,11 @@ def index(ctx: click.Context, bundle_path: str) -> None:
     also with --quiet: a skipped index, and a list entry outside the zone whose
     link reaches no concept.
 
+    .. versionchanged:: 0.23.0
+        A file that cannot be read gives ``E1`` on the error stream. A concept is
+        listed by its file name; an ``index.md`` that is not UTF-8 is left as it
+        is and counted as skipped.
+
     Args:
         ctx:
             Active Click command context.
@@ -998,6 +1018,7 @@ def index(ctx: click.Context, bundle_path: str) -> None:
     for update in updates:
         for warning in update.warnings:
             click.echo(f"Warning: {warning}", err=True)
+    echo_unreadable(unreadable_findings(Path(bundle_path), reserved=("index.md",)))
 
     updated = sum(1 for u in updates if u.action == "updated")
     created = sum(1 for u in updates if u.action == "created")
@@ -1042,6 +1063,10 @@ def _health_score(s: BundleStats) -> tuple[int, list[str]]:
 @click.pass_context
 def stats(ctx: click.Context, bundle_path: str) -> None:
     """Show compact statistics for an OKF bundle.
+
+    .. versionchanged:: 0.23.0
+        A file that cannot be read gives ``E1`` on the error stream and is
+        counted as a concept.
 
     Args:
         ctx:
@@ -1100,6 +1125,7 @@ def stats(ctx: click.Context, bundle_path: str) -> None:
         click.echo(f"  Health: {score}% — {', '.join(issues)}")
     else:
         click.echo(f"  Health: {score}% — all clear")
+    echo_unreadable(unreadable_findings(Path(bundle_path)))
 
 
 # ---------------------------------------------------------------------------
@@ -1127,6 +1153,10 @@ def backlinks(
     One line is printed per backlink in the form ``target ← source``.
     Multiple target paths may be provided.  The ``.md`` extension is
     optional and will be added automatically if omitted.
+
+    .. versionchanged:: 0.23.0
+        A file that cannot be read gives ``E1`` on the error stream; the links
+        that can be read are listed.
 
     Args:
         ctx:
@@ -1161,6 +1191,7 @@ def backlinks(
                 click.echo(f"{target} ← {source}")
         else:
             click.echo(f"{target} ← ❌")
+    echo_unreadable(unreadable_findings(Path(bundle_path)))
 
 
 # Register the packaged skill command and kb subcommand group.

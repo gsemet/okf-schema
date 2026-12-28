@@ -129,13 +129,19 @@ def test_boundary_the_target_is_never_opened(
     """The scan decides on paths: no file behind the link is read."""
     bundle, outside = _bundle_with_link(tmp_path)
     opened: list[Path] = []
-    real = Path.read_text
+    real_text = Path.read_text
+    real_bytes = Path.read_bytes
 
-    def spy(self: Path, *args: object, **kwargs: object) -> str:
+    def spy_text(self: Path, *args: object, **kwargs: object) -> str:
         opened.append(self)
-        return real(self, *args, **kwargs)  # type: ignore[arg-type]
+        return real_text(self, *args, **kwargs)  # type: ignore[arg-type]
 
-    monkeypatch.setattr(Path, "read_text", spy)
+    def spy_bytes(self: Path) -> bytes:
+        opened.append(self)
+        return real_bytes(self)
+
+    monkeypatch.setattr(Path, "read_text", spy_text)
+    monkeypatch.setattr(Path, "read_bytes", spy_bytes)
     with pytest.raises(utils_module.BundleBoundaryError):
         api.validate_bundle(bundle)
     assert [p for p in opened if outside.name in p.parts] == []

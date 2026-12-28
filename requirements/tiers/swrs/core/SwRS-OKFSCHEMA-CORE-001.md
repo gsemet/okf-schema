@@ -19,6 +19,7 @@ exemption_reason:
 derived_by: []
 implemented_in_files:
 - src/okf_schema/_internal/markdown.py
+- src/okf_schema/_internal/reading.py
 - src/okf_schema/_internal/utils.py
 - src/okf_schema/api.py
 - src/okf_schema/cli.py
@@ -31,6 +32,7 @@ tested_in_files:
 - tests/test_okf03_breaks.py
 - tests/test_okf03_lint_output.py
 - tests/test_okf03_rules.py
+- tests/test_unreadable_files.py
 - tests/test_validator.py
 owner: okf-schema maintainers
 verification_method: test
@@ -57,6 +59,8 @@ scenarios:
   title: Say what to change in every finding
 - id: S10
   title: Warn about the breaks of OKF 0.3 that no other finding names
+- id: S11
+  title: Report a file that cannot be read
 default_owner_email: gaetan@xeberon.net
 ---
 
@@ -166,6 +170,17 @@ targets OKF 0.3 and still reads bundles of OKF 0.2, OKF 0.1 and no declared vers
   W5; `validate` exits 0 for these warnings alone and 1 with `--strict`, its last line
   does not call the bundle conformant, `lint` rewrites nothing for them, and a bundle
   that `init` creates gets none
+
+### Scenario S11: Report a file that cannot be read
+
+- GIVEN a `.md` file that is not valid UTF-8 (a concept, an `index.md` or a `log.md`), or a
+  concept whose frontmatter holds a value that cannot be read, such as the date `2026-13-45`
+- WHEN the user runs `validate`, `validate-md` or `lint`, or a Python function reads the bundle
+- THEN one `E1` names the file and the fix, with the line and byte of the first byte that cannot
+  be decoded or the problem of the parser; a file that is not UTF-8 gets no other finding; the
+  other files are still checked, no traceback is printed, no encoding is guessed, `validate`
+  exits 1 and the Python functions raise neither `UnicodeDecodeError` nor `ValueError`;
+  `show_bundle` keeps `UnicodeDecodeError`
 
 ### Verification notes
 

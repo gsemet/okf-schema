@@ -521,6 +521,22 @@ warnings that never change the exit code. Repairs:
   automated test can accept it, ask the owner about a justified waiver. Never write
   a test or a marker only to silence it.
 
+A file that cannot be read (not UTF-8, or a frontmatter value such as the date
+`2026-13-45`) stops a command with exit 1 and one line that names it; nothing is written:
+
+- a requirement document under `tiers/`: every command that loads the requirements refuses;
+- an `index.md` or `log.md` under `tiers/` that is not UTF-8: `validate`, `lint` (with
+  `--check` and `--diff`), `status` and `generate-report` give `Error: E1 <path>: ...`, and
+  so does `retire` with such a `log.md`;
+- the file given to `in-file`, or the installed guideline on `init --force`, when it is not
+  UTF-8: `Error: File '<path>' is not valid UTF-8 ...`;
+- `requirements/config.yml`, or the file given to `import` or `config-merge`:
+  `Error: invalid configuration: <path>` with the cause.
+
+Save the file as UTF-8, or correct the value; do not rewrite it from a guess of its
+encoding. A requirement schema file with either fault gives `W17`, and a command that needs
+it says `missing requirement schema … (W17 …)`.
+
 For structural errors repair the indicated file, do not delete it to reduce the
 error count. For `E10` fix the target, filename ambiguity, or annotation; for
 `W15` provide the correct root or restore access. For `W17` (a requirement schema file

@@ -24,6 +24,7 @@ tested_in_files:
 - tests/test_okf03_breaks.py
 - tests/test_shipped_files.py
 - tests/test_tutorial_okfkb.py
+- tests/test_unreadable_files.py
 owner: okf-schema maintainers
 verification_method: test
 verification_criteria: Focused regression tests and the complete project
@@ -47,6 +48,8 @@ scenarios:
   title: Print files that are not concepts without failing
 - id: S4
   title: Print the breaks of OKF 0.3 without failing
+- id: S5
+  title: Navigate a knowledge base with a file that cannot be read
 default_owner_email: gaetan@xeberon.net
 ---
 
@@ -85,6 +88,14 @@ knowledge and evidence.
 - THEN the warning is printed and does not fail the command; the success line of
   `validate` counts the warnings that do not fail; any other warning, `W19` apart, fails
   `validate` and is counted alone; `update` exits as before
+
+### Scenario S5: Navigate a knowledge base with a file that cannot be read
+
+- GIVEN a knowledge base with a concept that is not UTF-8 or holds a value that cannot be read
+- WHEN the user runs `okfkb search`, `read`, `query` or `get`, or `okfkb validate`
+- THEN `search`, `read` and `query` print `E1` on standard error, give the results of the other
+  files and exit 0; `get` on that file prints `E1` and no content and exits 1, and `get` on
+  another file says nothing of it; `validate` reports `E1` and exits 1
 
 ### Verification notes
 

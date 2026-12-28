@@ -14,8 +14,8 @@ from typing import Any
 
 import click
 
-from okf_schema._internal.findings_output import echo_findings
-from okf_schema._internal.utils import BundleBoundaryError
+from okf_schema._internal.findings_output import echo_findings, echo_unreadable
+from okf_schema._internal.utils import BundleBoundaryError, unreadable_findings
 from okf_schema.api import update_bundle, validate_bundle
 from okf_schema.okfkb import navigate
 from okf_schema.okfkb.finding import new_finding as _new_finding
@@ -203,6 +203,10 @@ def update(
 
     .. versionchanged:: 0.20.0
         Print every remaining finding.
+
+    .. versionchanged:: 0.23.0
+        A file that cannot be read gives ``E1`` and keeps its bytes; the other
+        files are updated, instead of a traceback.
 
     Args:
         path:
@@ -392,6 +396,17 @@ def _node_to_dict(node: navigate.KbNode) -> dict:
     }
 
 
+def _echo_unreadable_nodes(bundle: Path) -> None:
+    """Print ``E1`` for each file of *bundle* that holds a node and cannot be read."""
+    echo_unreadable(
+        [
+            finding
+            for finding in unreadable_findings(bundle)
+            if finding.path is not None and finding.path.relative_to(bundle).parts[0] != "_schema"
+        ]
+    )
+
+
 def _echo_node_table(nodes: list[navigate.KbNode]) -> None:
     """Print a compact table of nodes (tier, confidence, status, title)."""
     if not nodes:
@@ -433,6 +448,10 @@ def search(
 
     Matches TEXT against titles, tags, type, context, and body.
 
+    .. versionchanged:: 0.23.0
+        A file that cannot be read gives ``E1`` on the error stream; the results
+        of the other files are printed.
+
     Args:
         text:
             Search text matched against node content and metadata.
@@ -457,6 +476,7 @@ def search(
     except (FileNotFoundError, NotADirectoryError, ValueError) as exc:
         click.echo(f"Error: {exc}", err=True)
         sys.exit(1)
+    _echo_unreadable_nodes(target)
 
     if output_format == "json":
         click.echo(
@@ -491,6 +511,10 @@ def get(
 ) -> None:
     """Fetch a single node by id or bundle-relative path from PATH.
 
+    .. versionchanged:: 0.23.0
+        A node whose file cannot be read gives ``E1`` on the error stream, no
+        content and exit 1.
+
     Args:
         node_id:
             Node identifier or bundle-relative path to fetch.
@@ -508,6 +532,9 @@ def get(
     except BundleBoundaryError as exc:
         click.echo(f"Error: {exc}", err=True)
         sys.exit(2)
+    except navigate.UnreadableNodeError as exc:
+        echo_unreadable([exc.finding])
+        sys.exit(1)
     except (FileNotFoundError, NotADirectoryError, ValueError) as exc:
         click.echo(f"Error: {exc}", err=True)
         sys.exit(1)
@@ -542,6 +569,10 @@ def read(
 ) -> None:
     """Read a whole stable TIER at once from the KB bundle at PATH.
 
+    .. versionchanged:: 0.23.0
+        A file that cannot be read gives ``E1`` on the error stream; the other
+        nodes are printed.
+
     Args:
         tier:
             Tier whose nodes should be displayed.
@@ -564,6 +595,7 @@ def read(
     except (FileNotFoundError, NotADirectoryError, ValueError) as exc:
         click.echo(f"Error: {exc}", err=True)
         sys.exit(1)
+    _echo_unreadable_nodes(target)
 
     if not nodes:
         click.echo("No matching nodes.")
@@ -606,6 +638,10 @@ def query(
     "type:finding confidence:>=high tag:pll") or an arrow-traversal path
     (e.g. "finding[tag=pll] -> concept -> principle").
 
+    .. versionchanged:: 0.23.0
+        A file that cannot be read gives ``E1`` on the error stream; the results
+        of the other files are printed.
+
     Args:
         expr:
             Filter or arrow-traversal expression to evaluate.
@@ -628,6 +664,7 @@ def query(
     except (FileNotFoundError, NotADirectoryError, ValueError) as exc:
         click.echo(f"Error: {exc}", err=True)
         sys.exit(1)
+    _echo_unreadable_nodes(target)
 
     if output_format == "json":
         click.echo(json.dumps([_node_to_dict(n) for n in nodes], indent=2))

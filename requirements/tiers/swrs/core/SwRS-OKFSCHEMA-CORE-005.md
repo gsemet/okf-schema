@@ -27,6 +27,7 @@ implemented_in_files:
 tested_in_files:
 - tests/test_api.py
 - tests/test_cli_remaining.py
+- tests/test_unreadable_files.py
 owner: okf-schema maintainers
 verification_method: test
 verification_criteria: Focused regression tests and the complete project
@@ -42,6 +43,8 @@ scenarios:
   title: Read a name from the bundle root
 - id: S5
   title: Show a concept as stored
+- id: S6
+  title: Report a file that cannot be read beside the results
 default_owner_email: gaetan@xeberon.net
 ---
 
@@ -90,6 +93,15 @@ When a user inspects an OKF bundle, okf-schema SHALL provide deterministic list,
 - THEN the CLI writes the stored bytes to standard output, unchanged and with nothing
   added (no trust or staleness line), exits 0 and writes nothing to standard error,
   and the API result's `raw` holds the stored text of a UTF-8 file
+
+### Scenario S6: Report a file that cannot be read beside the results
+
+- GIVEN a bundle with a concept that is not UTF-8 or holds a value that cannot be read
+- WHEN the user runs `list`, `stats` or `backlinks`, or `trust` on that concept
+- THEN `list`, `stats` and `backlinks` print `E1` on standard error, give the results of the
+  other files with the file listed by its name or counted as a concept, and exit 0; `trust`
+  prints `E1` and `trust: unverified` with exit 0 for a value, and keeps its one `Error:` line
+  and exit 2 for a file that is not UTF-8; standard output keeps its form
 
 ### Verification notes
 

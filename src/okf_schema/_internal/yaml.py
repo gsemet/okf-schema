@@ -129,6 +129,10 @@ def parse_yaml(yaml_text: str) -> dict[str, Any] | None:
     Uses :func:`make_yaml` for consistent configuration. Returns ``None``
     when the text is not valid YAML or does not parse to a mapping.
 
+    .. versionchanged:: 0.23.0
+        A value the parser refuses, such as the date ``2026-13-45``, gives
+        ``None`` instead of a ``ValueError``.
+
     Date and datetime values are automatically converted to ISO 8601
     strings so that JSON Schema ``type: string`` validation works
     transparently for unquoted YAML dates.
@@ -147,7 +151,7 @@ def parse_yaml(yaml_text: str) -> dict[str, Any] | None:
     y = make_yaml()
     try:
         data = y.load(yaml_text)
-    except YAMLError:
+    except (YAMLError, ValueError):
         return None
     if not isinstance(data, dict):
         return None
@@ -161,6 +165,10 @@ def load_frontmatter(yaml_text: str) -> dict[str, Any] | None:
 
     .. versionadded:: 0.20.0
 
+    .. versionchanged:: 0.23.0
+        A value the parser refuses, such as the date ``2026-13-45``, gives
+        ``None`` instead of a ``ValueError``.
+
     Unlike :func:`parse_yaml`, a block with no content (blank or only comments)
     is an empty mapping, not a failure: such a file has frontmatter but no
     ``type``.
@@ -171,7 +179,8 @@ def load_frontmatter(yaml_text: str) -> dict[str, Any] | None:
 
     Returns:
         The plain mapping, ``{}`` for a block with no content, or ``None`` when
-        the YAML is invalid or is not a mapping.
+        the YAML is invalid, holds a value that cannot be read, or is not a
+        mapping.
 
     Examples:
         >>> load_frontmatter("# only a comment")
@@ -182,7 +191,7 @@ def load_frontmatter(yaml_text: str) -> dict[str, Any] | None:
     y = make_yaml()
     try:
         data = y.load(yaml_text)
-    except YAMLError:
+    except (YAMLError, ValueError):
         return None
     if data is None:
         return {}
