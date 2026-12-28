@@ -122,6 +122,8 @@ knowledge and evidence.
 - WHEN the user runs an `okfkb` command, as `okfkb` or as `okf-schema kb`
 - THEN standard output and standard error are written as UTF-8 and the command exits as it
   does on a UTF-8 terminal
+- AND a file name that is not valid Unicode is printed with its escape, on either output,
+  instead of ending the command with an encoding error
 
 ### Verification notes
 

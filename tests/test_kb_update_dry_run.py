@@ -7,6 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 from click.testing import CliRunner, Result
 from parametrization import Parametrization
 
@@ -243,3 +244,27 @@ def test_okfkb_writes_utf8_to_an_output_that_cannot_hold_the_text(
 
     assert result.returncode == code, result.stderr
     assert text.encode("utf-8") in result.stdout
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFKB-004#S7
+@Parametrization.autodetect_parameters()
+# ``validate`` names the file on standard error, ``update --check`` on standard output.
+@Parametrization.case(name="stderr", args=["validate", "."], content=b"---\ntitle: [\n---\n")
+@Parametrization.case(name="stdout", args=["update", ".", "--check"], content=b"# A\n")
+def test_okfkb_prints_a_name_that_is_not_valid_unicode(
+    tmp_path: Path, args: list[str], content: bytes
+) -> None:
+    try:
+        (tmp_path / "bad\udc80.md").write_bytes(content)
+    except (OSError, UnicodeError):
+        pytest.skip("this file system refuses a name that is not valid Unicode")
+
+    result = subprocess.run(
+        [sys.executable, "-c", "from okf_schema.okfkb.cli import kb; kb()", *args],
+        cwd=tmp_path,
+        capture_output=True,
+        check=False,
+    )
+
+    assert b"Traceback" not in result.stderr, result.stderr
+    assert b"bad\\udc80.md" in result.stdout + result.stderr
