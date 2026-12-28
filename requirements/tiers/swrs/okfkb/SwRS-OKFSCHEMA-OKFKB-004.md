@@ -54,6 +54,8 @@ scenarios:
   title: Navigate a knowledge base with a file that cannot be read
 - id: S6
   title: Check or diff an update without writing
+- id: S7
+  title: Write UTF-8 to a redirected output
 default_owner_email: gaetan@xeberon.net
 ---
 
@@ -112,6 +114,14 @@ knowledge and evidence.
   when an index, a link or a lint fix is pending, a skipped index apart, else 0, as after a
   real run that leaves no superseded chain; `--diff` shows the diff of each change and
   exits 0
+
+### Scenario S7: Write UTF-8 to a redirected output
+
+- GIVEN a knowledge base whose text holds characters that the default encoding of the
+  output cannot write, an arrow or a CJK title on a redirected Windows output
+- WHEN the user runs an `okfkb` command, as `okfkb` or as `okf-schema kb`
+- THEN standard output and standard error are written as UTF-8 and the command exits as it
+  does on a UTF-8 terminal
 
 ### Verification notes
 

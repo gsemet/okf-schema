@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 from click.testing import CliRunner, Result
@@ -175,6 +178,7 @@ def test_check_exits_1_for_a_superseded_link_alone(tmp_path: Path) -> None:
     assert "properly linted" not in checked.stdout
 
 
+# @tests_req SwRS-OKFSCHEMA-OKFKB-004#S6
 def test_check_does_not_count_a_skipped_index(tmp_path: Path) -> None:
     root = _make(tmp_path, "damaged")
     assert _update(root).exit_code == 0
@@ -202,6 +206,7 @@ def test_diff_shows_the_indexes_and_the_rewritten_links(tmp_path: Path) -> None:
     assert "+- [Deep](deep.md) — About Deep.  [Note]" in lines
 
 
+# @tests_req SwRS-OKFSCHEMA-OKFKB-004#S6
 def test_index_bundle_diff_of_a_crlf_index_has_plain_line_breaks(tmp_path: Path) -> None:
     root = _make(tmp_path, "stale")
     index = root / "index.md"
@@ -214,3 +219,27 @@ def test_index_bundle_diff_of_a_crlf_index_has_plain_line_breaks(tmp_path: Path)
     patch = updates["index.md"].diff
     assert patch is not None and "\r" not in patch and "\n-- gone\n" in patch
     assert all(update.diff is None for update in index_bundle(root, check=True))
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFKB-004#S7
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="diff", args=["update", ".", "--diff"], code=0, text="Cache → 缓存")
+@Parametrization.case(name="check", args=["update", ".", "--check"], code=1, text="old.md → new.md")
+@Parametrization.case(name="get", args=["get", "new.md", "."], code=0, text="Cache → 缓存")
+def test_okfkb_writes_utf8_to_an_output_that_cannot_hold_the_text(
+    tmp_path: Path, args: list[str], code: int, text: str
+) -> None:
+    root = _make(tmp_path, "superseded")
+    (root / "new.md").write_bytes(_note("Cache → 缓存").encode("utf-8"))
+
+    # A process of its own: ``CliRunner`` gives UTF-8 streams, a redirected Windows output does not.
+    result = subprocess.run(
+        [sys.executable, "-c", "from okf_schema.okfkb.cli import kb; kb()", *args],
+        cwd=root,
+        env={**os.environ, "PYTHONIOENCODING": "cp1252"},
+        capture_output=True,
+        check=False,
+    )
+
+    assert result.returncode == code, result.stderr
+    assert text.encode("utf-8") in result.stdout

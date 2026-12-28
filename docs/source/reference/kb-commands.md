@@ -17,6 +17,8 @@ okfkb query EXPR [PATH]        # Structured query (filter DSL + graph traversal)
 ```
 
 `okfkb` is a standalone alias; `okf-schema kb <cmd>` and `okfkb <cmd>` are strictly equivalent.
+Both write standard output and standard error as UTF-8, also when they are redirected on
+Windows.
 
 ## `okfkb init`
 

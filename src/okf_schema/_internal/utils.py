@@ -9,8 +9,10 @@ from __future__ import annotations
 import contextlib
 import os
 import re
+import sys
 from collections.abc import Collection, Iterable
 from pathlib import Path
+from typing import Any
 from urllib.parse import unquote
 
 from okf_schema._internal.models import ConceptInfo, Finding
@@ -25,6 +27,23 @@ MARKDOWN_LINK_RE = re.compile(r"!?\[([^\]]*)\]\(([^)]+)\)")
 
 BOUNDARY_REFUSAL = "Concept path is outside the bundle"
 """Start of the message of :class:`BundleBoundaryError`, before ``: PATH``."""
+
+
+def use_utf8_output() -> None:
+    """Make standard output and standard error write UTF-8.
+
+    A redirected Windows output defaults to cp1252, which cannot write an arrow or
+    a CJK title. A stream that cannot be reconfigured is left as it is.
+
+    .. versionadded:: 0.23.1
+
+    Examples:
+        >>> use_utf8_output()
+    """
+    streams: tuple[Any, ...] = (sys.stdout, sys.stderr)
+    for stream in streams:
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
 
 
 class BundleBoundaryError(FileNotFoundError):

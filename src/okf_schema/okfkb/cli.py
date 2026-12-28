@@ -15,7 +15,11 @@ from typing import Any
 import click
 
 from okf_schema._internal.findings_output import echo_findings, echo_unreadable
-from okf_schema._internal.utils import BundleBoundaryError, unreadable_findings
+from okf_schema._internal.utils import (
+    BundleBoundaryError,
+    unreadable_findings,
+    use_utf8_output,
+)
 from okf_schema.api import update_bundle, validate_bundle
 from okf_schema.okfkb import navigate
 from okf_schema.okfkb.finding import new_finding as _new_finding
@@ -29,6 +33,11 @@ NOT_A_CONCEPT_CODE = "W19"
 """Warning code that is printed by ``validate`` but never fails it."""
 NON_FAILING_CODES = frozenset({NOT_A_CONCEPT_CODE}) | OKF_BREAK_CODES
 """Warning codes that ``validate`` prints and never fails on (``W19``, ``W25`` to ``W28``)."""
+
+# The ``okfkb`` script loads this module alone: a redirected Windows output must
+# still take the arrows and the titles that the commands print.
+# @implements_req SwRS-OKFSCHEMA-OKFKB-004#S7
+use_utf8_output()
 
 
 class _HelpCommand(click.Command):
