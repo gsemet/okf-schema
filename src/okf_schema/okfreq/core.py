@@ -3792,7 +3792,16 @@ def validate_requirements(
             schema_data = dict(normalized_schemas[level.casefold()])
             base = normalized_schemas.get("base") or normalized_schemas.get("base.schema")
             if base is None:
-                raise RequirementError(f"missing requirement schema: {base_schema}")
+                # The file is there, so it could not be read: say why.
+                # @implements_req SwRS-OKFSCHEMA-OKFREQ-014#S6
+                cause = "; ".join(
+                    f"{item.code} {item.path}: {item.message}"
+                    for item in schema_diagnostics
+                    if item.code == "W17" and item.path == base_schema
+                )
+                raise RequirementError(
+                    f"missing requirement schema: {base_schema}" + (f" ({cause})" if cause else "")
+                )
             schema_data["allOf"] = [base, *schema_data.get("allOf", [])[1:]]
             validator = Draft202012Validator(schema_data, format_checker=FormatChecker())
             checked = data

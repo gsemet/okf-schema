@@ -18,6 +18,7 @@ Examples:
 
 from __future__ import annotations
 
+import difflib
 import os
 import posixpath
 import re
@@ -100,12 +101,29 @@ class DeferredRewrite:
 
 @dataclass
 class UpdateResult:
-    """Result of updating an OKF bundle (index + lint)."""
+    """Result of updating an OKF bundle (index + lint).
+
+    Attributes:
+        index_updates:
+            One record per index, with the action of the run.
+        lint_results:
+            One result per Markdown file of the bundle.
+        superseded_rewrites:
+            Links to a superseded concept that the run rewrites.
+        deferred_rewrites:
+            Superseded concepts whose links need a manual review.
+        rewrite_diffs:
+            With ``diff``, one unified diff per file whose links would be
+            rewritten; empty otherwise.
+
+            .. versionadded:: 0.23.1
+    """
 
     index_updates: list[IndexUpdate]
     lint_results: list[FormattedResult]
     superseded_rewrites: list[SupersededRewrite] = field(default_factory=list)
     deferred_rewrites: list[DeferredRewrite] = field(default_factory=list)
+    rewrite_diffs: list[str] = field(default_factory=list)
 
 
 def _resolve_bundle(bundle_path: str | Path) -> Path:
@@ -618,8 +636,29 @@ def show_bundle(bundle_path: str | Path, concept_path: str) -> ConceptDetail:
     )
 
 
+def _unified_diff(path: Path, old: str, new: str) -> str:
+    """Return the unified diff of *path* from *old* to *new*, with ``\\n`` line breaks.
+
+    A missing file is an empty *old* text.
+    """
+    lines = difflib.unified_diff(
+        old.splitlines(keepends=True),
+        new.splitlines(keepends=True),
+        fromfile=str(path),
+        tofile=str(path),
+    )
+    return "".join(
+        line if line.endswith(("\n", "\r")) else f"{line}\n\\ No newline at end of file\n"
+        for line in lines
+    ).replace("\r\n", "\n")
+
+
 # @implements_req SwRS-OKFSCHEMA-CORE-004
-def index_bundle(bundle_path: str | Path) -> list[IndexUpdate]:
+def index_bundle(
+    bundle_path: str | Path,
+    check: bool = False,
+    diff: bool = False,
+) -> list[IndexUpdate]:
     """Maintain the marked zone of every ``index.md`` in an OKF bundle.
 
     .. versionchanged:: 0.20.0
@@ -684,9 +723,18 @@ def index_bundle(bundle_path: str | Path) -> list[IndexUpdate]:
     Args:
         bundle_path:
             Path to the OKF bundle directory.
+        check:
+            If ``True``, write nothing; report what a run would do.
+        diff:
+            If ``True``, write nothing and set :attr:`IndexUpdate.diff` on each
+            index that would change.
 
     Returns:
         List of :class:`IndexUpdate` records describing what changed.
+
+    .. versionchanged:: 0.23.1
+        ``check`` and ``diff`` report the same actions and warnings without
+        writing anything.
 
     .. versionchanged:: 0.23.0
         A concept that is not UTF-8, or that holds a value that cannot be read,
@@ -711,6 +759,10 @@ def index_bundle(bundle_path: str | Path) -> list[IndexUpdate]:
                 "description": schema.get("description", ""),
                 "x-okf-summary": schema.get("x-okf-summary", ""),
             }
+
+    # The text of each index this run writes, by resolved path. A run that writes
+    # nothing reads it in place of the file, so that it reports what a real run does.
+    planned: dict[Path, str] = {}
 
     # Collect all directories that contain concepts (a file that is not a concept
     # is in no index, and a directory that holds only such files needs none)
@@ -755,7 +807,7 @@ def index_bundle(bundle_path: str | Path) -> list[IndexUpdate]:
         new_content = _plan_index_text(
             old,
             scan,
-            _zone_text(dir_path, schema_info),
+            _zone_text(dir_path, schema_info, planned),
             _new_index_head(dir_path, bundle, schema_info),
             is_root,
             anchored=not is_root and nothing_to_list,
@@ -763,13 +815,16 @@ def index_bundle(bundle_path: str | Path) -> list[IndexUpdate]:
         if new_content is None:
             continue
 
-        warnings = _entry_warnings(new_content, rel, index_path, bundle)
+        warnings = _entry_warnings(new_content, rel, index_path, bundle, planned)
         if old == new_content:
             updates.append(IndexUpdate(path=rel, action="unchanged", warnings=warnings))
             continue
         action = "updated" if exists else "created"
-        index_path.write_bytes(new_content.encode("utf-8"))
-        updates.append(IndexUpdate(path=rel, action=action, warnings=warnings))
+        planned[index_path.resolve()] = new_content
+        if not (check or diff):
+            index_path.write_bytes(new_content.encode("utf-8"))
+        patch = _unified_diff(index_path, old or "", new_content) if diff else None
+        updates.append(IndexUpdate(path=rel, action=action, warnings=warnings, diff=patch))
 
     return updates
 
@@ -875,6 +930,19 @@ def rewrite_superseded_links(
         (1, 0)
     """
     bundle = _resolve_self_contained_bundle(bundle_path)
+    rewrites, deferred, _changes = _rewrite_superseded(bundle, write=not check)
+    return rewrites, deferred
+
+
+def _rewrite_superseded(
+    bundle: Path,
+    write: bool,
+) -> tuple[list[SupersededRewrite], list[DeferredRewrite], list[tuple[Path, str, str]]]:
+    """Do the work of :func:`rewrite_superseded_links` on a resolved *bundle*.
+
+    Also return ``(path, old text, new text)`` for each file that is rewritten,
+    or would be when *write* is ``False``.
+    """
     redirect_map: dict[Path, Path] = {}
     deferred: list[DeferredRewrite] = []
 
@@ -924,9 +992,10 @@ def rewrite_superseded_links(
         redirect_map[path.resolve()] = replacement_abs
 
     rewrites: list[SupersededRewrite] = []
+    changes: list[tuple[Path, str, str]] = []
 
     if not redirect_map:
-        return rewrites, deferred
+        return rewrites, deferred, changes
 
     for source_path in collect_markdown_files(bundle):
         if source_path.name in RESERVED_FILES:
@@ -950,14 +1019,16 @@ def rewrite_superseded_links(
                 SupersededRewrite(source=source_rel, old_target=old_rel, new_target=new_rel)
             )
 
-        if not check:
-            # Only the body changes: the frontmatter keeps its bytes.
-            new_text = text[: len(text) - len(body)] + new_body if text.endswith(body) else text
+        # Only the body changes: the frontmatter keeps its bytes.
+        new_text = text[: len(text) - len(body)] + new_body if text.endswith(body) else text
+        changes.append((source_path, text, new_text))
+        if write:
             write_text_keeping_newlines(source_path, new_text)
 
-    return rewrites, deferred
+    return rewrites, deferred, changes
 
 
+# @implements_req SwRS-OKFSCHEMA-OKFKB-004#S6
 def update_bundle(
     bundle_path: str | Path,
     check: bool = False,
@@ -980,7 +1051,8 @@ def update_bundle(
         check:
             If ``True``, do not modify files; only report changes needed.
         diff:
-            If ``True``, include unified diffs in results without modifying files.
+            If ``True``, include unified diffs in results without modifying files:
+            in ``rewrite_diffs``, ``IndexUpdate.diff`` and the lint results.
         links:
             If ``True``, also update ``links`` and ``backlinks``
             frontmatter fields based on markdown body content.
@@ -991,6 +1063,10 @@ def update_bundle(
     .. versionchanged:: 0.23.0
         A file that is not UTF-8, or that holds a value that cannot be read, is
         left as written and the other files are updated, instead of raising.
+
+    .. versionchanged:: 0.23.1
+        With ``check`` or ``diff`` nothing is written: indexes are no longer
+        created or rewritten, and ``diff`` no longer rewrites superseded links.
 
     Raises:
         FileNotFoundError: When *bundle_path* does not exist.
@@ -1003,14 +1079,17 @@ def update_bundle(
         ...     result = update_bundle(directory, check=True, links=True)
     """
     bundle = _resolve_self_contained_bundle(bundle_path)
-    superseded_rewrites, deferred_rewrites = rewrite_superseded_links(bundle, check=check)
-    index_updates = index_bundle(bundle)
+    superseded_rewrites, deferred_rewrites, changes = _rewrite_superseded(
+        bundle, write=not (check or diff)
+    )
+    index_updates = index_bundle(bundle, check=check, diff=diff)
     lint_results = lint_bundle(bundle, check=check, diff=diff, links=links)
     return UpdateResult(
         index_updates=index_updates,
         lint_results=lint_results,
         superseded_rewrites=superseded_rewrites,
         deferred_rewrites=deferred_rewrites,
+        rewrite_diffs=[_unified_diff(*change) for change in changes] if diff else [],
     )
 
 
@@ -1386,6 +1465,7 @@ def _cut_summary(text: str) -> str:
 def _get_subdir_description(
     subdir: Path,
     schema_info: dict[str, dict] | None = None,
+    planned: dict[Path, str] | None = None,
 ) -> str:
     """Extract a description for a subdirectory.
 
@@ -1393,7 +1473,8 @@ def _get_subdir_description(
     all concepts in the subdirectory share the same type and a matching
     schema is available. Otherwise returns the introduction of the
     subdirectory's ``index.md``, with its links rewritten for the parent index
-    and cut to 120 characters, or the generic sentence.
+    and cut to 120 characters, or the generic sentence. That index is taken
+    from *planned* when the run writes it, else from disk.
     """
     schema_info = schema_info or {}
 
@@ -1422,8 +1503,11 @@ def _get_subdir_description(
 
     # Fallback: the introduction of the existing subdirectory index
     generic = _generic_subdir_description(subdir.name)
+    index_path = subdir / "index.md"
     try:
-        text = (subdir / "index.md").read_text(encoding="utf-8")
+        text = (planned or {}).get(index_path.resolve())
+        if text is None:
+            text = index_path.read_text(encoding="utf-8")
         _fm_text, body = extract_frontmatter(text)
     except (OSError, UnicodeDecodeError):
         return generic
@@ -1611,6 +1695,7 @@ def _one_line(text: str) -> str:
 def _zone_text(
     dir_path: Path,
     schema_info: dict[str, dict],
+    planned: dict[Path, str] | None = None,
 ) -> str:
     """Return the zone of *dir_path*, comments included, with ``\\n`` line breaks."""
     head = [_ZONE_START, _ZONE_NOTE, ""]
@@ -1631,7 +1716,7 @@ def _zone_text(
         entries.append((info.title.lower(), "".join(parts)))
 
     for subdir in subdirs:
-        desc = _get_subdir_description(subdir, schema_info)
+        desc = _get_subdir_description(subdir, schema_info, planned)
         entries.append((subdir.name.lower(), f"- [{subdir.name}](./{subdir.name}/) — {desc}"))
 
     entries.sort(key=lambda x: x[0])
@@ -1721,13 +1806,19 @@ def _holds_concept(dir_path: Path) -> bool:
     return any(is_concept_file(path) for path in collect_markdown_files(dir_path))
 
 
-def _entry_reaches_nothing(target: str, index_path: Path, bundle_root: Path) -> bool:
+def _entry_reaches_nothing(
+    target: str,
+    index_path: Path,
+    bundle_root: Path,
+    planned: dict[Path, str],
+) -> bool:
     """Return whether the link *target* of an index entry reaches nothing useful.
 
     A web page, a ``mailto:`` address and an anchor of the same page are fine,
     and so is any existing file. A missing file or folder, and a folder that
     holds no concept at any depth, are not. The ``#...`` anchor is ignored and
-    the path is percent-decoded, as the W2 check does.
+    the path is percent-decoded, as the W2 check does. A file in *planned* exists,
+    whether the run writes it or only reports it.
     """
     if _is_external_link(target) or _SCHEME_RE.match(target):
         return False
@@ -1738,12 +1829,18 @@ def _entry_reaches_nothing(target: str, index_path: Path, bundle_root: Path) -> 
         resolved = resolve_link(path, index_path, bundle_root)
     except ValueError:
         return True
-    if resolved is None or not resolved.exists():
+    if resolved is None or not (resolved in planned or resolved.exists()):
         return True
     return resolved.is_dir() and not _holds_concept(resolved)
 
 
-def _entry_warnings(text: str, name: str, index_path: Path, bundle_root: Path) -> list[str]:
+def _entry_warnings(
+    text: str,
+    name: str,
+    index_path: Path,
+    bundle_root: Path,
+    planned: dict[Path, str],
+) -> list[str]:
     """Return one warning for each list item outside the zone whose link reaches nothing.
 
     Only the first link of an item that starts with a link is read; paragraphs,
@@ -1763,7 +1860,7 @@ def _entry_warnings(text: str, name: str, index_path: Path, bundle_root: Path) -
             in_comment = "-->" not in line.text
             continue
         match = _ENTRY_LINK_RE.match(line.text)
-        if match and _entry_reaches_nothing(match.group(2), index_path, bundle_root):
+        if match and _entry_reaches_nothing(match.group(2), index_path, bundle_root, planned):
             warnings.append(
                 f"{name}: entry '{match.group(1)}' links '{match.group(2)}', "
                 "which reaches no concept; kept as written"

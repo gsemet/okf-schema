@@ -769,7 +769,7 @@ recent first: the evidence. 7. `reference/`: the external material.
 |---|---|
 | `okfkb init [PATH]` | Write the folders, the schemas, `index.md` and `log.md` |
 | `okfkb new-finding [PATH] --title T` | Write a finding: `findings/YYYY.MM.DD-HH.MM-<slug>.md` |
-| `okfkb update [PATH]` | Write the indexes, the inline lists, `links`, `backlinks`, `derives_to`, and the `### Links` section |
+| `okfkb update [PATH]` | Write the indexes, the inline lists, `links`, `backlinks`, `derives_to`, and the `### Links` section. `--check` and `--diff` report these changes and write nothing; `--check` exits 1 when there is one |
 | `okfkb validate [PATH]` | Check the KB. Strict: a warning fails it, except `W19` and `W25` to `W28` |
 | `okfkb search TEXT [PATH]` | Ranked substring search |
 | `okfkb get ID [PATH]` | One document, by id or path |

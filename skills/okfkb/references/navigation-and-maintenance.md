@@ -48,6 +48,10 @@ After KB mutations:
 Routine formatting, indexing, and no-op gardening runs do not deserve semantic
 log entries.
 
+`okfkb update --check` and `--diff` write nothing: use them to see the pending index,
+superseded link and lint changes before you apply them, or to verify after an update
+that none is left (`--check` exits 0).
+
 `okfkb update` rewrites only the zone of each `index.md`, between
 `<!-- okf:index:start -->` and `<!-- okf:index:end -->`. Write your own text
 outside it; a line added or edited inside is replaced at the next run, since each

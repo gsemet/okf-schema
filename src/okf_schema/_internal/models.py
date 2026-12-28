@@ -226,11 +226,17 @@ class IndexUpdate:
             starting with the path of the index. Empty by default.
 
             .. versionadded:: 0.20.0
+        diff:
+            Unified diff of the index, set only when a diff was asked for and
+            the index would change. ``None`` otherwise.
+
+            .. versionadded:: 0.23.1
     """
 
     path: str
     action: str
     warnings: list[str] = field(default_factory=list)
+    diff: str | None = None
 
 
 @dataclass

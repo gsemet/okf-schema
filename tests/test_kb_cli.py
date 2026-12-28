@@ -422,6 +422,8 @@ def test_kb_update_kb_update_check_no_changes(tmp_path: Path) -> None:
     runner = CliRunner()
     target = tmp_path / "kb"
     runner.invoke(kb, ["init", str(target)])
+    # The scaffolded root index has no marked zone yet: the first update adds it.
+    runner.invoke(kb, ["update", str(target)])
     result = runner.invoke(kb, ["update", str(target), "--check"])
     assert result.exit_code == 0, result.output
     assert "All files are properly linted." in result.output

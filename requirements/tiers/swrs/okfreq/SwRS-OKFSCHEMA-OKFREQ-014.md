@@ -120,11 +120,12 @@ When requirements are created, changed, regenerated or validated, okfreq SHALL p
 ### Scenario S6: Refuse a requirements file that cannot be read
 
 - GIVEN a requirement document that is not UTF-8 or holds a value that cannot be read, an
-  `index.md` or `log.md` under `tiers/` that is not UTF-8, or such a file given to `in-file`
-  or installed as the guideline
+  `index.md` or `log.md` under `tiers/` that is not UTF-8, such a file given to `in-file`
+  or installed as the guideline, or a `tiers/_schema/base.schema.yaml` that cannot be read
 - WHEN a command that reads it runs
 - THEN it prints one `Error:` line that names the file and the cause, exits 1, prints no
-  traceback and changes no file; `retire` reads the log before its first write
+  traceback and changes no file; `retire` reads the log before its first write; for that
+  schema the line says `missing requirement schema` and names the cause with `W17`
 
 ### Verification notes
 

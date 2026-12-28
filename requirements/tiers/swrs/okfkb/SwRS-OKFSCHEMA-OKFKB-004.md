@@ -17,10 +17,12 @@ annotation_exemption: false
 exemption_reason:
 derived_by: []
 implemented_in_files:
+- src/okf_schema/api.py
 - src/okf_schema/okfkb/cli.py
 - src/okf_schema/okfkb/navigate.py
 tested_in_files:
 - tests/test_kb_navigate.py
+- tests/test_kb_update_dry_run.py
 - tests/test_okf03_breaks.py
 - tests/test_shipped_files.py
 - tests/test_tutorial_okfkb.py
@@ -50,6 +52,8 @@ scenarios:
   title: Print the breaks of OKF 0.3 without failing
 - id: S5
   title: Navigate a knowledge base with a file that cannot be read
+- id: S6
+  title: Check or diff an update without writing
 default_owner_email: gaetan@xeberon.net
 ---
 
@@ -96,6 +100,18 @@ knowledge and evidence.
 - THEN `search`, `read` and `query` print `E1` on standard error, give the results of the other
   files and exit 0; `get` on that file prints `E1` and no content and exits 1, and `get` on
   another file says nothing of it; `validate` reports `E1` and exits 1
+
+### Scenario S6: Check or diff an update without writing
+
+- GIVEN a knowledge base with a missing, stale or damaged index, or a link to a superseded
+  concept
+- WHEN the user runs `okfkb update` with `--check`, `--diff` or both, or calls
+  `update_bundle` with `check` or `diff`
+- THEN no file or folder is created, changed or removed; the index actions and warnings are
+  those of the real run; `--check` names each index and file that would change and exits 1
+  when an index, a link or a lint fix is pending, a skipped index apart, else 0, as after a
+  real run that leaves no superseded chain; `--diff` shows the diff of each change and
+  exits 0
 
 ### Verification notes
 
