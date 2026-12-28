@@ -29,7 +29,7 @@ import uuid
 from collections.abc import Iterable, Iterator, Mapping
 from importlib.metadata import PackageNotFoundError, version
 from importlib.resources import as_file, files
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import Any, cast
 
 from jsonschema import Draft202012Validator, FormatChecker
@@ -1590,7 +1590,7 @@ def _known_deviation(data: Mapping[str, Any], text: str) -> str | None:
 
 # @implements_req SwRS-OKFSCHEMA-OKFREQ-023
 def _deviation_findings(
-    file: Path,
+    file: PurePath,
     identifier: str,
     data: Mapping[str, Any],
     text: str,
@@ -2719,6 +2719,10 @@ def _marker_pattern(config: dict[str, Any]) -> re.Pattern[str]:
         raise RequirementError(f"invalid markers.id_pattern: {exc}") from exc
 
 
+# The end of the warning of a folder given as an absolute path outside the project.
+_OUTSIDE = "outside the project is not scanned"
+
+
 def _scanned_directories(
     config: dict[str, Any], project: Path
 ) -> Iterator[tuple[str, str, list[Path], str | None]]:
@@ -2751,8 +2755,7 @@ def _scanned_directories(
                     absolute_project = Path(os.path.abspath(project))
                     if not location.is_relative_to(absolute_project):
                         key = "source_dirs" if kind == "implemented" else "test_dirs"
-                        folder = f"a folder of {key} outside the project"
-                        yield scope, kind, [], f"scope {scope}: {folder} is not scanned"
+                        yield scope, kind, [], f"scope {scope}: a folder of {key} {_OUTSIDE}"
                         continue
                     location = project / location.relative_to(absolute_project)
                 candidates = [location] if location.is_file() else location.rglob("*")
@@ -2764,7 +2767,9 @@ def _scanned_directories(
                 yield scope, kind, files_found, None
 
 
-def marker_scan(root: Path) -> dict[str, Any]:
+def marker_scan(
+    root: Path, *, _respelled: Mapping[tuple[Path, str], str] | None = None
+) -> dict[str, Any]:
     """Scan configured source and test directories for requirement markers.
 
     .. versionchanged:: 0.23.0
@@ -2861,6 +2866,9 @@ def marker_scan(root: Path) -> dict[str, Any]:
             for match in pattern.finditer(text):
                 marker = match.group("marker")
                 identifier = match.group("identifier")
+                if _respelled:
+                    # A move counts a marker it is about to respell as the ID it rewrites.
+                    identifier = _respelled.get((scan_key[1], identifier), identifier)
                 if _kind == "implemented" and marker != implements:
                     continue
                 if _kind == "tested" and marker == implements:

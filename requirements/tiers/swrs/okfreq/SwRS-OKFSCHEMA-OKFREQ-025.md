@@ -83,6 +83,11 @@ archived and project-defined lifecycles are never purged.
   replacement and file, the requirements whose generated fields change and the IDs cited
   elsewhere
 - AND with nothing to purge it prints one line that says so, with or without `--yes`
+- AND when a folder of the source or test directories is an absolute path outside the
+  project, the report says once, with or without `--yes`, that it is not scanned, without
+  its path
+- AND with a case-insensitive `markers.id_pattern`, a marker or another mention that names a
+  requirement to delete in another letter case is listed and does not block the purge
 
 ### Scenario S2: Purge the retired requirements
 
@@ -91,6 +96,7 @@ archived and project-defined lifecycles are never purged.
 - THEN the files are deleted, the IDs are in `retired_ids` and never given again, the
   requirements that stay lose only the purged IDs from their generated fields, one log
   entry and a mapping file record the purge, and the trace check finds nothing lost
+- AND a list written with leading commas gets no line that holds only a comma
 
 ### Scenario S3: Refuse a purge
 

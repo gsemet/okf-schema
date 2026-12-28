@@ -561,6 +561,15 @@ Nothing was written. Pass --yes to apply.
 `(approved, approval kept)` marks an approved one whose authored text cites a
 moved requirement: its ID references change, its approval does not.
 
+The report also says what the move does not see or rewrite. These lines are there
+only when they apply:
+
+| Line | Where | Meaning |
+|---|---|---|
+| `Warning: scope core: a folder of source_dirs outside the project is not scanned` | After `Markers:` | A folder of `source_dirs` or `test_dirs` is an absolute path outside the project. Its markers are not rewritten: correct them yourself. The path of the folder is written nowhere. |
+| `W008 FILE: NEW has a known_deviation, but its scope SCOPE follows no standard. …` | After `Markers:` | The `W008` warning that `okfreq validate` will give after this move and does not give before: a requirement with a `known_deviation` leaves a scope that follows a standard for one that follows none. It does not block the move. |
+| `Link definitions to check by hand: N` | After `Cited elsewhere` | {ref}`Reference definitions <okfreq-move-definitions>` whose path should change and was not computed. |
+
 With `--yes`, the command builds the plan again from the files, so the IDs are
 those of the preview if nothing changed in between. It prints the same report,
 then:
@@ -584,7 +593,7 @@ the move with its mapping file.
 | Free frontmatter text and bodies of every requirement | Each whole old ID becomes the new one, in code blocks too; `#S<n>` stays. `external_id` and `external_url` are left alone. |
 | Links in requirement bodies | A link to a moved file points to its new path. Relative links of a moved file, and relative paths that the project's schema resolves from the document, are computed again from the new folder. |
 | Generated Links section | Projected again in every requirement the move touches. |
-| Markers | In the configured source and test directories, each marker line that names an old ID gets the new one, for the three keywords. Every other byte of the file stays: line endings, byte order mark, characters that are not UTF-8, file mode and symbolic links. |
+| Markers | In the configured source and test directories, each marker line that names an old ID gets the new one, for the three keywords, also in {ref}`another letter case <okfreq-move-case>` when the pattern reads it. Every other byte of the file stays: line endings, byte order mark, characters that are not UTF-8, file mode and symbolic links. |
 | `config.yml` | The old IDs are added to `retired_ids`; comments and layout stay. |
 | `tiers/log.md` | One entry per moved requirement under today's heading. The history is not rewritten. |
 | Mapping file | `<bundle>/mappings/move-<date>-<n>.yml`, old ID to new ID, for this run; `<n>` is the first free number of the day. `--mapping FILE` writes it elsewhere instead, as JSON for a `.json` name, and refuses an existing file. {ref}`okfreq purge <okfreq-purge>` writes its own files to the same folder. |
@@ -595,18 +604,58 @@ that holds an old ID is not changed; it is listed. In a double-quoted
 frontmatter value and in code, an ID right after an escape such as `\n` is a whole
 one.
 
+(okfreq-move-definitions)=
+
 A link is an inline link or a reference definition. A line such as
 `[Note]: values are rounded`, or a `[TODO]: <old ID>` that names no path, is
-text: its old IDs are replaced and nothing else changes.
+text: its old IDs are replaced and nothing else changes. So are a line inside a
+running paragraph and code.
 
-**Limit.** A reference definition is not read as a link when its destination is on
-the next line, when it is in a quote or on the line of a list marker, when it is
-indented four spaces or more in a list item, or when it follows a multi-line HTML
-comment or indented code with no blank line between. A definition right after one
-of these is not read either. There the old ID is still replaced, but the path is
-not computed again: a link to a moved file, or a relative link of a moved file,
-can then point nowhere. `okfreq validate --check-links` does not report a broken
-reference definition, so check these after a move.
+The path of a reference definition is computed again where CommonMark reads one:
+also with its destination on the next line, in a quote, on the line of a list
+marker, indented in a list item, right after a multi-line HTML comment or
+indented code, and right after one of these.
+
+**Limit.** A definition is not safe to rewrite when a tab stands before its `[`,
+when it is indented four spaces or more right after another definition, or when
+a Markdown link is written inside its path. There the old ID is
+replaced, but the path of the definition is not computed again, and the command
+lists it, in the preview and in the result:
+
+```text
+Link definitions to check by hand: 1
+  requirements/tiers/swrs/export/SwRS-SHOP-EXPORT-001.md:42: ../core/SwRS-SHOP-CORE-006.md
+```
+
+The file is the new one, the line that of the file as it was read, and the path
+the one written there before the move. Correct each of them:
+`okfreq validate --check-links` does not report a broken reference definition.
+
+No block means that the command left none of the definitions it read to you, not
+that every link works. It follows the block rules of CommonMark itself, without a
+Markdown parser, and does not resolve a path written with backslash escapes or
+HTML entities.
+
+(okfreq-move-case)=
+
+### IDs in another letter case
+
+A `markers.id_pattern` is case-insensitive when it opens with global flags that
+include `i`, such as `(?i)(swrs|strs)-[a-z0-9-]+-\d+`. The trace scan then reads
+a marker whatever its letter case, and the move follows it. The default pattern
+has no such flag: nothing below applies to it.
+
+- In the scanned files, a marker that names a moved ID in another case gets the
+  new ID. It is counted in the `Markers:` block.
+- Any other whole mention in another case, in a requirement or in a file that is
+  read for citations, is not changed. It is listed under
+  `Cited elsewhere, not changed` as it is written in the file.
+- A text that is exactly the ID of another requirement of the bundle is that
+  requirement: it is neither rewritten nor listed.
+
+The trace check of the move knows these markers. When you compare two traces
+saved before and after the move with `okfreq trace-compare`, it shows them as
+gained: before the move, they named no requirement in its exact letter case.
 
 The log entry names both IDs and scopes:
 
@@ -715,6 +764,9 @@ such warning: the `Restore` lines name it.
   choose a number, move source or test files, or renumber scenarios.
 - Only the files okfreq reads are rewritten. IDs in other documents, scripts,
   repositories or tools are yours to correct, from the list and the mapping file.
+- On Windows, a read-only requirement cannot be moved, because Windows does not
+  delete a read-only file: the move fails with `Nothing was changed.` Remove the
+  read-only attribute first.
 
 (okfreq-purge)=
 
@@ -762,6 +814,18 @@ ends on a deprecated or an already purged requirement. An approved requirement w
 generated fields change is listed like the others: its approval stays.
 `Cited elsewhere, not changed` is the list that
 {ref}`okfreq move <okfreq-move>` prints: correct those places yourself.
+
+When a folder of `source_dirs` or `test_dirs` is an absolute path outside the
+project, one line before that list says so, in the preview and in the result. A
+marker there neither blocks the purge nor is listed: correct it yourself.
+
+```text
+Warning: scope core: a folder of source_dirs outside the project is not scanned
+```
+
+With a {ref}`case-insensitive id_pattern <okfreq-move-case>`, a marker or another
+mention that names a purged requirement in another letter case is listed under
+`Cited elsewhere, not changed`. It does not block the purge.
 
 With `--yes`, the command prints the same report without its last line, then:
 

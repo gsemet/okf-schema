@@ -577,7 +577,16 @@ SwRS-SHOP-EXPORT-002: core
    approved requirement gets another owner; `no owner` when there is none), the
    requirements that name a moved one (`approved, approval kept` marks an approved
    one whose authored text is edited), the markers per file, and `Cited elsewhere,
-   not changed`.
+   not changed`. Read them these lines too, there only when they apply:
+   - `Warning: scope NAME: a folder of source_dirs outside the project is not
+     scanned` (or `test_dirs`): `config.yml` gives an absolute path outside the
+     project. Its markers are not rewritten; correct them there yourself. Do not
+     write that path into a requirement.
+   - `W008 FILE: NEW has a known_deviation, but its scope SCOPE follows no standard.
+     ...`: a warning that `okfreq validate` will give only after this move. The move
+     still works; ask the user whether the target scope should follow the standard,
+     or the field should go, or the requirement should stay where it is.
+   - `Link definitions to check by hand: N`, then `FILE:LINE: PATH`: see below.
 3. Apply with the same command and `--yes`. It prints the trace check, the path of
    the mapping file and what to run next.
 4. Run `okfreq update-coverage .` and `okfreq lint .`, then the tests.
@@ -594,12 +603,33 @@ in `tiers/log.md`, whose history is never rewritten; and the mapping file. An ID
 after an escape such as `\n`, in a double-quoted value or in code, is whole. A
 `[Note]: some words` line that is no Markdown link is text.
 
-Check by hand, after the move, any `[label]: path` reference definition written
-with its destination on the next line, in a quote, on the line of a list marker,
-indented four spaces or more in a list item, or right after a multi-line HTML
-comment, indented code or another such definition. Its old IDs are replaced, but
-its path is not computed again and may point nowhere; `okfreq validate
---check-links` does not report it.
+**Check by hand**, after the move, each line of `Link definitions to check by
+hand`: a `[label]: path` reference definition with a tab before its `[`, indented
+four spaces or more right after another definition, or with a Markdown link
+written inside its path. `FILE` is the new file, `LINE`
+the line of the file as it was read, and `PATH` the path written there before the
+move. Its old IDs are replaced, but the path is not computed again and may point
+nowhere; `okfreq validate --check-links` does not report it. Every other reference
+definition that the command reads is computed again, also with its destination on
+the next line, in a quote, in a list, or after a HTML comment or indented code.
+
+No block means that the command left none of the definitions it read to you, not
+that every link works. It follows the block rules of CommonMark itself, without a
+Markdown parser, and does not resolve a path written with backslash escapes or HTML
+entities. When the moved files, or those that link to them, hold such paths or
+deeply nested reference definitions, open those links after the move.
+
+**Another letter case.** When `markers.id_pattern` opens with global flags that
+include `i`, such as `(?i)(swrs|strs)-[a-z0-9-]+-\d+`, a marker that names a moved ID
+in another case gets the new ID and is counted with the markers. Any other mention
+in another case is listed under `Cited elsewhere, not changed`, as written. A text
+that is exactly the ID of another requirement is that requirement. A hand
+comparison with `okfreq trace-compare` of traces saved before and after shows the
+respelled markers as gained. With the default pattern, the letter case counts.
+
+**Windows.** A read-only requirement cannot be moved, because Windows does not
+delete a read-only file: the move fails with `Nothing was changed.` Remove the
+read-only attribute first, with the user's agreement.
 
 What is only listed, with file and line: every other old ID in the project folder,
 such as documents, scripts, a docstring or the second ID of a marker comment,
@@ -669,7 +699,11 @@ okfreq purge --mapping FILE --path .   # the mapping file elsewhere
 2. Read the preview to the user: the count, each ID with what replaces it and its
    file, the requirements whose generated fields change, and `Cited elsewhere, not
    changed`. `superseded, no replacement in force` means the chain ends on a
-   deprecated or an already purged requirement.
+   deprecated or an already purged requirement. A `Warning: scope NAME: a folder of
+   source_dirs outside the project is not scanned` line (or `test_dirs`) means a
+   marker there neither blocks nor is listed: search that folder yourself. With a
+   case-insensitive `markers.id_pattern`, a purged ID written in another letter
+   case, marker or not, is listed and does not block: correct it too.
 3. Correct what blocks (below), then preview again.
 4. Apply with the same command and `--yes`. It prints the trace check, the path of
    the mapping file and what to run next.

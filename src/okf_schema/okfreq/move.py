@@ -48,10 +48,11 @@ import stat
 import subprocess
 import tempfile
 import threading
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right, insort
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
-from pathlib import Path
+from itertools import accumulate
+from pathlib import Path, PurePosixPath
 from typing import Any, Protocol
 from urllib.parse import quote, unquote
 
@@ -62,15 +63,18 @@ from ruamel.yaml.nodes import MappingNode, Node, ScalarNode, SequenceNode
 from okf_schema._internal.supersession import slash_path
 from okf_schema._internal.utils import root_relative
 from okf_schema._internal.yaml import extract_frontmatter, make_yaml
-from okf_schema.file_links import inspect_file_links
+from okf_schema.file_links import _FileLinkContext, inspect_file_links
 from okf_schema.okfreq.core import (
+    _OUTSIDE,
     RequirementError,
     _allocate,
     _config_with_retired,
+    _deviation_findings,
     _find_scope,
     _id_pattern,
     _id_stem,
     _marker_pattern,
+    _read_standards,
     _scanned_directories,
     _tier_schemas,
     _with_log_entry,
@@ -138,6 +142,51 @@ _REFERENCE_LINK = re.compile(
 _BLOCK_END = re.compile(
     r" {0,3}(?:#{1,6}(?:[ \t]|$)|```|~~~|<|=+[ \t]*$|-+[ \t]*$|(?:[-*_][ \t]*){3,}$)"
 )
+# The parts of a reference definition as CommonMark reads it, the leading spaces of its lines
+# removed. Its destinations may hold ``<``, ``>`` and nested parentheses, more than a link's here.
+_LABEL = re.compile(r"\[(?!\^)(?=\s*[^\]\s])(?:\\[\s\S]|[^\[\]\\])+\]:[ \t]*(?:\n[ \t]*)?")
+_ANGLE_DESTINATION = re.compile(r"<((?:\\.|[^<>\\\r\n])*)>")
+_BARE_DESTINATION = re.compile(r"[^<\x00-\x20\x7f][^\x00-\x20\x7f]*")
+_PARENTHESIS = re.compile(r"\\.|([()])")
+_DEFINITION_END = re.compile(
+    rf"(?m)(?:(?:[ \t]+|[ \t]*\r?\n[ \t]*){_TITLE}(?=[ \t]*\r?$))?[ \t]*\r?$"
+)
+# The blocks of CommonMark that decide where a definition can be.
+_QUOTE = re.compile(r" {0,3}>[ ]?")
+_LIST_ITEM = re.compile(r"( {0,3})([-+*]|(\d{1,9})[.)])( +|$)")
+_THEMATIC_BREAK = re.compile(r" {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$")
+_HEADING = re.compile(r" {0,3}#{1,6}(?:[ \t]|$)")
+_UNDERLINE = re.compile(r" {0,3}(?:=+|-+)[ \t]*$")
+_BLANK = re.compile(r"^[ \t]*$")
+# How each kind of HTML block opens and ends.
+_HTML_BLOCKS = (
+    (
+        re.compile(r"(?i) {0,3}<(?:pre|script|style|textarea)(?:[ \t>]|$)"),
+        re.compile(r"(?i)</(?:pre|script|style|textarea)>"),
+    ),
+    (re.compile(r" {0,3}<!--"), re.compile(r"-->")),
+    (re.compile(r" {0,3}<\?"), re.compile(r"\?>")),
+    (re.compile(r" {0,3}<!\[CDATA\["), re.compile(r"\]\]>")),
+    (re.compile(r" {0,3}<![A-Za-z]"), re.compile(r">")),
+    (
+        re.compile(
+            r"(?i) {0,3}</?(?:address|article|aside|base|basefont|blockquote|body|caption|center|"
+            r"col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|"
+            r"frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|"
+            r"nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|"
+            r"th|thead|title|tr|track|ul)(?:[ \t>]|/>|$)"
+        ),
+        _BLANK,
+    ),
+)
+# Any other tag alone on its line: it cannot interrupt a paragraph.
+_HTML_TAG = re.compile(
+    r""" {0,3}(?:<[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:][A-Za-z0-9_.:-]*"""
+    r"""(?:\s*=\s*(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?)*\s*/?>"""
+    r"""|</[A-Za-z][A-Za-z0-9-]*\s*>)[ \t]*$"""
+)
+# What may stand before the ``[`` of a line: spaces and the markers of quotes and lists.
+_PREFIX = re.compile(r"[ \t>*+\-0-9.)]*")
 # What a single word of a definition needs to be read as a path: a folder or an extension.
 _PATH_LIKE = re.compile(r"[/\\]|\.[A-Za-z][A-Za-z0-9]*$|^\.")
 # The escapes of YAML and of most languages that end in a letter, a digit or ``_``.
@@ -236,11 +285,19 @@ class MovePlan:
     removed: list[Path] = field(default_factory=list)
     projected: list[Path] = field(default_factory=list)
     report: list[str] = field(default_factory=list)
+    # The markers written in another letter case that the plan rewrites: by file and by
+    # spelling, the moved ID they stand for. The trace check counts them as that ID.
+    respelled: dict[tuple[Path, str], str] = field(default_factory=dict)
 
     @property
     def mapping(self) -> dict[str, str]:
         """Old ID to new ID, in the order of the request."""
         return {move.old: move.new for move in self.moves}
+
+    def respell(self, entry: _Scanned) -> None:
+        """Record the markers of *entry* that are rewritten from another letter case."""
+        real = Path(os.path.realpath(entry.file))
+        self.respelled.update({(real, spelled): old for spelled, old in entry.respelled.items()})
 
 
 class _Renaming(Protocol):
@@ -370,6 +427,237 @@ def _destinations(body: str) -> Iterator[tuple[int, re.Match[str], str, bool]]:
             yield start, match, "angle" if match["angle"] is not None else "bare", definition
 
 
+def _opening_fence(line: str) -> re.Match[str] | None:
+    """Return the fence that *line* opens; with a backtick after backticks it is text."""
+    fence = _FENCE.match(line)
+    if fence and fence[1][0] == "`" and "`" in line[fence.end() :]:
+        return None
+    return fence
+
+
+def _interrupts(line: str) -> bool:
+    """Say whether *line* ends a paragraph instead of continuing it."""
+    if (
+        _opening_fence(line)
+        or any(regex.match(line) for regex in (_QUOTE, _HEADING, _THEMATIC_BREAK))
+        or any(opening.match(line) for opening, _ in _HTML_BLOCKS)
+    ):
+        return True
+    item = _LIST_ITEM.match(line)
+    return item is not None and item.end() < len(line) and item[3] in (None, "1")
+
+
+def _continued(line: str, containers: Sequence[int | None]) -> tuple[int, int]:
+    """Return how many of *containers* go on in *line*, and where its own text starts.
+
+    A container is ``None`` for a quote, and the width of its indent for a list item.
+    """
+    at = 0
+    for count, width in enumerate(containers):
+        rest = line[at:]
+        if width is None:
+            quote = _QUOTE.match(rest)
+            if quote is None:
+                return count, at
+            at += quote.end()
+        elif rest.strip():
+            if len(rest) - len(rest.lstrip(" ")) < width:
+                return count, at
+            at += width
+    return len(containers), at
+
+
+def _goes_on(line: str, matched: int, containers: Sequence[int | None]) -> bool:
+    """Say whether *line*, after *matched* of *containers*, can go on an open paragraph.
+
+    Where a container is not matched, any list marker starts a new item. A tag alone on
+    its line starts no HTML block there either: it cannot interrupt a paragraph.
+    """
+    if not line.strip() or _interrupts(line):
+        return False
+    return matched == len(containers) or not _LIST_ITEM.match(line)
+
+
+def _index_at(prefix: str, column: int) -> int:
+    """Return the index of what stands at *column* once the tabs of *prefix* are expanded."""
+    width = 0
+    for index, character in enumerate(prefix):
+        if width >= column:
+            return index
+        width += 4 - width % 4 if character == "\t" else 1
+    return len(prefix) + column - width
+
+
+def _balanced(destination: str) -> bool:
+    """Say whether the parentheses of *destination* that are not escaped go in pairs."""
+    depth = 0
+    for match in _PARENTHESIS.finditer(destination):
+        if match[1]:
+            depth += 1 if match[1] == "(" else -1
+            if depth < 0:
+                return False
+    return depth == 0
+
+
+def _definition(text: str, at: int) -> tuple[int, int, int] | None:
+    """Read the reference definition that starts at *at* in *text*, if there is one.
+
+    It returns where its destination starts and ends, and where the definition ends.
+    """
+    label = _LABEL.match(text, at)
+    if label is None:
+        return None
+    angle = _ANGLE_DESTINATION.match(text, label.end())
+    if angle is not None:
+        (low, high), after = angle.span(1), angle.end()
+    else:
+        bare = _BARE_DESTINATION.match(text, label.end())
+        if bare is None or not _balanced(bare[0]):
+            return None
+        low, high = bare.span()
+        after = high
+    end = _DEFINITION_END.match(text, after)
+    return None if end is None else (low, high, end.end())
+
+
+def _block_definitions(body: str) -> Iterator[tuple[int, int, int, str, bool]]:
+    """Yield the reference definitions of *body*, found by following its blocks.
+
+    They are those of CommonMark, in quotes, list items and after HTML or indented code too.
+    Each one is ``(position, start, end, destination, sure)``: ``start`` and ``end`` are
+    those of the destination, and *sure* is false where the place is uncertain: after a tab,
+    or indented like code right after another definition.
+    """
+    starts = [0, *(match.end() for match in _LINE_BREAK.finditer(body))]
+    line_ends: list[int] = []  # where each line ends, its line break left out
+    # The blocks are followed with the tabs of each prefix expanded, as CommonMark reads
+    # them. Only the columns come from these lines: texts and positions are those of *body*.
+    lines: list[str] = []
+    prefixes: list[str] = []
+    for low, high in zip(starts, [*starts[1:], len(body)], strict=True):
+        line = body[low:high].rstrip("\r\n")
+        prefix = _PREFIX.match(line)
+        assert prefix is not None  # it matches the empty text too
+        line_ends.append(low + len(line))
+        lines.append(prefix[0].expandtabs(4) + line[prefix.end() :])
+        prefixes.append(prefix[0])
+
+    # The paragraph read last for definitions, once for all those that it holds.
+    joined = ""
+    offsets: list[int] = []  # where each of its lines starts in *joined*
+    origins: list[int] = []  # and in *body*
+    first = stop = 0  # the numbers of its first line and of the line after it
+    held: list[int | None] = []  # the containers it was read in
+    containers: list[int | None] = []
+    paragraph = prose = False  # an open paragraph, and one that holds more than definitions
+    fence = ""
+    closing: re.Pattern[str] | None = None  # of the open HTML block
+    skipped = 0
+    empty = False  # the innermost list item holds nothing yet
+    for index, line in enumerate(lines):
+        if skipped:
+            skipped -= 1
+            continue
+        matched, at = _continued(line, containers)
+        rest = line[at:]
+        if empty and matched == len(containers) and not rest.strip():
+            containers.pop()  # an item begins with one blank line at most
+            matched -= 1
+        empty = False
+        if matched < len(containers):
+            if not (paragraph and _goes_on(rest, matched, containers)):
+                del containers[matched:]
+                paragraph = prose = False
+                fence, closing = "", None
+            elif prose:
+                continue  # a lazy line of the paragraph
+        if fence:
+            fenced = _FENCE.match(rest)
+            if fenced and fenced[1].startswith(fence) and not rest[fenced.end() :].strip():
+                fence = ""
+            continue
+        if closing is not None:
+            if closing.search(rest):
+                closing = None
+            continue
+        opened = False  # whether the innermost container of this line is a new list item
+        while not _THEMATIC_BREAK.match(rest):
+            quote = _QUOTE.match(rest)
+            item = None if quote else _LIST_ITEM.match(rest)
+            if quote:
+                containers.append(None)
+                width = quote.end()
+            elif item and (not paragraph or (item.end() < len(rest) and item[3] in (None, "1"))):
+                # More than four spaces after the marker are indented code of the item.
+                near = len(item[4]) <= 4 and item.end() < len(rest)
+                width = item.end() if near else len(item[1]) + len(item[2]) + 1
+                containers.append(width)
+            else:
+                break
+            opened = item is not None
+            at += width
+            rest = rest[width:]
+            paragraph = prose = False
+        if not rest.strip():
+            paragraph = prose = False
+            empty = opened
+            continue
+        if len(rest) - len(rest.lstrip(" ")) < 4:
+            fenced = _opening_fence(rest)
+            if fenced:
+                fence, paragraph, prose = fenced[1], False, False
+                continue
+            if (
+                _HEADING.match(rest)
+                or _THEMATIC_BREAK.match(rest)
+                or (prose and _UNDERLINE.match(rest))
+            ):
+                paragraph = prose = False
+                continue
+            ends = next((end for opening, end in _HTML_BLOCKS if opening.match(rest)), None)
+            if ends is None and not paragraph and _HTML_TAG.match(rest):
+                ends = _BLANK
+            if ends is not None:
+                paragraph = prose = False
+                closing = None if ends.search(rest) else ends
+                continue
+        elif not paragraph:
+            continue  # indented code
+        if prose or not rest.lstrip().startswith("["):
+            paragraph = prose = True
+            continue
+        if not (index < stop and containers == held):
+            texts: list[str] = []
+            origins = []
+            for number in range(index, len(lines)):
+                depth, begin = _continued(lines[number], containers) if number > index else (0, at)
+                tail = lines[number][begin:]
+                if number > index and not _goes_on(tail, depth, containers):
+                    break
+                if number > index and depth == len(containers) and _UNDERLINE.match(tail):
+                    break  # it makes a heading of the lines before, or follows their definition
+                column = len(lines[number]) - len(tail.lstrip(" \t"))
+                origins.append(starts[number] + _index_at(prefixes[number], column))
+                texts.append(body[origins[-1] : line_ends[number]])
+            joined = "\n".join(texts)
+            offsets = [0, *accumulate(len(text) + 1 for text in texts[:-1])]
+            first, stop, held = index, index + len(texts), list(containers)
+        offset, origin = offsets[index - first], origins[index - first]
+        definition = _definition(joined, offset)
+        if definition is None:
+            paragraph = prose = True
+            continue
+        low, high, after = definition
+        number = bisect_right(offsets, low) - 1
+        start = origins[number] + low - offsets[number]
+        skipped = joined.count("\n", offset, after)
+        # Parsers differ on a definition indented like code right after another one.
+        indented = paragraph and len(rest) - len(rest.lstrip(" ")) >= 4
+        sure = not indented and "\t" not in body[starts[index] : origin]
+        paragraph, prose = True, False
+        yield origin, start, start + high - low, joined[low:high], sure
+
+
 def _apply(text: str, edits: Iterable[_Edit]) -> str:
     for edit in sorted(edits, key=lambda item: item.start, reverse=True):
         text = text[: edit.start] + edit.text + text[edit.end :]
@@ -380,16 +668,25 @@ def _covered(start: int, end: int, spans: Iterable[tuple[int, int]]) -> bool:
     return any(low < end and start < high for low, high in spans)
 
 
-def _id_regex(identifiers: Iterable[str], *, escapes: bool = False) -> re.Pattern[str]:
+def _any_case(config: dict[str, Any]) -> bool:
+    """Return whether ``markers.id_pattern`` reads an ID in any letter case."""
+    return bool(_id_pattern(config).flags & re.IGNORECASE)
+
+
+def _id_regex(
+    identifiers: Iterable[str], *, escapes: bool = False, any_case: bool = False
+) -> re.Pattern[str]:
     """Match each of *identifiers* as a whole ID, the longest first.
 
-    With *escapes*, an ID right after an escape such as ``\\n`` is a whole one too.
+    With *escapes*, an ID right after an escape such as ``\\n`` is a whole one too. With
+    *any_case*, the letter case of an ID does not count.
     """
     choices = "|".join(re.escape(item) for item in sorted(identifiers, key=len, reverse=True))
     before = r"(?<![A-Za-z0-9_-])"
     if escapes:
         before = f"(?:{before}|{_AFTER_ESCAPE})"
-    return re.compile(rf"{before}(?:{choices})(?![A-Za-z0-9_-])")
+    flags = "i" if any_case else ""
+    return re.compile(rf"{before}(?{flags}:{choices})(?![A-Za-z0-9_-])")
 
 
 # --- the bulk file --------------------------------------------------------------------------------
@@ -519,6 +816,8 @@ class _Requirements:
     escaped: re.Pattern[str]
     moved: dict[str, tuple[str, Path]]
     schemas: dict[str, dict[str, Any]]
+    # One per plan: it lists the Markdown files of the bundle once, for every requirement.
+    links: _FileLinkContext = field(default_factory=_FileLinkContext)
 
     def target(self, decoded: str, resolution: str, document: Path) -> Path:
         """Return the file that the path *decoded* of *document* names."""
@@ -598,7 +897,12 @@ class _Requirements:
         schema = self.schemas.get(str(data.get("type", "")).casefold(), {})
         values: dict[str, tuple[str, str, str | None]] = {}
         for result in inspect_file_links(
-            data, schema, document, bundle_root=self.tiers, project_root=self.project
+            data,
+            schema,
+            document,
+            bundle_root=self.tiers,
+            project_root=self.project,
+            _context=self.links,
         ):
             if result.resolution in _PATH_RESOLUTIONS and isinstance(result.value, str):
                 values[result.value_identity] = (
@@ -672,17 +976,34 @@ class _Requirements:
         links: tuple[int, int] | None,
         document: Path,
         new_document: Path,
+        unchecked: list[tuple[int, str]] | None = None,
     ) -> list[_Edit]:
-        """Return the edits of the body: the destinations of its links, then the IDs."""
+        """Return the edits of the body: the destinations of its links, then the IDs.
+
+        *unchecked* gets the position and the destination of each reference definition
+        whose path should change and is left to the user.
+        """
         body = text[body_start:]
         code = _code_spans(body)
         excluded = [match.span() for match in _WEB_ADDRESS.finditer(text)]
         if links is not None:
             excluded.append(links)
         edits: list[_Edit] = []
-        for position, match, group, definition in _destinations(body):
-            start, end = (body_start + index for index in match.span(group))
-            destination = match[group]
+        written = [
+            (position, *match.span(group), match[group], definition, True)
+            for position, match, group, definition in _destinations(body)
+        ]
+        taken = {link[1] for link in written}
+        rewritten: list[tuple[int, int]] = []  # the spans of the paths replaced, in order
+        written += [
+            (position, start, end, destination, True, sure)
+            for position, start, end, destination, sure in _block_definitions(body)
+            if start not in taken
+        ]
+        for position, low, high, destination, definition, sure in written:
+            start, end = body_start + low, body_start + high
+            # A path is written over its own destination only: any other span is listed.
+            sure = sure and text[start:end] == destination
             if (
                 not destination
                 or destination.startswith("#")
@@ -698,8 +1019,17 @@ class _Requirements:
                 continue  # prose that has the shape of a definition
             found = self.path_value(destination, "link", document, new_document)
             if found is not None:
+                # Where two replacements overlap, neither destination would stay whole.
+                below = bisect_left(rewritten, (end,))
+                sure = sure and not (below and rewritten[below - 1][1] > start)
+            if not sure:
+                if found is not None and unchecked is not None:
+                    unchecked.append((start, destination))
+                continue
+            if found is not None:
                 new, old = found
                 edits.append(_Edit(start, end, new, frozenset({old} if old else ())))
+                insort(rewritten, (start, end))
             if found is not None or exists:  # a file that stays keeps its name
                 excluded.append((start, end))
         code = [(body_start + low, body_start + high) for low, high in code]
@@ -807,15 +1137,22 @@ def _cited(
     pattern: re.Pattern[str],
     known: dict[str, _Text],
     inputs: Iterable[Path],
+    *,
+    others: frozenset[str] = frozenset(),
+    found: Iterable[tuple[str, int, str]] = (),
 ) -> list[tuple[str, int, str]]:
-    """List every old ID of the project that the move or purge leaves in place."""
+    """List every old ID of the project that the move or purge leaves in place.
+
+    A text that is exactly one of *others*, the IDs of the requirements that stay as they
+    are, is that requirement and is not listed. *found* holds places known already.
+    """
     project, tiers = _real(plan.project), _real(tiers_path(plan.root))
     bundle = _real(plan.root)
     mappings = _real(plan.root / "mappings")
     log = _real(tiers_path(plan.root) / "log.md")
     left_out = {log, *(_real(path) for path in inputs), _real(plan.mapping_file)}
     config = _real(plan.root / "config.yml")
-    cited: set[tuple[str, int, str]] = set()
+    cited: set[tuple[str, int, str]] = set(found)
     seen: set[str] = set()
     for file in _project_files(plan.project):
         real = _real(file)
@@ -851,9 +1188,9 @@ def _cited(
         starts = [0, *(match.end() for match in _LINE_BREAK.finditer(text))]
         shown = _shown(entry.path, plan.project)
         for match in pattern.finditer(text):
-            if not _covered(*match.span(), ignored):
+            if match[0] not in others and not _covered(*match.span(), ignored):
                 cited.add((shown, bisect_right(starts, match.start()), match[0]))
-    return sorted(cited, key=lambda item: (item[0], item[1], natural_key(item[2])))
+    return sorted(cited, key=lambda item: (item[0], item[1], natural_key(item[2]), item[2]))
 
 
 def _retired_spans(text: str) -> list[tuple[int, int]]:
@@ -946,39 +1283,107 @@ def _allocate_moves(
     return moves, problems
 
 
+@dataclass
+class _Scanned:
+    """One file of the scanned folders: its text and what the move changes in it."""
+
+    file: Path
+    text: str
+    edits: list[_Edit] = field(default_factory=list)
+    # Each ID written in another letter case, and the moved ID it stands for.
+    respelled: dict[str, str] = field(default_factory=dict)
+
+
+def _not_scanned(warnings: Iterable[str | None]) -> list[str]:
+    """Return, once each, the report lines of the folders outside the project."""
+    return list(
+        dict.fromkeys(
+            f"Warning: {warning}" for warning in warnings if warning and warning.endswith(_OUTSIDE)
+        )
+    )
+
+
 def _scan_markers(
     config: dict[str, Any],
     project: Path,
     mapping: dict[str, str],
-) -> tuple[dict[str, tuple[Path, str, list[_Edit]]], list[str]]:
-    """Read every scanned file once: its marker edits, and the new IDs already named."""
+    identifiers: Iterable[str],
+) -> tuple[dict[str, _Scanned], list[str], list[str]]:
+    """Read every scanned file once: its marker edits, and the new IDs already named.
+
+    Returns the files, the problems and the warnings of the folders that are not scanned.
+    With a case-insensitive ``markers.id_pattern``, a marker whose ID is a moved one in
+    another letter case follows too, unless it is exactly one of *identifiers*.
+    """
     pattern = _marker_pattern(config)
     new_ids = set(mapping.values())
-    found: dict[str, tuple[Path, str, list[_Edit]]] = {}
+    existing = set(identifiers)
+    folded: dict[str, list[str]] = {}
+    if _any_case(config):
+        for old in mapping:
+            folded.setdefault(old.casefold(), []).append(old)
+    found: dict[str, _Scanned] = {}
     named: dict[str, set[str]] = {}
-    for _, _, files, _ in _scanned_directories(config, project):
+    warnings: list[str | None] = []
+    for _, _, files, warning in _scanned_directories(config, project):
+        warnings.append(warning)
         for file in files:
             real = _real(file)
             if real in found:
                 continue
-            text = _decode(file.read_bytes())
-            view, positions = _as_scanned(text)
-            edits: list[_Edit] = []
+            entry = found[real] = _Scanned(file, _decode(file.read_bytes()))
+            view, positions = _as_scanned(entry.text)
             for match in pattern.finditer(view):
                 identifier = match["identifier"]
-                if identifier in mapping:
-                    start, end = match.span("identifier")
-                    span = positions[start], positions[end - 1] + 1
-                    edits.append(_Edit(*span, mapping[identifier], authored=False))
                 if identifier in new_ids:
                     named.setdefault(identifier, set()).add(_shown(file, project))
-            found[real] = (file, text, edits)
+                if identifier in mapping:
+                    old, olds = identifier, frozenset[str]()
+                else:
+                    spelled = folded.get(identifier.casefold(), [])
+                    if identifier in existing or len(spelled) != 1:
+                        continue
+                    old = entry.respelled[identifier] = spelled[0]
+                    olds = frozenset({old})
+                start, end = match.span("identifier")
+                span = positions[start], positions[end - 1] + 1
+                entry.edits.append(_Edit(*span, mapping[old], olds, authored=bool(olds)))
     problems = [
         f"{new} is already named by markers in {', '.join(sorted(named[new]))}: correct them first."
         for new in mapping.values()
         if new in named
     ]
-    return found, problems
+    return found, problems, _not_scanned(warnings)
+
+
+def _new_deviations(
+    root: Path,
+    project: Path,
+    config: dict[str, Any],
+    requirements: Mapping[str, tuple[Path, dict[str, Any], str]],
+    moves: list[Move],
+) -> list[str]:
+    """Return the ``W008`` warnings that ``okfreq validate`` gives only after the move."""
+    standards, flawed = _read_standards(root)
+    followed = {*standards, *flawed}
+    lifecycle_key = lifecycle_field(config)
+
+    lines: list[str] = []
+    for move in moves:
+        _, data, text = requirements[move.old]
+        before = _deviation_findings(move.old_file, move.old, data, text, lifecycle_key, followed)
+        if any(finding.startswith("W008 ") for finding in before):
+            continue  # nothing the move adds
+        after = _deviation_findings(
+            PurePosixPath(_shown(move.new_file, project)),
+            move.new,
+            {**data, "scope": move.new_scope},
+            text,
+            lifecycle_key,
+            followed,
+        )
+        lines += [finding for finding in after if finding.startswith("W008 ")]
+    return lines
 
 
 def _log_entry(move: Move, also: list[str]) -> list[str]:
@@ -1011,6 +1416,8 @@ def _report(
     markers: dict[str, int],
     cited: list[tuple[str, int, str]],
     log_links: int,
+    warnings: list[str],
+    unchecked: list[tuple[str, int, str]],
 ) -> list[str]:
     lines: list[str] = []
     for move in plan.moves:
@@ -1028,8 +1435,12 @@ def _report(
     )
     lines.append(f"Markers: {sum(markers.values())} in {_counted(len(markers), 'file')}")
     lines.extend(f"  {name}: {markers[name]}" for name in sorted(markers))
+    lines.extend(warnings)
     lines.append(f"Cited elsewhere, not changed: {len(cited)}")
     lines.extend(f"  {name}:{line}: {identifier}" for name, line, identifier in cited)
+    if unchecked:
+        lines.append(f"Link definitions to check by hand: {len(unchecked)}")
+        lines.extend(f"  {name}:{line}: {destination}" for name, line, destination in unchecked)
     if log_links:
         lines.append(
             f"tiers/log.md keeps {_counted(log_links, 'link')} to the old files; "
@@ -1076,6 +1487,10 @@ def plan_move(
         ``TypeError``.
         A bundle without ``config.yml`` raises :class:`RequirementError` instead of
         ``FileNotFoundError``.
+        The report says what the move does not see or rewrite: the folders outside the
+        project, the reference definitions to check by hand and the ``W008`` warnings the
+        move adds. With a case-insensitive ``markers.id_pattern``, markers in another letter
+        case follow. More reference definitions have their path computed again.
 
     Args:
         root:
@@ -1126,7 +1541,7 @@ def plan_move(
     plan = MovePlan(root, project, moves, mapping_path, mapping_label)
     mapping = plan.mapping
     pattern = _id_regex(mapping)
-    scanned, marker_problems = _scan_markers(config, project, mapping)
+    scanned, marker_problems, warnings = _scan_markers(config, project, mapping, requirements)
     problems += marker_problems + mapping_refusal
     context = _Requirements(
         root,
@@ -1143,6 +1558,7 @@ def plan_move(
     markers: dict[str, int] = {}
     naming: dict[str, bool] = {}
     also: dict[str, list[str]] = {move.old: [] for move in moves}
+    unchecked: list[tuple[str, int, str]] = []
     # The files to write or remove, to check that none of them leaves the project.
     written: list[Path] = []
 
@@ -1162,16 +1578,29 @@ def plan_move(
             continue
         links = None if relative is None else tuple(body_start + index for index in relative)
         edits, _, node = context.frontmatter_edits(view, data, file, new_file)
+        by_hand: list[tuple[int, str]] = []
         edits += context.body_edits(
-            view, body_start, None if links is None else (links[0], links[1]), file, new_file
+            view,
+            body_start,
+            None if links is None else (links[0], links[1]),
+            file,
+            new_file,
+            by_hand,
         )
+        if by_hand:
+            starts = [0, *(match.end() for match in _LINE_BREAK.finditer(text))]
+            name = _shown(new_file, project)
+            unchecked += [(name, bisect_right(starts, at), value) for at, value in by_hand]
         if move:
             edits.append(_scope_edit(view, node, move.new_scope, _newline(text)))
         stale = links is not None and pattern.search(view, links[0], links[1]) is not None
         real = _real(file)
-        marker_edits = scanned.get(real, (file, text, []))[2]
-        if marker_edits:
-            markers[_shown(scanned[real][0], project)] = len(marker_edits)
+        entry = scanned.get(real)
+        if entry is not None and entry.edits:
+            markers[_shown(entry.file, project)] = len(entry.edits)
+            # The passes above find an ID as it is written; these are written otherwise.
+            edits += [edit for edit in entry.edits if edit.olds]
+            plan.respell(entry)
         known[real] = _Text(text, edits, [], new_file)
         if not (move or edits or stale):
             continue
@@ -1196,10 +1625,12 @@ def plan_move(
     # One planned content per file: these are never rewritten as sources.
     owned = {_real(config_file), _real(log_file), *known}
     mappings = _real(root / "mappings")
-    for real, (file, text, edits) in scanned.items():
-        if not edits or real in owned or _within(real, mappings):
+    for real, entry in scanned.items():
+        if not entry.edits or real in owned or _within(real, mappings):
             continue
+        file, text, edits = entry.file, entry.text, entry.edits
         markers[_shown(file, project)] = len(edits)
+        plan.respell(entry)
         known[real] = _Text(text, edits, [], file)
         plan.changes[Path(os.path.realpath(file))] = _Change("source", _encode(_apply(text, edits)))
         written.append(file)
@@ -1245,8 +1676,18 @@ def plan_move(
     if problems:
         raise RequirementError("\n".join(problems))
     inputs = [] if source is None else [Path(source)]
-    cited_elsewhere = _cited(plan, context.escaped, known, inputs)
-    plan.report = _report(plan, naming, markers, cited_elsewhere, log_links)
+    any_case = _any_case(config)
+    cited_elsewhere = _cited(
+        plan,
+        _id_regex(mapping, escapes=True, any_case=any_case),
+        known,
+        inputs,
+        others=frozenset(requirements).difference(mapping),
+    )
+    warnings += _new_deviations(root, project, config, requirements, moves)
+    plan.report = _report(
+        plan, naming, markers, cited_elsewhere, log_links, warnings, sorted(unchecked)
+    )
     return plan
 
 
@@ -1394,16 +1835,14 @@ def _project_requirements(plan: MovePlan) -> None:
 
 def _check(plan: _Renaming, before: dict[str, Any]) -> str:
     """Compare the markers with those of before; return the summary of the comparison."""
+    # One entry for each requirement of the bundle.
     after = marker_scan(plan.root)["marker_counts"]
     comparison = compare_traces(before, after, plan.mapping)
     lines = list(comparison.differences)
     if lines:
         lines.append(comparison.summary)
-    requirements = load_requirements(plan.root)
     lines += [
-        f"{old} is still a requirement of the bundle."
-        for old in plan.mapping
-        if old in requirements
+        f"{old} is still a requirement of the bundle." for old in plan.mapping if old in after
     ]
     if lines:
         raise _CheckFailedError("\n".join(lines))
@@ -1487,7 +1926,7 @@ def apply_move(plan: MovePlan) -> list[str]:
         ...     apply_move(plan_move(root, [("StRS-default-001", "export")]))[1]
         'Mapping: requirements/mappings/move-...-1.yml'
     """
-    before = marker_scan(plan.root)["marker_counts"]
+    before = marker_scan(plan.root, _respelled=plan.respelled)["marker_counts"]
 
     def write(created: list[Path], folders: list[Path]) -> str:
         def changes(step: str) -> None:
