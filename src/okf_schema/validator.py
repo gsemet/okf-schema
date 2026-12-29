@@ -58,7 +58,6 @@ import re
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, cast
-from urllib.parse import quote
 
 import pyjson5
 from jsonschema import Draft202012Validator
@@ -76,6 +75,7 @@ from okf_schema._internal.supersession import (
     bundle_lookup,
     list_message,
     schema_hint_text,
+    slash_path,
 )
 from okf_schema._internal.utils import (
     ISO8601_DATE_RE,
@@ -903,7 +903,7 @@ def _path_field_findings(
         if from_root is not None and path_exists(from_root):
             if older and is_source_resource:
                 return []  # OKF 0.2 resolved sources[].resource from the bundle root
-            slash_form = "/" + quote(root_relative(from_root, bundle_root), safe="/")
+            slash_form = slash_path(root_relative(from_root, bundle_root))
             return [
                 Finding(
                     "W13",

@@ -505,6 +505,10 @@ that is not UTF-8 is left as it is and counted under `skipped`. Each is reported
 E1 on standard error, and the exit code stays 0
 ({ref}`unreadable files <cli-unreadable-files>`).
 
+A file or folder whose name is not valid Unicode is listed too: its invalid characters
+are written as escapes (`\udc80`) in the text and percent-encoded in the link, which the
+link check follows.
+
 ### Concept descriptions
 
 At each run, the description of a concept entry is the `description` of the concept's

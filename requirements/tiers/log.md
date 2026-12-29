@@ -1,5 +1,18 @@
 # Update Log
 
+## 2026-12-29
+
+### A new knowledge base is up to date, and any file name can be listed
+
+- Why: `okfkb update --check` failed right after `okfkb init`, and a file name that is not
+  valid Unicode ended `okfkb update`, `okf-schema index` and one validation message in a
+  `UnicodeEncodeError`.
+- Changed: [SwRS-OKFSCHEMA-OKFKB-002](swrs/okfkb/SwRS-OKFSCHEMA-OKFKB-002.md) (new scenario
+  S5) and [SwRS-OKFSCHEMA-OKFKB-004](swrs/okfkb/SwRS-OKFSCHEMA-OKFKB-004.md) (new scenario
+  S8). Lifecycles unchanged.
+- Decision: `okfkb init --force` over concepts still leaves the indexes to the next
+  `okfkb update`; only the invalid characters of a name are percent-encoded in a link.
+
 ## 2026-12-28
 
 ### The reports leave out retired requirements and read the tests of exempt ones

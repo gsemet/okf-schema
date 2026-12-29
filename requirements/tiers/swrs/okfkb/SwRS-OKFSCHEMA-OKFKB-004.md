@@ -56,6 +56,8 @@ scenarios:
   title: Check or diff an update without writing
 - id: S7
   title: Write UTF-8 to a redirected output
+- id: S8
+  title: Update a knowledge base with a name that is not valid Unicode
 default_owner_email: gaetan@xeberon.net
 ---
 
@@ -124,6 +126,15 @@ knowledge and evidence.
   does on a UTF-8 terminal
 - AND a file name that is not valid Unicode is printed with its escape, on either output,
   instead of ending the command with an encoding error
+
+### Scenario S8: Update a knowledge base with a name that is not valid Unicode
+
+- GIVEN a knowledge base with a file or folder whose name is not valid Unicode
+- WHEN the user runs `okfkb update`, `okf-schema index` or a validation
+- THEN each `index.md` is written as UTF-8 and lists it, its name escaped in the text and
+  percent-encoded in the link, and the link check finds the file
+- AND a link rewritten to a superseding document of such a name, or a path that a finding
+  suggests, is percent-encoded the same way
 
 ### Verification notes
 

@@ -13,6 +13,7 @@ item (a file in the bundle, a requirement ID).
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -82,7 +83,7 @@ def slash_path(relative: str) -> str:
         >>> slash_path("a dir/b.md")
         '/a%20dir/b.md'
     """
-    return "/" + quote(relative, safe="/")
+    return "/" + quote(relative, safe="/", errors=sys.getfilesystemencodeerrors())
 
 
 def describe(frontmatter: dict, path: str) -> Candidate:
