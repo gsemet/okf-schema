@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import codecs
-import datetime
 import json
 import os
 import shutil
@@ -44,6 +43,7 @@ OLD_FILE = f"requirements/tiers/swrs/core/{MOVED}.md"
 NEW_FILE = f"requirements/tiers/swrs/export/{NEW}.md"
 CITER_FILE = f"requirements/tiers/swrs/core/{CITER}.md"
 STRS_FILE = f"requirements/tiers/strs/core/{STRS}.md"
+TODAY = "2026-06-15"  # The day of every move here: a run may cross midnight.
 EXEMPTION = "Checked by review, no code carries it."
 IMPLEMENTS = "# @implements_req"
 TESTS = "# @tests_req"
@@ -105,6 +105,7 @@ def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     temporary.mkdir()
     monkeypatch.setattr(tempfile, "tempdir", str(temporary))
     monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
+    monkeypatch.setattr(move_module, "_today", lambda: TODAY)
 
 
 def _write(path: Path, text: str) -> Path:
@@ -294,14 +295,13 @@ def test_preview_prints_the_report_and_writes_nothing(tmp_path: Path) -> None:
 # @tests_req SwRS-OKFSCHEMA-OKFREQ-022#S1
 def test_move_prints_the_report_and_the_result(tmp_path: Path) -> None:
     project = _project(tmp_path)
-    today = datetime.date.today().isoformat()
 
     result = _moved(project)
 
     assert result.stdout == SAMPLE_REPORT + (
         "Moved 1 requirement. Trace check: OK: 3 requirements before, 3 after, 1 mapped; "
         "files, marker counts and scenario fragments are the same.\n"
-        f"Mapping: requirements/mappings/move-{today}-1.yml\n"
+        f"Mapping: requirements/mappings/move-{TODAY}-1.yml\n"
         "Run okfreq update-coverage and okfreq lint to refresh generated fields and indexes.\n"
     )
     assert not list((tmp_path / "temporary").iterdir())
@@ -536,8 +536,7 @@ def test_bulk_moves_requirements_that_cite_each_other(tmp_path: Path) -> None:
 
     assert result.exit_code == 0, result.output
     assert "Moved 3 requirements." in result.stdout
-    today = datetime.date.today().isoformat()
-    mapping = read_mapping(project / "requirements" / "mappings" / f"move-{today}-1.yml")
+    mapping = read_mapping(project / "requirements" / "mappings" / f"move-{TODAY}-1.yml")
     assert mapping == {
         CITER: "SwRS-DEMO-EXPORT-003",
         "SwRS-DEMO-EXPORT-002": "SwRS-DEMO-CORE-007",
@@ -618,14 +617,13 @@ def _draft(project: Path, scope: str, parent: str) -> str:
 # @tests_req SwRS-OKFSCHEMA-OKFREQ-022#S1
 def test_each_move_writes_its_own_mapping_file(tmp_path: Path) -> None:
     project = _project(tmp_path)
-    today = datetime.date.today().isoformat()
     mappings = project / "requirements" / "mappings"
 
     _moved(project)
     _moved(project, CITER)
 
-    assert read_mapping(mappings / f"move-{today}-1.yml") == {MOVED: NEW}
-    assert read_mapping(mappings / f"move-{today}-2.yml") == {CITER: "SwRS-DEMO-EXPORT-002"}
+    assert read_mapping(mappings / f"move-{TODAY}-1.yml") == {MOVED: NEW}
+    assert read_mapping(mappings / f"move-{TODAY}-2.yml") == {CITER: "SwRS-DEMO-EXPORT-002"}
 
 
 @Parametrization.autodetect_parameters()
@@ -654,12 +652,11 @@ def test_mapping_goes_where_asked(tmp_path: Path, name_of_file: str) -> None:
 # @tests_req SwRS-OKFSCHEMA-OKFREQ-022#S1
 def test_log_gains_an_entry_and_keeps_its_lines(tmp_path: Path, log: str | None) -> None:
     project = _project(tmp_path)
-    today = datetime.date.today().isoformat()
     path = project / "requirements" / "tiers" / "log.md"
     if log is None:
         path.unlink()
     else:
-        _write(path, log.format(today=today))
+        _write(path, log.format(today=TODAY))
     before = path.read_bytes().splitlines(keepends=True) if path.exists() else []
 
     _moved(project)
@@ -668,8 +665,8 @@ def test_log_gains_an_entry_and_keeps_its_lines(tmp_path: Path, log: str | None)
     remaining = iter(after)
     assert all(line in remaining for line in before)
     text = path.read_text(encoding="utf-8")
-    assert text.count(f"## {today}") == 1
-    assert f"- Moved {MOVED} (Export rows)" in text.split(f"## {today}")[1].split("\n## ")[0]
+    assert text.count(f"## {TODAY}") == 1
+    assert f"- Moved {MOVED} (Export rows)" in text.split(f"## {TODAY}")[1].split("\n## ")[0]
     assert all(len(line) <= 100 for line in text.splitlines())
 
 

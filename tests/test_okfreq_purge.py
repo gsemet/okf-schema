@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import datetime
 import json
 import os
 import re
@@ -45,7 +44,7 @@ CUSTOM_CONFIG = (
     .replace("'@tests_req'", "'@test'")
     .replace("'@accepts_req'", "'@accept'")
 )
-TODAY = datetime.date.today().isoformat()
+TODAY = "2026-06-15"  # The day of every purge here: a run may cross midnight.
 MAPPING = f"requirements/mappings/purge-{TODAY}-1.yml"
 
 STRS = "StRS-DEMO-CORE-001"
@@ -83,6 +82,8 @@ def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     temporary.mkdir()
     monkeypatch.setattr(tempfile, "tempdir", str(temporary))
     monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
+    monkeypatch.setattr(purge_module, "_today", lambda: TODAY)
+    monkeypatch.setattr(move_module, "_today", lambda: TODAY)
 
 
 def _bundle(tmp_path: Path, config: str = CONFIG) -> Path:
