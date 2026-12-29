@@ -65,6 +65,10 @@ okfkb init [PATH]
 └── log.md
 ```
 
+The root `index.md` already holds its marked zone, so `okfkb update --check` passes on a
+new knowledge base. With `--force` over a folder that holds concepts, run `okfkb update`
+next: it writes the zone and the index of each folder.
+
 The same scaffold is available through the `--pattern` flag on `okf-schema init`:
 
 ```bash
@@ -232,8 +236,8 @@ real run would print from the files as they are.
 `--check` exits 1 when an index would be created or updated, a link to a superseded
 concept rewritten, or a file linted. Otherwise it prints
 `All files are properly linted.` and exits 0, as after a real `okfkb update`. An
-index that is skipped is not a change. A knowledge base fresh from `okfkb init`
-needs one `okfkb update` first, which adds the marked zone to the root index.
+index that is skipped is not a change. A new knowledge base from `okfkb init`
+passes at once.
 
 ```
 $ okfkb update my-kb --check

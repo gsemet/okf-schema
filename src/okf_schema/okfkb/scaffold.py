@@ -12,6 +12,8 @@ from pathlib import Path
 
 import click
 
+from okf_schema.api import _EMPTY_SENTENCE, _zone_text
+
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
@@ -66,12 +68,17 @@ _LOG_TEMPLATE = """\
 
 
 # @implements_req SwRS-OKFSCHEMA-OKFKB-002
+# @implements_req SwRS-OKFSCHEMA-OKFKB-002#S5
 def scaffold_kb(path: Path, force: bool = False) -> None:
     """Scaffold a knowledge-base bundle at *path*.
 
     Creates the canonical KB folder layout with 9 content directories,
     10 schema YAML files including the shared base schema, ``index.md``, and
     ``log.md``.
+
+    .. versionchanged:: 0.23.2
+        The root index holds its marked zone, so that a new knowledge base is
+        up to date for ``okfkb update --check``.
 
     Args:
         path:
@@ -127,7 +134,11 @@ def scaffold_kb(path: Path, force: bool = False) -> None:
 
     # --- index.md -----------------------------------------------------------
     index_path = path / "index.md"
-    index_path.write_text(_INDEX_TEMPLATE, encoding="utf-8")
+    # A new knowledge base gets the marked zone, so that ``okfkb update --check`` passes.
+    # With *force* over concepts, the next update writes the zone and the other indexes.
+    zone = _zone_text(path, {})
+    marked = f"\n{zone}\n" if _EMPTY_SENTENCE in zone else ""
+    index_path.write_text(_INDEX_TEMPLATE + marked, encoding="utf-8")
     created_files.append("index.md")
 
     # --- log.md -------------------------------------------------------------
