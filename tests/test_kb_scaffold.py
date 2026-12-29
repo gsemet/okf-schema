@@ -6,10 +6,15 @@ import datetime
 from importlib.resources import files
 from pathlib import Path
 
+import click
 import pytest
 import yaml
+from click.testing import CliRunner
 from parametrization import Parametrization
 
+from okf_schema.api import update_bundle
+from okf_schema.cli import cli
+from okf_schema.okfkb.cli import kb
 from okf_schema.okfkb.scaffold import scaffold_kb
 
 # ---------------------------------------------------------------------------
@@ -159,10 +164,10 @@ def test_index_md_content_index_okf_version_value(tmp_path: Path) -> None:
 def test_log_md_content_log_has_date_heading(tmp_path: Path) -> None:
     """log.md contains today's date as a heading."""
     target = tmp_path / "kb"
+    before = datetime.date.today().isoformat()
     scaffold_kb(target)
     content = (target / "log.md").read_text(encoding="utf-8")
-    today = datetime.date.today().isoformat()
-    assert today in content
+    assert before in content or datetime.date.today().isoformat() in content
 
 
 def test_log_md_content_log_has_heading_marker(tmp_path: Path) -> None:
@@ -282,3 +287,42 @@ def test_scaffold_kb_force_force_overwrites_index(tmp_path: Path) -> None:
     scaffold_kb(target, force=True)
     content = (target / "index.md").read_text(encoding="utf-8")
     assert "okf_version" in content
+
+
+# ---------------------------------------------------------------------------
+# A new knowledge base is up to date
+# ---------------------------------------------------------------------------
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFKB-002#S5
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="okfkb_init", group=kb, options=[])
+@Parametrization.case(name="pattern", group=cli, options=["--pattern", "kb"])
+def test_a_new_knowledge_base_passes_update_check(
+    tmp_path: Path, group: click.Group, options: list[str]
+) -> None:
+    target = tmp_path / "kb"
+    runner = CliRunner()
+    assert runner.invoke(group, ["init", str(target), *options]).exit_code == 0
+    index = (target / "index.md").read_bytes()
+
+    checked = runner.invoke(kb, ["update", str(target), "--check"])
+
+    assert checked.exit_code == 0, checked.output
+    assert runner.invoke(kb, ["update", str(target)]).exit_code == 0
+    assert (target / "index.md").read_bytes() == index
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFKB-002#S5
+def test_force_over_concepts_leaves_the_indexes_to_the_next_update(tmp_path: Path) -> None:
+    target = tmp_path / "kb"
+    concept = target / "concepts" / "a.md"
+    concept.parent.mkdir(parents=True)
+    concept.write_text("---\ntype: Concept\ntitle: A\n---\n\n# A\n", encoding="utf-8")
+
+    scaffold_kb(target, force=True)
+
+    assert "No concepts" not in (target / "index.md").read_text(encoding="utf-8")
+    assert not (target / "concepts" / "index.md").exists()
+    update_bundle(target)
+    assert "(./concepts/)" in (target / "index.md").read_text(encoding="utf-8")

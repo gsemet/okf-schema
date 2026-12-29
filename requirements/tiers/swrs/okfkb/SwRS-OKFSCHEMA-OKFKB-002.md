@@ -43,6 +43,8 @@ scenarios:
   title: Declare the targeted OKF version
 - id: S4
   title: Ship schemas that follow OKF 0.3 supersession and provenance
+- id: S5
+  title: Scaffold a knowledge base that is up to date
 default_owner_email: gaetan@xeberon.net
 ---
 
@@ -85,6 +87,16 @@ overwriting existing authored files.
 - THEN `superseded_by` is declared as one path (a string) and `replaced_by` as a
   list, and `generated` and `verified` entries need neither `by` nor `at` from the
   schema, so an incomplete entry is reported as a warning and never as `E4`
+
+### Scenario S5: Scaffold a knowledge base that is up to date
+
+- GIVEN a target directory that holds no concept
+- WHEN the user initializes an `okfkb` knowledge base, with `okfkb init` or
+  `okf-schema init --pattern kb`
+- THEN the root `index.md` holds its marked zone, `okfkb update --check` exits 0 and
+  `okfkb update` leaves `index.md` as it is
+- AND over a directory that holds concepts, with `--force`, the zone and the other indexes
+  are left to the next `okfkb update`
 
 ### Verification notes
 
