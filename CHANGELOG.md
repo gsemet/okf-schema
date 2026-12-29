@@ -2,6 +2,13 @@
 
 ### Fix
 
+- **core**: index a name that is not valid Unicode without crashing
+- **okfkb**: create a knowledge base that passes update --check
+
+## v0.23.1 (2026-12-29)
+
+### Fix
+
 - **okfreq**: stop reading covered use cases as missing
 - **okfkb**: report a name that is not valid Unicode without crashing
 - **okfkb**: print any character when output is redirected on Windows
