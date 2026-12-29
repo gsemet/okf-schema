@@ -11,7 +11,8 @@ import pytest
 from click.testing import CliRunner, Result
 from parametrization import Parametrization
 
-from okf_schema.api import index_bundle, update_bundle
+from okf_schema._internal.utils import MARKDOWN_LINK_RE, find_broken_links
+from okf_schema.api import index_bundle, update_bundle, validate_bundle
 from okf_schema.cli import cli
 from okf_schema.okfkb.cli import kb
 
@@ -268,3 +269,65 @@ def test_okfkb_prints_a_name_that_is_not_valid_unicode(
 
     assert b"Traceback" not in result.stderr, result.stderr
     assert b"bad\\udc80.md" in result.stdout + result.stderr
+
+
+def _write_or_skip(path: Path, text: str) -> None:
+    """Write a file whose name is not valid Unicode, or skip where the system refuses it."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(text.encode("utf-8"))
+    except (OSError, UnicodeError):
+        pytest.skip("this file system refuses a name that is not valid Unicode")
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFKB-004#S8
+def test_update_lists_names_that_are_not_valid_unicode(tmp_path: Path) -> None:
+    root = tmp_path / "kb"
+    _write_or_skip(root / "bad\udc80.md", "---\ntype: Note\n---\n\nSee [a](a.md).\n")
+    _write_or_skip(root / "dir\udc80" / "deep.md", _note("Deep"))
+    _write_or_skip(root / "dir\udc80" / "index.md", "# Dir\n\nStart at [deep](deep.md).\n")
+    (root / "a.md").write_bytes(_note("A").encode("utf-8"))
+
+    update_bundle(root)
+
+    index = (root / "index.md").read_text(encoding="utf-8")
+    assert "- [Bad\\udc80](bad%" in index and "- [dir\\udc80](./dir%" in index
+    links = [target for _text, target in MARKDOWN_LINK_RE.findall(index)]
+    assert len(links) == 4  # the three entries and the link of the summary
+    assert find_broken_links(index, root / "index.md", root) == []
+    assert {update.action for update in update_bundle(root).index_updates} == {"unchanged"}
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFKB-004#S8
+def test_update_moves_a_link_to_a_name_that_is_not_valid_unicode(tmp_path: Path) -> None:
+    root = tmp_path / "kb"
+    _write_or_skip(root / "bad\udc80.md", _note("New"))
+    (root / "old.md").write_bytes(OLD.replace("/new.md", '"/bad\\uDC80.md"').encode("utf-8"))
+    source = root / "source.md"
+    source.write_bytes(SOURCE.encode("utf-8"))
+
+    update_bundle(root)
+
+    text = source.read_text(encoding="utf-8")
+    assert "See [old](bad%" in text
+    assert find_broken_links(text, source, root) == []
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFKB-004#S8
+@Parametrization.autodetect_parameters()
+@Parametrization.case(name="latin_1_escape", target="caf%E9.md")
+@Parametrization.case(name="missing", target="caf%C3%A9.md")
+def test_a_link_with_an_escape_that_names_no_file_is_broken(tmp_path: Path, target: str) -> None:
+    assert find_broken_links(f"[c]({target})", tmp_path / "a.md", tmp_path) == [target]
+
+
+# @tests_req SwRS-OKFSCHEMA-OKFKB-004#S8
+def test_validation_suggests_a_path_to_a_name_that_is_not_valid_unicode(tmp_path: Path) -> None:
+    _write_or_skip(tmp_path / "bad\udc80.md", _note("New"))
+    (tmp_path / "old.md").write_bytes(
+        OLD.replace("/new.md", '["bad\\uDC80.md"]').encode("utf-8"),
+    )
+
+    messages = [finding.message for finding in validate_bundle(tmp_path).warnings]
+
+    assert any("/bad%" in message for message in messages), messages

@@ -13,7 +13,7 @@ import sys
 from collections.abc import Collection, Iterable
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 
 from okf_schema._internal.models import ConceptInfo, Finding
 from okf_schema._internal.reading import Undecodable, decode_file, unreadable_file
@@ -23,6 +23,7 @@ from okf_schema.projection import strip_links_section
 RESERVED_FILES = {"index.md", "log.md"}
 ISO8601_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 MARKDOWN_LINK_RE = re.compile(r"!?\[([^\]]*)\]\(([^)]+)\)")
+_SURROGATE_RE = re.compile("[\ud800-\udfff]")
 
 
 BOUNDARY_REFUSAL = "Concept path is outside the bundle"
@@ -47,6 +48,51 @@ def use_utf8_output() -> None:
     for stream in streams:
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+
+
+def link_target(name: str) -> str:
+    r"""Return *name* as a link target that UTF-8 can write.
+
+    Only the lone surrogates of a file name that is not valid Unicode change:
+    they are percent-encoded as the file system holds them, so that
+    :func:`is_broken_link` finds the file. Any other name is returned as it is.
+
+    .. versionadded:: 0.23.2
+
+    Args:
+        name:
+            File name, or path with ``/`` separators.
+
+    Examples:
+        >>> link_target("a b.md")
+        'a b.md'
+    """
+    errors = sys.getfilesystemencodeerrors()
+    return _SURROGATE_RE.sub(lambda match: quote(match.group(), errors=errors), name)
+
+
+def _decode_path(path: str) -> str:
+    """Percent-decode *path* as the file system decodes a name, see :func:`link_target`."""
+    try:
+        return unquote(path, errors=sys.getfilesystemencodeerrors())
+    except UnicodeDecodeError:
+        return unquote(path)
+
+
+def writable_text(text: str) -> str:
+    r"""Return *text* with its lone surrogates as escapes, as the commands print them.
+
+    .. versionadded:: 0.23.2
+
+    Args:
+        text:
+            Text that may hold a file name that is not valid Unicode.
+
+    Examples:
+        >>> writable_text("caf\u00e9 " + chr(0xDC80)) == "caf\u00e9 \\udc80"
+        True
+    """
+    return text.encode("utf-8", "backslashreplace").decode("utf-8")
 
 
 class BundleBoundaryError(FileNotFoundError):
@@ -306,7 +352,7 @@ def resolve_path_value(
     """
     if _URI_SCHEME_RE.match(value):
         return None
-    text = unquote(value.partition("#")[0])
+    text = _decode_path(value.partition("#")[0])
     if not text:
         return None
     root = os.path.abspath(bundle_root)
@@ -387,7 +433,7 @@ def _link_path_for_check(target: str) -> str | None:
     ``None`` means the target is anchor-only: it points at its own document.
     """
     path = target.partition("#")[0]
-    return unquote(path) if path else None
+    return _decode_path(path) if path else None
 
 
 def is_broken_link(

@@ -49,9 +49,11 @@ from okf_schema._internal.utils import (
     has_concept_files,
     is_broken_link,
     is_concept_file,
+    link_target,
     path_exists,
     resolve_link,
     resolve_path_value,
+    writable_text,
 )
 from okf_schema._internal.yaml import (
     extract_frontmatter,
@@ -654,6 +656,7 @@ def _unified_diff(path: Path, old: str, new: str) -> str:
 
 
 # @implements_req SwRS-OKFSCHEMA-CORE-004
+# @implements_req SwRS-OKFSCHEMA-OKFKB-004#S8
 def index_bundle(
     bundle_path: str | Path,
     check: bool = False,
@@ -731,6 +734,11 @@ def index_bundle(
 
     Returns:
         List of :class:`IndexUpdate` records describing what changed.
+
+    .. versionchanged:: 0.23.2
+        A file or folder whose name is not valid Unicode is listed, with its
+        name escaped in the text and percent-encoded in the link, instead of
+        raising :class:`UnicodeEncodeError`.
 
     .. versionchanged:: 0.23.1
         ``check`` and ``diff`` report the same actions and warnings without
@@ -814,6 +822,8 @@ def index_bundle(
         )
         if new_content is None:
             continue
+        # The link targets are encoded already; a title made from the name is not.
+        new_content = writable_text(new_content)
 
         warnings = _entry_warnings(new_content, rel, index_path, bundle, planned)
         if old == new_content:
@@ -851,8 +861,7 @@ def _rewrite_body_links(
 
     for match in MARKDOWN_LINK_RE.finditer(body):
         link_text = match.group(1)
-        link_target = match.group(2)
-        resolved = resolve_link(link_target, source_path, bundle)
+        resolved = resolve_link(match.group(2), source_path, bundle)
         if resolved is None or resolved not in redirect_map:
             parts.append(body[prev_end : match.end()])
             prev_end = match.end()
@@ -863,7 +872,7 @@ def _rewrite_body_links(
         new_rel = replacement_abs.relative_to(bundle).as_posix()
 
         new_target = os.path.relpath(str(replacement_abs), str(source_path.parent))
-        new_target = new_target.replace(os.sep, "/")
+        new_target = link_target(new_target.replace(os.sep, "/"))
 
         prefix = "!" if match.group(0).startswith("!") else ""
         new_link = f"{prefix}[{link_text}]({new_target})"
@@ -1512,7 +1521,7 @@ def _get_subdir_description(
     except (OSError, UnicodeDecodeError):
         return generic
 
-    intro = _rewrite_summary_links(_extract_introduction(body), subdir.name)
+    intro = _rewrite_summary_links(_extract_introduction(body), link_target(subdir.name))
     return _cut_summary(intro) or generic
 
 
@@ -1708,7 +1717,7 @@ def _zone_text(
     for concept in concepts:
         info = get_concept_info(concept)
         desc = _one_line(info.description)
-        parts = [f"- [{info.title}]({concept.name})"]
+        parts = [f"- [{info.title}]({link_target(concept.name)})"]
         if desc:
             parts.append(f" — {desc}")
         if info.type:
@@ -1717,7 +1726,8 @@ def _zone_text(
 
     for subdir in subdirs:
         desc = _get_subdir_description(subdir, schema_info, planned)
-        entries.append((subdir.name.lower(), f"- [{subdir.name}](./{subdir.name}/) — {desc}"))
+        target = link_target(subdir.name)
+        entries.append((subdir.name.lower(), f"- [{subdir.name}](./{target}/) — {desc}"))
 
     entries.sort(key=lambda x: x[0])
     return "\n".join([*head, *(line for _key, line in entries), "", _ZONE_END])
